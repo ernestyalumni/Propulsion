@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.16)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  project(PropulsionVehicleSimulation LANGUAGES CXX)
+  include(CTest)
+endif()
+
+if(NOT TARGET CosmosODE)
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../Cosmos/Source/Numerical/ODE/RKMethods"
+    "${CMAKE_CURRENT_BINARY_DIR}/cosmos-ode")
+endif()
+
+add_library(VehicleSimulation INTERFACE)
+add_library(Propulsion::VehicleSimulation ALIAS VehicleSimulation)
+target_compile_features(VehicleSimulation INTERFACE cxx_std_17)
+target_include_directories(VehicleSimulation INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(VehicleSimulation INTERFACE CosmosODE)
+
+if(BUILD_TESTING)
+  add_executable(CheckVehicleSimulation tests/test_point_mass.cpp)
+  target_link_libraries(CheckVehicleSimulation PRIVATE Propulsion::VehicleSimulation)
+  if(NOT MSVC)
+    target_compile_options(CheckVehicleSimulation PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  foreach(case rhs coast circular thrust ballistic mass time invalid_model invalid_run singularity)
+    add_test(NAME vehicle.${case} COMMAND CheckVehicleSimulation ${case})
+  endforeach()
+endif()
