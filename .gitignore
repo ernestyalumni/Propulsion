@@ -23,8 +23,9 @@ __pycache__/
 env/
 venv/
 
-# DS Store
+# macOS Finder metadata and AppleDouble resource forks
 .DS_Store
+._*
 
 # LaTeX
 *.aux
