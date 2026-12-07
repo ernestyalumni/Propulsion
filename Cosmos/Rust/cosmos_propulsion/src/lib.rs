@@ -8,4 +8,5 @@
 //! `Cosmos/Source/Propulsion`, a golden-vector test under `golden/` proves the
 //! two agree.
 
+pub mod cold_gas;
 pub mod solid_rocket_motor;

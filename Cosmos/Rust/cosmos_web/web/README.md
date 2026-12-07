@@ -111,3 +111,43 @@ time; the adaptive runs restart there from their dense output
 
 The orbit's return error is `max_i |y_i(kT) − y_i(0)|` after each period: the
 global error the tolerance actually bought.
+
+## Cold-gas workshop
+
+From the repository root, run:
+
+```bash
+Cosmos/Rust/cosmos_web/run-lab.sh --thruster
+```
+
+The workshop is also available at `/cold-gas.html` in the development and
+production builds. Start with the nitrogen setup and click **Fire pulse**.
+Change the propellant and sizing, then select **Apply & refill** to start a
+new run with that setup. **Reset run** refills the last applied setup. Set
+the regulator pressure to zero for direct blowdown.
+
+The TypeScript interface handles inputs, the simulation clock, and
+rendering. The WebAssembly module calls `cosmos_propulsion::cold_gas`
+for the balances and nozzle regimes, and `cosmos_numerical` for
+Dormand–Prince 5(4) integration. The model uses a calorically perfect gas,
+well-mixed volumes, a one-way valve, and a quasi-steady nozzle. A finite-conductance limit regularizes the ideal flow law near equal
+pressures (minimum plenum pressure relaxation time of 25 microseconds).
+
+### Pace and Linux desktop window
+
+Use **Sim speed** to change elapsed simulation time per second of wall time.
+Use 0.125–0.5× to inspect valve edges, 0.75–1.25× for near-real-time runs, and
+1.5–4× for longer runs. The selected pulse width is in simulation time.
+
+From the repository root:
+
+```bash
+Cosmos/Rust/cosmos_web/run-workshop.sh
+Cosmos/Rust/cosmos_web/run-workshop.sh --install-launcher
+```
+
+The second command registers **Cold-Gas Workshop** in the Linux application
+menu. The GTK 3 window hosts the same compiled UI and Rust WebAssembly model
+using WebKitGTK 4.1. The launcher needs the system runtime libraries and
+uses the existing build only when it is current. The Rust desktop host
+serves local build files for the lifetime of the window.

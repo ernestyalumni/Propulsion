@@ -11,4 +11,5 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 cosmos_dynamics = { path = "../cosmos_dynamics" }
 cosmos_numerical = { path = "../cosmos_numerical" }
+cosmos_propulsion = { path = "../cosmos_propulsion" }
 wasm-bindgen = "=0.2.129"

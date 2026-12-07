@@ -6,6 +6,7 @@
 #   ./run-lab.sh --local         always the local toolchain
 #   ./run-lab.sh --port 8080     serve on another port (default 4173)
 #   ./run-lab.sh --no-open       do not open a browser
+#   ./run-lab.sh --thruster      open the cold-gas workshop
 #   ./run-lab.sh --install-launcher
 #                                Linux: add "Cosmos Integrator Lab" to the
 #                                desktop's application menu
@@ -23,6 +24,7 @@ image="cosmos-integrator-lab"
 mode="auto"
 port=4173
 open_browser=1
+page=""
 hold=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -30,6 +32,7 @@ while [[ $# -gt 0 ]]; do
     --local) mode="local" ;;
     --port) port="$2"; shift ;;
     --no-open) open_browser=0 ;;
+    --thruster) page="cold-gas.html" ;;
     --hold) hold=1 ;;  # launchers: keep the terminal open after an exit
     --install-launcher) mode="install-launcher" ;;
     -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -89,8 +92,8 @@ docker_ready()
 
 open_url()
 {
-  local url="$1"
-  [[ "${open_browser}" == 1 ]] || return 0
+  local url="${1%/}/${page}"
+  [[ "${open_browser}" == "1" ]] || { echo "Open ${url}"; return 0; }
   if [[ "$(uname -s)" == "Darwin" ]]; then
     open "${url}"
   elif command -v xdg-open >/dev/null; then

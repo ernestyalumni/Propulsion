@@ -41,6 +41,7 @@ version = "0.1.0"
 dependencies = [
  "cosmos_dynamics",
  "cosmos_numerical",
+ "cosmos_propulsion",
  "wasm-bindgen",
 ]
 

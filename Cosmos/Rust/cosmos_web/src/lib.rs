@@ -15,6 +15,7 @@
 // Index loops mirror the subscripted equations.
 #![allow(clippy::needless_range_loop)]
 
+pub mod cold_gas_lab;
 pub mod orbit_lab;
 pub mod rigid_body_lab;
 
