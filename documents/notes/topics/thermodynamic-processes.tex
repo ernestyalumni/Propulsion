@@ -1,0 +1,331 @@
+\subsection{Relations between derivatives of thermodynamic quantities}
+\label{sec:thermo-derivatives}
+
+Fix the particle numbers. Let \(\Sigma\) be a smooth, single-phase
+equilibrium state surface with \(\tau>0\). Work where \((\tau,V)\) and
+\((\tau,p)\) are valid local charts. The heat symbol \(Q\) in the
+one-form calculations denotes \(\mathcal Q_{\mathrm{rev}}=\tau\,d\sigma\).
+Its evaluation on a tangent is a rate for the chosen parametrization.
+The heat transferred along a reversible path \(c\) is
+\(\int_c\mathcal Q_{\mathrm{rev}}\).
+
+Write the one-form in \((\tau,V)\) coordinates. The original symbol
+\((\partial Q/\partial V)_\tau\) represents its \(dV\) coefficient,
+which we write as \(\Lambda_V\).
+\begin{equation}\label{Eq:QAsA1Form}
+ \mathcal Q_{\mathrm{rev}}=\tau\,d\sigma
+   = C_V\,d\tau+\Lambda_V\,dV .
+\end{equation}
+Since \(\sigma=\sigma(\tau,V)\), the chain rule gives
+\begin{equation}\label{Eq:EntropyAsA1Form}
+ \tau\,d\sigma
+ =\tau\left(\frac{\partial\sigma}{\partial\tau}\right)_V d\tau
+ +\tau\left(\frac{\partial\sigma}{\partial V}\right)_\tau dV .
+\end{equation}
+Compare the coefficients of the two coordinate covectors:
+\begin{equation}\label{Eq:CompareQAndEntropyTermsInTheDifferentialForms}
+ C_V=\tau\left(\frac{\partial\sigma}{\partial\tau}\right)_V ,
+ \qquad
+ \Lambda_V=\tau\left(\frac{\partial\sigma}{\partial V}\right)_\tau .
+\end{equation}
+For \(c(t)=(\tau(t),V(t))\) on the level set \(\sigma=\mathrm{const}\),
+\[
+ \dot c
+ =\dot\tau\left.\frac{\partial}{\partial\tau}\right|_V
+  +\dot V\left.\frac{\partial}{\partial V}\right|_\tau,
+ \qquad
+ 0=\mathcal Q_{\mathrm{rev}}(\dot c)=C_V\dot\tau+\Lambda_V\dot V .
+\]
+At a regular point with \(C_V>0\), use \(V\) as the path parameter. Then
+\(\dot V=1\) in that parameter, and
+\begin{equation}\label{Eq:ConstantVolumeHeatCapacityDifferentialRelationship}
+ \left(\frac{\partial\tau}{\partial V}\right)_\sigma
+ =-\frac{\tau}{C_V}\left(\frac{\partial\sigma}{\partial V}\right)_\tau .
+\end{equation}
+The \((\tau,p)\) calculation uses \(\mathcal Q_{\mathrm{rev}}
+=C_p\,d\tau+\Lambda_p\,dp\), with
+\(\Lambda_p=\tau(\partial\sigma/\partial p)_\tau\).
+Parametrizing the same level set by \(p\) where possible gives
+\begin{equation}\label{Eq:ConstantPressureHeatCapacityDifferentialRelationship}
+ \left(\frac{\partial\tau}{\partial p}\right)_\sigma
+ =-\frac{\tau}{C_p}\left(\frac{\partial\sigma}{\partial p}\right)_\tau .
+\end{equation}
+
+\paragraph{Mixed partial derivatives.}
+For twice continuously differentiable thermodynamic potentials,
+\(dF=-\sigma\,d\tau-p\,dV\) and \(dG=-\sigma\,d\tau+V\,dp\) give
+\begin{align}
+ \left(\frac{\partial\sigma}{\partial V}\right)_\tau
+   &=-\frac{\partial^2F}{\partial V\,\partial\tau}
+    =\left(\frac{\partial p}{\partial\tau}\right)_V ,
+   \label{Eq:2ndOrderPartialDerivativeHelmholtzRelationship}\\
+ \left(\frac{\partial\sigma}{\partial p}\right)_\tau
+   &=-\frac{\partial^2G}{\partial p\,\partial\tau}
+    =-\left(\frac{\partial V}{\partial\tau}\right)_p .
+   \label{Eq:2ndOrderPartialDerivativeGibbsRelationship}
+\end{align}
+The two representations of the reversible heat one-form now read
+\begin{align}
+ \tau\,d\sigma
+ &= C_V,d\tau+\tau\left(\frac{\partial p}{\partial\tau}\right)_V dV,
+ \label{eq:thermo-tds-volume}\\
+ \tau\,d\sigma
+ &= C_p,d\tau-\tau\left(\frac{\partial V}{\partial\tau}\right)_p dp .
+ \label{eq:thermo-tds-pressure}
+\end{align}
+These are the two \(T\,dS\) equations in the units of the manuscript.
+Subtracting pressure work in the first and adding \(V\,dp\) in the second,
+\begin{align}
+ dU &= C_V,d\tau+
+   \left[\tau\left(\frac{\partial p}{\partial\tau}\right)_V-p\right]dV,
+ \label{eq:thermo-dU-volume}\\
+ dH &= C_p,d\tau+
+   \left[V-\tau\left(\frac{\partial V}{\partial\tau}\right)_p\right]dp .
+ \label{eq:thermo-dH-pressure}
+\end{align}
+For \(pV=N\tau\), the coefficient of \(dV\) in \eqref{eq:thermo-dU-volume}
+vanishes, since \(\tau(\partial p/\partial\tau)_V=\tau N/V=p\).
+This answers the missing-volume-term question in the ideal-gas
+derivation. The cancellation holds along every ideal-gas equilibrium
+path. The path condition enters when the heat one-form is evaluated.
+
+\paragraph{A change of coordinates on a state surface.}
+At constant \(p\), evaluate
+\(dp=(\partial p/\partial\tau)_V d\tau
++(\partial p/\partial V)_\tau dV\) on the unit \(\tau\)-tangent:
+\begin{equation}\label{Eq:CoordinateTransformationOfPressurep}
+ 0=\left(\frac{\partial p}{\partial\tau}\right)_V+
+   \left(\frac{\partial p}{\partial V}\right)_\tau
+   \left(\frac{\partial V}{\partial\tau}\right)_p .
+\end{equation}
+In particular, the vector \(\left.\partial/\partial\tau\right|_p\)
+has a \(V\) component in the \((\tau,V)\) chart. Evaluating the same
+display on the unit \(p\)-tangent at constant \(\tau\) gives
+\begin{equation}\label{Eq:CoordinateTransformationOfPressurep2}
+ 1=\left(\frac{\partial p}{\partial V}\right)_\tau
+     \left(\frac{\partial V}{\partial p}\right)_\tau .
+\end{equation}
+Thus the two derivatives in \eqref{Eq:CoordinateTransformationOfPressurep2}
+are reciprocals. Where the thermal-expansion factors are nonzero,
+\eqref{Eq:CoordinateTransformationOfPressurep} also gives
+\[
+ \left(\frac{\partial p}{\partial V}\right)_\tau
+ =-\frac{(\partial p/\partial\tau)_V}{(\partial V/\partial\tau)_p},
+ \qquad
+ \left(\frac{\partial V}{\partial p}\right)_\tau
+ =-\frac{(\partial V/\partial\tau)_p}{(\partial p/\partial\tau)_V}.
+\]
+Changing \(V\) to \(\rho\) as a coordinate gives
+\( (\partial p/\partial\rho)_\tau
+=- (\partial p/\partial\tau)_\rho/(\partial\rho/\partial\tau)_p\)
+under the corresponding nonvanishing condition. This is the cyclic
+derivative rule of Sabersky et al., Appendix~4 \cite{SAHG1998}.
+For general local coordinates \((x,y)\), \((t,s)\), and \((u,v)\)
+on \(\Sigma\), the chain rule on tangent maps reads
+\(D(u,v)=D((u,v)\circ(t,s)^{-1})\,D(t,s)\) in the \((x,y)\) chart.
+Taking determinants gives the Jacobian rule in Landau and Lifshitz,
+Section~16 \cite{LLandauELifshitz1980}. The differentials are
+well-defined covectors on the manifold \cite{BSchutz1980}. Holding a variable fixed selects
+the tangent on which they are evaluated.
+
+\paragraph{Compressibility and the acoustic derivative.}
+Put \(\alpha_\tau=V^{-1}(\partial V/\partial\tau)_p\) and
+\(\kappa_T=-V^{-1}(\partial V/\partial p)_\tau\).
+At fixed \(V\) the value of \(dp/d\tau\) follows from \(dV=0\):
+\[
+ 0=V\alpha_\tau\,d\tau-V\kappa_T\,dp,
+ \qquad
+ \left(\frac{\partial p}{\partial\tau}\right)_V
+      =\frac{\alpha_\tau}{\kappa_T}.
+\]
+Therefore, on this same tangent,
+\eqref{eq:thermo-tds-pressure} gives
+\begin{align}
+ C_V &= C_p-\tau\left(\frac{\partial V}{\partial\tau}\right)_p
+                       \left(\frac{\partial p}{\partial\tau}\right)_V ,
+ \notag\\
+ C_p-C_V&=\frac{\tau V\alpha_\tau^2}{\kappa_T}.
+ \label{eq:thermo-capacity-difference}
+\end{align}
+At fixed \(\sigma\), use \eqref{eq:thermo-tds-pressure} to express the
+temperature change:
+\[
+ 0=C_p\,d\tau-\tau V\alpha_\tau\,dp,
+ \qquad
+ d\tau=\frac{\tau V\alpha_\tau}{C_p}\,dp .
+\]
+Substitute this into \(dV=V\alpha_\tau\,d\tau-V\kappa_T\,dp\):
+\begin{align}
+ \left(\frac{\partial V}{\partial p}\right)_\sigma
+ &= \frac{\tau V^2\alpha_\tau^2}{C_p}-V\kappa_T
+ = -V\kappa_T\left(1-\frac{C_p-C_V}{C_p}\right)
+ \notag\\
+ &=\frac{C_V}{C_p}\left(\frac{\partial V}{\partial p}\right)_\tau .
+ \label{Eq:AdiabaticCompressionOfV}
+\end{align}
+When both temperature slopes in
+\eqref{Eq:ConstantVolumeHeatCapacityDifferentialRelationship} and
+\eqref{Eq:ConstantPressureHeatCapacityDifferentialRelationship} are
+nonzero, their ratio gives the same result:
+\[
+ \left(\frac{\partial V}{\partial p}\right)_\sigma
+ =\frac{(\partial\tau/\partial p)_\sigma}
+        {(\partial\tau/\partial V)_\sigma}
+ =-\frac{C_V}{C_p}
+   \frac{(\partial V/\partial\tau)_p}{(\partial p/\partial\tau)_V}.
+\]
+At \(\alpha_\tau=0\), use \eqref{Eq:AdiabaticCompressionOfV} directly.
+The isentropic compressibility
+\(\kappa_S=-V^{-1}(\partial V/\partial p)_\sigma\)
+is at most \(\kappa_T\) in a stable phase with \(\kappa_T,C_V>0\).
+With fixed mass \(m\), \(d\rho/dV=-m/V^2\) and
+\(dV/d\rho=-m/\rho^2\). Inverting
+\eqref{Eq:AdiabaticCompressionOfV} and multiplying by \(dV/d\rho\)
+on both sides gives
+\begin{equation}\label{eq:thermo-acoustic-derivative}
+ a^2=\left(\frac{\partial p}{\partial\rho}\right)_\sigma
+ =\frac{C_p}{C_V}\left(\frac{\partial p}{\partial\rho}\right)_\tau
+ =\frac{1}{\rho\kappa_S}.
+\end{equation}
+Here the equilibrium response gives the acoustic speed for small
+isentropic perturbations at fixed composition. In SI units,
+\(\alpha_T=k_B\alpha_\tau\) while \(\kappa_T\) and the heat capacity
+ratio retain their values. The derivatives at fixed \(\sigma\) and
+fixed specific entropy \(s\) coincide when the mass is fixed.
+
+\subsection{Process constraints and isotropy}\label{sec:thermo-process-cases}
+
+For resolved reversible heat input, the two \(T\,dS\) equations give
+the following restrictions of the same one-form. All quantities are
+for a closed, fixed-composition sample unless otherwise stated.
+
+\paragraph{Isochoric and isobaric.}
+An \emph{isochoric} path holds \(V\) constant. Equation
+\eqref{eq:thermo-tds-volume} becomes \(\tau\,d\sigma=C_V\,d\tau=dU\).
+An \emph{isobaric} path holds \(p\) constant. Equation
+\eqref{eq:thermo-tds-pressure} becomes \(\tau\,d\sigma=C_p\,d\tau=dH\).
+For single-phase reversible heating, the two finite heats are
+\(\int C_V(\tau,V)\,d\tau\) and \(\int C_p(\tau,p)\,d\tau\), respectively.
+At fixed pressure and with the boundary doing only pressure work,
+\(Q=\Delta H\) also follows for a finite process once the constant
+external pressure equals the equilibrium endpoint pressures. In a
+rigid tank with an outlet, mass and energy cross the boundary even
+though its geometric volume is fixed.
+
+\paragraph{Isothermal.}
+An \emph{isothermal} path holds \(\tau\) constant. The volume
+representation gives
+\[
+ \mathcal Q_{\mathrm{rev}}
+   =\tau\left(\frac{\partial p}{\partial\tau}\right)_V dV .
+\]
+For an ideal gas, \eqref{eq:thermo-dU-volume} gives \(dU=0\), so a
+reversible isothermal expansion from \(V_i\) to \(V_f\) takes in heat
+equal to the mechanical work it performs:
+\[
+ Q=\int_{V_i}^{V_f}p\,dV=N\tau\ln(V_f/V_i),
+ \qquad \Delta\sigma=N\ln(V_f/V_i).
+\]
+
+\paragraph{Adiabatic and isentropic.}
+An \emph{adiabatic} process has zero heat transfer through its boundary.
+For a closed sample in contact with reservoirs at temperatures
+\(\tau_j\), the entropy balance in the same units is
+\[
+ \Delta\sigma=\sum_j\int\frac{\delta Q_j}{\tau_j}
+                  +\sigma_{\mathrm{gen}},
+ \qquad \sigma_{\mathrm{gen}}\ge 0 .
+\]
+The heat increments are positive into the sample. In the adiabatic case,
+\(\Delta\sigma=\sigma_{\mathrm{gen}}\).
+An \emph{isentropic} path holds \(\sigma\) constant. Reversible
+adiabatic paths satisfy both constraints. An isentropic process can
+also reject enough entropy through heat transfer to balance its
+internal entropy production.
+
+For a reversible adiabatic ideal gas, divide
+\eqref{eq:thermo-tds-volume} by \(\tau\) and integrate:
+\[
+ 0=\int_{\tau_i}^{\tau_f}\frac{C_V(\tau)}{\tau}\,d\tau
+      +N\ln(V_f/V_i).
+\]
+For constant \(C_V\), \(N/C_V=C_p/C_V-1=\gamma-1\). Thus
+\[
+ \tau V^{\gamma-1}=\mathrm{const},
+ \qquad p V^\gamma=\mathrm{const},
+ \qquad \frac{\tau_f}{\tau_i}
+    =\left(\frac{p_f}{p_i}\right)^{(\gamma-1)/\gamma}.
+\]
+The last two forms follow by substituting \(\tau=pV/N\).
+For contrast, remove a partition and let an insulated ideal gas expand
+freely into vacuum, with the exterior container rigid. Actual heat and
+work are both zero, so \(\Delta U=0\) and \(\tau_f=\tau_i\).
+Integrate the state differential along an isothermal equilibrium path
+between the endpoints to obtain
+\(\Delta\sigma=N\ln(V_f/V_i)>0\).
+The auxiliary path computes a state difference. The actual expanding
+gas passes through nonequilibrium states.
+
+\paragraph{Isenthalpic.}
+An \emph{isenthalpic} relation holds \(H\) fixed for the chosen sample,
+or \(h\) fixed between stations in a flow. For a steady adiabatic
+throttle with no shaft work and negligible changes in kinetic and
+potential energy, the energy balance gives equal inlet and outlet
+specific enthalpies. From \(dH=\tau\,d\sigma+V,dp\) on the
+equilibrium constant-enthalpy curve,
+\(d\sigma=-V\,dp/\tau>0\) when \(dp<0\).
+Equation~\eqref{eq:thermo-dH-pressure} gives its temperature slope,
+\[
+ \left(\frac{\partial\tau}{\partial p}\right)_H
+     =\frac{V(\tau\alpha_\tau-1)}{C_p}.
+\]
+The regulated feed passage uses the throttle approximation in Section~\ref{topic:cold-gas-thruster}. A steady adiabatic nozzle also conserves energy, with
+\(h+u^2/2\) conserved when potential and shaft work are negligible.
+The static enthalpy \(h\) decreases as the gas accelerates.
+
+\paragraph{Polytropic.}
+A \emph{polytropic} model specifies \(pV^n=\mathrm{const}\) with an
+assigned constant exponent \(n\). For a calorically perfect ideal gas,
+\(\tau=pV/N\) then gives \(d\tau=(1-n)\tau\,dV/V\). Substituting
+into \eqref{eq:thermo-tds-volume},
+\[
+ \mathcal Q_{\mathrm{rev}}
+  =\left[C_V(1-n)+N\right]\frac{\tau}{V}\,dV
+  =C_V(\gamma-n)\frac{\tau}{V}\,dV .
+\]
+Here \(n=0\) selects constant pressure, \(n=1\) selects constant
+temperature, and \(n=\gamma\) selects constant entropy. For a
+finite-rate engineering process fitted by a polytropic curve, its
+exponent specifies a pressure--volume relation. An actual heat
+balance still uses the boundary work and heat transfer.
+
+\paragraph{Isotropic.}
+\emph{Isotropic} means invariant under rotations at the point in
+question. The equilibrium Cauchy stress of a simple fluid is
+\(\boldsymbol\sigma_{\mathrm{stress}}=-p\mathbf I\), so the traction
+on a surface of unit normal \(\mathbf n\) is \(-p\mathbf n\).
+This form follows because a symmetric tensor invariant under all
+rotations has equal eigenvalues. For an isotropic deformation of
+a uniform sample with length ratio \(\lambda\),
+\(V=\lambda^3V_i\) and \(dV/V=3\,d\lambda/\lambda\).
+Pressure work applies to general infinitesimal strains as well:
+for a small homogeneous strain increment \(d\boldsymbol\varepsilon\),
+\[
+ V\boldsymbol\sigma_{\mathrm{stress}}:d\boldsymbol\varepsilon
+   =-pV\operatorname{tr}(d\boldsymbol\varepsilon)=-p\,dV .
+\]
+The symmetry specifies the stress and can specify the deformation.
+Heat transfer and entropy production still require their own conditions.
+For example, isotropic compression can be isothermal with a heat bath,
+or isentropic in the reversible insulated limit.
+
+\paragraph{Composition during flow.}
+These single-phase process differentials use fixed composition.
+In a nozzle, \emph{frozen composition} means that the species mass
+fractions follow the material parcel unchanged. For a flow without
+diffusive species fluxes, a frozen model sets the chemical production
+rates to zero, giving \(DY_j/Dt=0\) for each mass fraction \(Y_j\).
+An equilibrium-chemistry model instead recomputes the fractions subject
+to the equilibrium and conservation constraints in
+Section~\ref{topic:thermo-equilibrium}. These choices are independent
+of the heat-transfer assumption.

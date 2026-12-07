@@ -347,6 +347,21 @@
       "kind": "Verification record"
     },
     {
+      "id": "cold-gas-thruster-pdf",
+      "title": "Cold-gas propulsion · PDF",
+      "root": "artifacts",
+      "path": "master-portrait.pdf",
+      "kind": "PDF",
+      "anchor": "topic-cold-gas-thruster"
+    },
+    {
+      "id": "cold-gas-thruster-source",
+      "title": "Cold-gas propulsion · derivation",
+      "root": "propulsion",
+      "path": "documents/notes/topics/cold-gas-thruster.tex",
+      "kind": "LaTeX source"
+    },
+    {
       "id": "solid-ballistics-pdf",
       "title": "Solid-motor internal ballistics · PDF",
       "root": "artifacts",
@@ -600,6 +615,31 @@
         "runge-kutta-checks",
         "runge-kutta-evidence",
         "legacy-propulsion"
+      ]
+    },
+    {
+      "id": "cold-gas-thruster",
+      "title": "Cold-gas propulsion: from stored gas to delivered impulse",
+      "summary": "Tank and plenum conservation, ideal and real-gas blowdown, nozzle regimes and shock matching, transient momentum, valve flow, and pulse integrals.",
+      "authorship": "New synthesis.",
+      "status": "Derivations and exact verification cases with stated assumptions. Published hardware comparisons are cited.",
+      "locators": [
+        {
+          "book": "humble",
+          "section": "3.6"
+        },
+        {
+          "book": "sutton",
+          "section": "7.5"
+        },
+        {
+          "book": "sutton",
+          "section": "8.3"
+        }
+      ],
+      "assets": [
+        "cold-gas-thruster-pdf",
+        "cold-gas-thruster-source"
       ]
     },
     {

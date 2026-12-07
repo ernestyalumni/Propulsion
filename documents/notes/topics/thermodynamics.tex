@@ -1,0 +1,481 @@
+% Material adapted from Ernest Yeung, Thermodynamics (2015).
+\topic{thermodynamics}{Equilibrium thermodynamics and state-space derivatives}
+\label{sec:thermo-state-space}
+
+The thermodynamics notes of E. Yeung (2015) use
+\(\tau=k_BT\) in joules and \(\sigma=S/k_B\), dimensionless.
+Thus \(\tau\,d\sigma=T\,dS\). Here \(T\) is absolute temperature
+in kelvins, \(S\) is the sample entropy in \(\mathrm{J/K}\), \(U\) is
+internal energy in joules, \(p\) is pressure in pascals, and \(V\)
+is volume in cubic meters. The capacities \(C_V,C_p\) initially
+denote energy derivatives with respect to \(\tau\).
+To obtain heat capacities in \(\mathrm{J/K}\), multiply by \(k_B\).
+The specific engineering variables are \(e=U/m\), \(s=S/m\),
+\(h=(U+pV)/m\), and \(\rho=m/V\), for mass \(m\).
+
+For fixed particle numbers \(N_j\), write the smooth equilibrium state
+surface as \(\Sigma\). On a chart \((U,V)\), take
+\(\sigma=\sigma(U,V)\). The thermodynamic identity gives
+\begin{align}
+ dU &= \tau\,d\sigma-p\,dV,\notag\\
+ d\sigma
+ &=\frac{1}{\tau}\,dU+\frac{p}{\tau}\,dV, \qquad
+ \left(\frac{\partial\sigma}{\partial U}\right)_V=\frac{1}{\tau},
+ \quad
+ \left(\frac{\partial\sigma}{\partial V}\right)_U=\frac{p}{\tau}.
+ \label{eq:thermo-fundamental}
+\end{align}
+These equalities compare coordinate components of a one-form. In a
+chart where \(\tau,V\) are independent, the same form may be written
+in terms of \(d\tau,dV\). Where particle numbers vary, add
+\(\sum_j\mu_j\,dN_j\) to the formula for \(dU\). The chemical
+potential \(\mu_j\) has units of energy per added particle.
+
+\cite{RBaierlein1999}
+\subsection{Heating and temperature}
+
+Energy transfer by conduction arises through microscopic exchange
+across matter. Thermal radiation carries energy by electromagnetic
+waves. A moving fluid also carries energy by convection. Across a wall
+impermeable to mass, convection can bring energy to the wall or take
+it away, and conduction transfers it through the wall. Across an open
+control surface, the flowing mass carries enthalpy as developed in
+Section~\ref{topic:thermo-transport}.
+
+\subsection{Some dilute gas relationships}
+
+\subsubsection*{Pressure according to kinetic theory} i.e. some kinetic theory
+
+$F \equiv $ force on area $A$ due to molecules \\
+$\Delta p \equiv $ momentum transferred to wall per collision \\
+$n \equiv$ number of collisions in time $\Delta t$
+
+Thus
+\[
+F = \frac{ (\Delta p)n }{ \Delta t }
+\]
+
+Now $\Delta p = 2 m v_x$ since $\Delta p = mv_x - (-mv_x) = 2mv_x$ (elastic collision with momentum conservation)
+
+$v_x \Delta t A$ is a volume, inside of which gas molecules can be within distance $v_x \Delta t$ toward the wall.  \\
+$\frac{N}{V}$ number density of molecules
+
+Assume equal distribution of velocities: Thus $\frac{1}{2}$
+\[
+ n = (v_x \Delta t A) \frac{1}{2} \frac{N}{V}
+\]
+\[
+P = \frac{F}{A} = \frac{ (2mv_x)(v_x \Delta t A ) \frac{1}{2} \frac{N}{V} }{ A \Delta t} = mv_x^2 \frac{N}{V}
+\]
+
+Suppose $\langle v^2 \rangle = \langle v_x^2 \rangle + \langle v_y^2 \rangle + \langle v_z^2 \rangle = 3 \langle v_x^2 \rangle = d \langle v_x^2 \rangle$.
+\[
+\Longrightarrow P = \frac{mN}{dV} \langle v^2 \rangle = \frac{2}{d} \frac{1}{2} m \langle v^2 \rangle \frac{N}{V}
+\]
+
+\subsubsection*{An empirical gas law}
+Now
+\[
+P = \frac{N\tau}{V} \quad \, \text{(empirical)}
+\]
+
+\[
+\Longrightarrow \frac{1}{2} m \langle v^2 \rangle = \frac{d}{2} \tau
+\]
+
+\subsection{The first law of thermodynamics}
+
+For a closed sample with pressure work as the only work mode,
+take heat into the gas and work by the gas as positive. Along a
+reversible path \(c(t)=(U(t),V(t))\) on \(\Sigma\),
+\[
+ \dot c=\dot U\left.\frac{\partial}{\partial U}\right|_V+
+         \dot V\left.\frac{\partial}{\partial V}\right|_U,
+ \qquad
+ \mathcal Q_{\mathrm{rev}}(\dot c)-p\,dV(\dot c)=\dot U .
+\]
+The work one-form is \(W_{\mathrm{by}}=p\,dV\). Integrating the rates,
+\[
+ U_f-U_i=\int_c\mathcal Q_{\mathrm{rev}}-\int_c p\,dV .
+\]
+If \(p\) is constant, \(\int_c p\,dV=p(V_f-V_i)\).
+For irreversible compression or expansion, compute the actual work
+from the forces and displacements at the boundary.
+
+The reversible heat and work forms can have path-dependent integrals.
+Indeed \(d\mathcal Q_{\mathrm{rev}}=d\tau\wedge d\sigma
+=dp\wedge dV=dW_{\mathrm{by}}\). Their difference is \(dU\).
+The identity \(\mathcal Q_{\mathrm{rev}}/\tau=d\sigma\) exhibits
+\(1/\tau\) as an integrating factor for reversible heat. On a two-dimensional
+chart, whenever \(d\tau\wedge d\sigma\ne0\), the one-form fails to be
+closed locally. The path dependence occurs even on a contractible chart.
+
+\subsection{Heat capacity}
+
+Use \(Q=\mathcal Q_{\mathrm{rev}}\) in the equations below. In its
+volume representation \(Q=C_V\,d\tau+\Lambda_V\,dV\),
+the heat capacity \(C_V\) is the reversible heating per unit rise
+of \(\tau\) at fixed \(V\). Since \(dU=Q-p\,dV\),
+\(C_V=(\partial U/\partial\tau)_V\).
+
+For the case of a monatomic gas, $U =\frac{d}{2} \tau N$, $\frac{ \partial U}{ \partial \tau} = \frac{d}{2} N$.
+\[
+C_V = \frac{d}{2} N
+\]
+$N \equiv $ number of molecules.
+
+Now
+\[
+\begin{aligned}
+  & Q = \Lambda_p dp + C_p d\tau \\
+  & Q = \Lambda_V dV + C_V d\tau
+\end{aligned} \Longrightarrow \begin{aligned}
+  & Q \wedge dp = C_p d\tau \wedge dp \\
+  & Q \wedge dp = \Lambda_V dV \wedge dp + C_V d\tau \wedge dp
+\end{aligned}
+\]
+Now from the thermodynamic identity, $Q = W + dU = pdV + dU$,
+\[
+Q \wedge dp = p dV \wedge dp + dU \wedge dp
+\]
+and from (empirical) ideal gas law, $pV = N\tau$ (which defines a hypersurface on $M$),
+\[
+dp V + p dV = N d\tau \Longrightarrow p dV \wedge dp = N d\tau \wedge dp
+\]
+so then
+\[
+Q \wedge dp = N d\tau \wedge dp + dU \wedge dp
+\]
+In the case of the monatomic gas, $U = \frac{d}{2} \tau N$, and so $dU = \frac{d}{2} N d\tau = C_V d\tau$ and so comparing all the equations above, one recovers
+\[
+C_p = N + C_V = \frac{2+d}{2} N
+\]
+EY: 20151019 I'm curious to know how this all generalizes for $C_V$, $C_P$ heat capacities, regardless of the type of molecule we consider.
+
+\subsubsection*{The adiabatic relation for a classical ideal gas}
+
+Consider the adiabatic expansion (or contraction!) of a classical ideal gas.  \\
+The insulation condition is zero actual heat transfer. Take the reversible limit, so $Q=\mathcal Q_{\mathrm{rev}}=0$.
+
+Recall $Q = dU + W$.  \\
+If $Q=0$, and supposing $W = pdV$, then $0 = dU + pdV$.
+
+The temperature \(\tau\) can serve as a local coordinate in place
+of \(U\) where the coordinate map is regular. In \((\tau,V)\)
+coordinates, the exact internal-energy differential is
+\[
+ dU=\left(\frac{\partial U}{\partial\tau}\right)_V d\tau+
+     \left(\frac{\partial U}{\partial V}\right)_\tau dV .
+\]
+The first law on a reversible adiabatic path gives \(dU=-p\,dV\).
+Why can we then keep only \(C_V\,d\tau\) for \(dU\), even though
+\(V\) changes on the path?
+
+Equation~\eqref{eq:thermo-dU-volume} resolves the question. For $pV=N\tau$, the coefficient of $dV$ vanishes before any path restriction is imposed. Thus
+\[
+0 = C_V d\tau + pdV = C_V d\tau + \frac{N\tau}{V} dV
+\]
+Consider a path $\begin{aligned} & \quad \\
+  & \gamma : \mathbb{R} \to \Sigma \\
+  & \gamma(t) = (\tau(t), V(t)) \end{aligned}$ \quad \, in $\Sigma$, so that $\dot{\gamma}(t)=\dot{\tau}\left.\frac{\partial}{\partial\tau}\right|_V+\dot V\left.\frac{\partial}{\partial V}\right|_\tau\in T_{\gamma(t)}\Sigma$.
+
+Thus,
+\[
+\begin{gathered}
+  0 = C_v \dot{\tau} + \frac{N \tau}{V} \dot{V} \text{ so } \frac{ \dot{\tau}}{\tau} + \frac{N}{C_V} \frac{ \dot{V}}{V} = 0 \\
+  \xrightarrow{ \int dt } \ln{ \frac{ \tau_f}{ \tau_i } } + \frac{N}{C_V} \ln{ \frac{V_f}{ V_i } } = 0 \text{ or } \tau V^{N/C_V}=\text{constant}
+\end{gathered}
+\]
+
+Now
+\[
+\frac{N}{C_V} = \frac{C_P - C_V}{ C_V} = \gamma -1
+\]
+Equation~\eqref{eq:thermo-capacity-difference} gives $C_p-C_V=N$ for $pV=N\tau$. The value of $C_V$ depends on which internal modes are populated.
+
+Thus
+\[
+\tau_f V_f^{\gamma-1} = \tau_i V_i^{\gamma -1}
+\]
+
+\paragraph{Problem 4. Adiabatic compression.} (Baierlein, Chapter~1 \cite{RBaierlein1999}.)
+
+A diesel engine doesn't have a spark plug to ignite and explode the fuel.  Instead, the air in the cylinder is compressed so highly that the fuel ignites spontaneously when sprayed into the cylinder.
+
+\begin{enumerate}
+\item[(a)]
+\[
+\begin{gathered}
+  \frac{ \tau_f V_f^{\gamma -1} }{ \tau_i V_i^{\gamma -1} } = \frac{ P_f V_f^{\gamma }}{ P_i V_i^{\gamma} } = 1 \\
+  \tau_f = \left( \frac{V_i}{V_f} \right)^{\gamma -1 }\tau_i
+\end{gathered}
+\]
+
+The original numerical calculation is reproduced in Section~\ref{sec:thermo-numerical-notes}.
+
+Taking $T_i=293.15\,\mathrm K$, $V_i/V_f=15$, and $\gamma=1.4$ gives $T_f=293.15(15)^{0.4}\,\mathrm K=866.02\,\mathrm K$, or $592.87\,{}^\circ\mathrm C$ and $1099.16\,{}^\circ\mathrm F$.
+
+\item[(b)] Now from the ideal gas law, which is obeyed at all thermodynamic states
+\[
+\begin{gathered}
+  \frac{P_f}{ P_i} = \frac{V_i}{V_f} \frac{ \tau_f}{ \tau_i}
+\end{gathered}
+\]
+and so $\frac{P_f}{P_i} = 44.31$
+\end{enumerate}
+
+\subsection{Pressure}
+
+cf. pp. 64 of Ch. 3 "Boltzmann Distribution and Helmholtz Free Energy", Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}.
+
+Consider a system of quantum states of energy $\epsilon_s$. \\
+Assume $\epsilon_s$ is a function of volume of the system. \\
+Volume is decreased slowly from $V$ to $V-\Delta V$ by an applied external force. \\
+Let volume change take place sufficiently slowly so that system remains in the same quantum state $s$ throughout compression.
+\[
+\epsilon_s(V-\Delta V) = \epsilon_s(V) - \frac{d\epsilon_s}{ dV} \Delta V + \dots \equiv  \text{energy of states after reversible volume change }
+\]
+cf. Eq. (21) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 64, Ch. 3.
+
+Now
+\[
+U(V- \Delta V) - U(V) = \Delta U = -\left( \frac{d\epsilon_s}{ dV} \right)\Delta V
+\]
+cf. Eq. (22) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 64, Ch. 3.
+
+Let $A = $ area of 1 face of a cube.
+
+Then
+\[
+\Delta V = A(\Delta x + \Delta y + \Delta z) = A\Delta x + A\Delta y + A\Delta z
+\]
+cf. Eq. (23) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 66, Ch. 3.
+
+(Total) work done in compression is
+\[
+\Delta U = p_s A(\Delta x + \Delta y + \Delta z) = p_s \Delta V
+\]
+cf. Eq. (24) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 66, Ch. 3.
+
+Then
+\[
+p_s = - \left( \frac{ \partial \epsilon_s }{ \partial V} \right)
+\]
+cf. Eq. (25) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 66, Ch. 3.
+
+Take the average of $p_s = -\left( \frac{\partial \epsilon_s }{ \partial V} \right)$ over all states of the ensemble to obtain the average pressure $p$:
+
+\begin{equation}
+\boxed{ p = - \left( \frac{ \partial U}{ \partial V} \right)_{\sigma} }
+\end{equation}
+cf. Eq. (26) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 66, Ch. 3.
+
+Entropy is held constant because the number of states in ensemble is unchanged in reversible compression.
+
+Alternatively, consider that
+\[
+dU = Q - pdV
+\]
+Let $c= c(t) = (U,V) = (U(t), V(t))$ s.t. $\sigma$ const. $\dot{c} = \dot{U} \frac{ \partial }{\partial U} + \dot{V} \frac{ \partial }{ \partial V}$.
+
+Let $t=V$. Then $\dot{c} = \left(\frac{\partial U}{\partial V}\right)_\sigma\left.\frac{\partial}{\partial U}\right|_V + \left.\frac{\partial}{\partial V}\right|_U$,
+\begin{equation}
+\Longrightarrow dU(\dot{c}) = \left( \frac{ \partial U}{ \partial V} \right)_{\sigma} = -pdV (\dot{c}) = -p \Longrightarrow \boxed{ p = - \left( \frac{ \partial U}{ \partial V} \right)_{\sigma} }
+\end{equation}
+
+We can also derive the following thermodynamic identity: for $U= U(\sigma, V)$, $dU = \tau d\sigma - pdV$, then for
+\[
+\begin{gathered}
+\begin{aligned}
+& \left( \frac{ \partial U}{ \partial \sigma} \right)_V = \tau \\
+& \left( \frac{ \partial U}{ \partial V} \right)_{\sigma}  = -p
+\end{aligned}
+\end{gathered}
+\]
+\begin{equation}
+\Longrightarrow \boxed{ - \left( \frac{ \partial p }{ \partial \sigma} \right)_V =  \left( \frac{ \partial \tau}{ \partial V} \right)_{\sigma} }
+\end{equation}
+
+For \emph{another expression} for pressure $p$, consider that entropy $\sigma$ is a function of internal energy $U$ and volume $V$:
+\[
+\begin{gathered}
+	\sigma = \sigma(U,V) \\
+	d\sigma = \left(\frac{ \partial \sigma }{\partial U } \right)_V dU + \left(\frac{ \partial \sigma }{\partial V } \right)_U dV
+\end{gathered}
+\]
+
+Let $c=(U,V)$ s.t. $\sigma$ const., then
+\[
+\begin{gathered}
+d\sigma(\dot{c}) = 0 = \left( \frac{ \partial \sigma}{ \partial U} \right)_V \dot{U} + \dot{V} \left( \frac{\partial \sigma}{\partial V} \right)_U
+\end{gathered}
+\]
+Now
+\[
+\frac{1}{\tau} := \left( \frac{ \partial \sigma}{ \partial U} \right)_V
+\]
+
+Let $c=c(t) = (U(t), V(t))$ and $t=V$
+\[
+\begin{gathered}
+\frac{1}{\tau} \left( \frac{ \partial U}{ \partial V} \right)_{\sigma} + \left( \frac{ \partial \sigma }{ \partial V} \right)_U = \frac{-p}{\tau} + \left(\frac{ \partial \sigma}{\partial V} \right)_U = 0 \\
+p = \tau \left( \frac{\partial \sigma}{ \partial V} \right)_U
+\end{gathered}
+\]
+
+\subsection{Heat capacity at constant pressure}
+
+From Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}, pp. 165-166, Chapter 6: Ideal Gas, ``Heat Capacity'',
+\[
+Q=\mathcal Q_{\mathrm{rev}} = \Lambda_p dp + C_p d\tau = dU+p\,dV
+\]
+Let $c\in \Sigma$ s.t. $dp(\dot{c})=0$ (constant pressure).  And so
+\[
+Q(\dot{c}) = 0 + C_p d\tau(\dot{c}) = \tau d\sigma (\dot{c}) = dU(\dot{c}) + pdV(\dot{c})
+\]
+for $c=(\tau,p_0)$ parametrized by $\tau$, $\dot{c} = \frac{\partial }{ \partial \tau} \in T\Sigma$.
+
+\[
+\Longrightarrow C_p = \tau \left( \frac{ \partial \sigma }{ \partial \tau} \right)_p = \left( \frac{ \partial U}{ \partial \tau} \right)_p + p \left( \frac{ \partial V}{ \partial \tau} \right)_p
+\]
+For an ideal gas, heating at fixed pressure adds expansion work. The single-phase result for a general fluid is Eq.~\eqref{eq:thermo-capacity-difference}.
+
+Now recall for enthalpy
+\[
+\begin{aligned}
+  & H = U+ pV \\
+  & H = H(\sigma, p)
+\end{aligned}
+\]
+Then
+\[
+dH = dU+ pdV + Vdp = Q + Vdp
+\]
+Thus, for $c\in \Sigma$, $dp(\dot{c})=0$ (constant pressure).  Hence
+\[
+dH(\dot{c}) = \left( \frac{ \partial H}{ \partial \tau} \right)_p = Q(\dot{c})  +  0 = C_p
+\]
+Hence,
+\[
+C_p = \left( \frac{ \partial H}{ \partial \tau } \right)_p = \left( \frac{ \partial Q}{ \partial \tau} \right)_p
+\]
+
+\subsection{Gibbs Free Energy}
+
+cf. Section ``Gibbs Free Energy'' of Ch. 9 Gibbs Free Energy and Chemical Reactions from Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}
+
+Recall
+\[
+\begin{aligned}
+  & F = U- \tau \sigma \\
+  & dF = dU - \tau d\sigma - \sigma d\tau = - \sigma d\tau -pdV + \mu dN
+\end{aligned}
+\]
+where the \emph{generalized} thermodynamic identity
+\[
+dU = Q + W + \mu dN = \tau d\sigma - pdV + \mu dN
+\]
+was used.
+
+Now
+\[
+\begin{aligned}
+  & G \equiv U - \tau \sigma + pV = F + pV \\
+  & dG = dU - \tau d\sigma - \sigma d\tau + pdV + Vdp = \mu dN - \sigma d\tau + Vdp
+\end{aligned}
+\]
+and so $G = G(N,\tau , p)$.
+
+Now \[
+\begin{gathered}
+  \sigma = \frac{1}{\tau} [ U +pV - G ] \\
+  \Longrightarrow d\sigma = \frac{-1}{\tau^2} d\tau ( U + pV - G) + \frac{1}{\tau} (dU + V dp + pdV - dG)
+\end{gathered}
+\]
+For a closed system in contact with a bath at fixed \(\tau\) and
+a pressure reservoir at fixed \(p\), assume the external work is only
+pressure work. With the same bath temperature and pressure in the
+system's endpoint states, \(Q=\Delta H\). Then
+\[
+ \Delta\sigma_{\mathrm{tot}}=\Delta\sigma-\frac{Q}{\tau}
+ =\Delta\sigma-\frac{\Delta H}{\tau}
+ =-\frac{\Delta G}{\tau}\ge 0 .
+\]
+The equilibrium minimizes \(G\) among admissible states at the
+reservoir values. The entropy in the inequality includes the reservoir.
+
+$\tau,p$ are \textbf{intensive quantities}; they do not change value when 2 identical systems are put together.
+
+$U,\sigma,V,G$ are linear in $N$; their values doubles when 2 identical systems are put together; apart from interface effects \\
+$U,\sigma,V,N,G$ are \textbf{extensive quantities}.
+
+\[
+\begin{gathered}
+G = N\varphi(\tau,p) \\
+\left( \frac{ \partial G}{ \partial N} \right)_{p,\tau} = \varphi(\tau,p) = \mu \Longrightarrow G(N,\tau,p) = N\mu(\tau,p)
+\end{gathered}
+\]
+
+If more than 1 chemical species present,
+\begin{equation}\label{Eq:Gibbspotential}
+  \boxed{
+    \begin{gathered}
+      G = \sum_j N_j \mu_j  \\
+      \tau d\sigma = dU + pdV - \sum_j \mu_j dN_j \\
+      dG = \sum_j \mu_j dN_j - \sigma d\tau + Vdp
+      \end{gathered}
+    }
+\end{equation}
+
+\subsection{Summary of Thermodynamic Potentials}
+
+With Eq. \ref{Eq:Gibbspotential}, I will summarize the thermodynamic potentials we have, obtained through Legendre transformations:
+\[
+\begin{gathered}
+  Q = dU + W_{\mathrm{by}} = dU + p\,dV
+\end{gathered}
+\]
+For a reversible path $\gamma$ in $\Sigma$ satisfying $dp(\dot{\gamma})=0$ (thermodynamic process at \emph{constant pressure}),
+\[
+\begin{gathered}
+  Q(\dot{\gamma}) = dH(\dot{\gamma}) -Vdp(\dot{\gamma}) = dH(\dot{\gamma}) - 0 \\
+  \Longrightarrow \int_{\gamma} Q = \int_{\gamma} dH = H_f - H_i \qquad \, \text{ for constant $p$ }
+\end{gathered}
+\]
+with
+\[
+\begin{gathered}
+  H = U + pV \\
+  dH = dU + pdV + Vdp = Q + Vdp
+\end{gathered}
+\]
+For the thermodynamic potential
+\begin{equation}\label{Eq:ThermodynamicPotentialsSummary}
+\begin{gathered}
+  \begin{gathered}
+    dU = \tau d\sigma - pdV \\
+    \boxed{ U = U(\sigma, V) } \\
+    dU = \tau d\sigma - pdV + \sum_j \mu_j dN_j \qquad \, U = U(\sigma, V,N_j)
+\end{gathered} \\
+  \begin{gathered}
+    F = U -\tau \sigma  \\
+    dF = dU- \tau d\sigma - \sigma d\tau = -pdV - \sigma d\tau  \Longrightarrow \boxed{ F = F(\tau,V) } \\
+    dF = Q - W_{\mathrm{by}} - d(\tau \sigma )
+\end{gathered} \\
+  \begin{gathered}
+    G = F + pV \\
+    dG = -\sigma d\tau + Vdp \Longrightarrow \boxed{ G = G(\tau,p) } \\
+    dG = (Q - pdV ) + pdV + Vdp - d(\tau \sigma ) = Q + Vdp - d(\tau \sigma)
+\end{gathered}
+\end{gathered}
+\end{equation}
+A reaction run at fixed external pressure with only pressure work
+has heat input \(Q=\Delta H\). A negative \(\Delta H\) is
+\emph{exothermic}, since the system releases heat. A positive
+\(\Delta H\) is \emph{endothermic}, since the system takes in heat.
+For sensible heating at fixed composition on an isobar, the change
+is \(\Delta H=\int C_p(\tau,p)\,d\tau\). Here sensible heating
+means temperature change within a single phase. At fixed volume,
+the closed-sample first law gives \(Q=\Delta U\) if the work is zero.
+
+\input{topics/thermodynamic-processes.tex}

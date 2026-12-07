@@ -1,0 +1,363 @@
+% Material adapted from Ernest Yeung, Thermodynamics (2015).
+\topic{thermo-equilibrium}{Chemical equilibrium and phase coexistence}
+
+\subsection{Chemical equilibrium and reactions}
+
+\subsubsection{Equilibrium in Reactions}
+
+cf. Section Equilibrium in Reactions for Chapter 9: Gibbs Free Energy and Chemical Reactions of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}
+
+\begin{equation}
+  \nu_1 A_1 + \nu_2 A_2 + \dots + \nu_l A_l = 0 \text{ or } \sum_j \nu_j A_j = 0
+\end{equation}
+where $\nu_j \in \mathbb{Z}$, $A_j$ chemical species, where we consider the finite set of chemical elements, and nonnegative integers $\mathbb{Z}^+$ for each element, signifying how many of the element in the molecule.
+
+Now clearly,
+\[
+dN_j = \nu_j d\widehat{N}
+\]
+where $d\widehat{N} \equiv$ how many times reaction takes place.
+
+Now
+\[
+dG = \sum_j \mu_j dN_j - \sigma d\tau + Vdp
+\]
+and so for constant temperature, constant pressure,
+\[
+dG = \sum_j \mu_j dN_j = \sum_j \mu_j \nu_j d\widehat{N}
+\]
+then for equilibrium $dG=0$,
+\begin{equation}
+\boxed{ \sum_j \nu_j \mu_j = 0 }
+\end{equation}
+
+\paragraph{Equilibrium for Ideal Gases}
+
+cf. Subsection Equilibrium for Ideal Gases for Chapter 9: Gibbs Free Energy and Chemical Reactions of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}
+
+From Eq. (6.48) of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980},
+\[
+\mu = \tau [ \ln{ \left( \frac{n}{n_Q} \right)} - \ln{ Z_{\text{int}} } ]
+\]
+and so
+\[
+\mu_j = \tau\ln(n_j/c_j)
+\]
+where
+\[
+c_j \equiv n_{Q_j} Z_j(\text{int})
+\]
+where
+\[
+Z_j(\text{int}) = \sum_{\text{int}} \exp{ \left( \frac{-\epsilon_{\text{int}} }{\tau} \right) }
+\]
+Thus
+\[
+\Longrightarrow \sum_j \nu_j \ln(n_j/c_j)=0
+\]
+and so the \textbf{law of mass action} is obtained:
+\begin{equation}
+  \boxed{ \prod_j n_j^{\nu_j} = K(\tau) \equiv \prod_j\left[n_{Q_j}^{\nu_j}\exp\!\left(-\nu_j F_j(\text{int})/\tau\right)\right]  }
+\end{equation}
+where
+\[
+F_j(\text{int}) = -\tau \ln{Z_j(\text{int}) }
+\]
+
+From Problem 6 \textbf{Rotation of diatomic molecules} of Chapter 3: Boltzmann Distribution and Helmholtz Free Energy, Kittel and Kroemer \cite{CKittelHKroemer1980}, \\
+rotational energy at level $j\in \mathbb{Z}^+$, $\epsilon(j) = j(j+1) \epsilon_0$ \\
+multiplicity $g(j) = 2j+1$
+
+\[
+Z_R = \sum_{j=0}^{\infty} (2j+1)\exp{ \left( \frac{1}{-\tau} j(j+1) \epsilon_0 \right) } = \frac{-\tau}{\epsilon_0} \sum_{j=0}^{\infty} \frac{d}{dj} \left[ (e^{-\epsilon_0 /\tau})^{j^2+j} \right]
+\]
+For $1 \gg \frac{\epsilon_0}{\tau}$,
+\[
+Z_R(\tau) \simeq \frac{-\tau}{\epsilon_0} \int_0^{\infty} \frac{d}{dx} \left[ (e^{-\epsilon_0/\tau})^{x^2 + x} \right] = \frac{\tau}{\epsilon_0}
+\]
+So
+\[
+F_R = -\tau \ln{Z_R} = -\tau \ln{ \left( \frac{\tau}{\epsilon_0} \right)}
+\]
+and
+\[
+\exp{ (-\nu_j F_j(\text{int})/\tau) } = \exp\!\left[\nu_j\ln\left(\frac{\tau}{\epsilon_{0;j}}\right)\right] = \left( \frac{\tau}{\epsilon_{0;j} } \right)^{\nu_j}
+\]
+and so
+\[
+K(\tau) = \prod_j (n_{Q_j})^{\nu_j} \left( \frac{\tau}{\epsilon_{0;j}} \right)^{\nu_j} = \prod_j \left[ \left( \frac{ M_j \tau }{ 2\pi \hbar^2} \right)^{d/2} \frac{\tau}{ \epsilon_{0;j} } \right]^{\nu_j}
+\]
+
+\subsubsection{Reaction coordinates and the Gibbs--Duhem relation}
+Topics:
+\begin{itemize}
+  \item Heat of formation i.e. standard enthalpy of formation
+\end{itemize}
+
+I will follow Chapter 10, ``Chemical Reactions'', of Landau and Lifshitz (1980) \cite{LLandauELifshitz1980}.
+
+From Sec. 101. The condition for chemical equilibrium of Landau and Lifshitz (1980) \cite{LLandauELifshitz1980}, for a chemical reaction,
+\[
+\sum_i \nu_i A_i = 0 \qquad \nu_i \in \mathbb{Z}
+\]
+Landau and Lifshitz use a thermodynamic potential \(\Phi\).
+For fixed temperature and pressure it is the Gibbs free energy.
+Parametrize the admissible composition curve by \(N_1\), assuming
+\(\nu_1\ne0\). Since \(dN_i=(\nu_i/\nu_1)dN_1\),
+\[
+ 0=\frac{d\Phi}{dN_1}
+   =\sum_i\left(\frac{\partial\Phi}{\partial N_i}\right)_{\tau,p,N_{k\ne i}}
+           \frac{\nu_i}{\nu_1}
+   =\frac{1}{\nu_1}\sum_i\nu_i\mu_i .
+\]
+This gives the same reaction equilibrium condition in a species
+coordinate.
+
+Here, I will follow Section 3.5 Chemical potential of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}.
+
+Recall that
+\[
+\begin{gathered}
+  G(N,\tau,p) = N\mu(\tau,p) \\
+  G = \sum_j \mu_j N_j
+\end{gathered}
+\]
+from Eq. \ref{Eq:Gibbspotential}, and Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}.  Therefore,
+\[
+dG = \sum_j (\mu_j dN_j + N_j d\mu_j) = -\sigma d\tau + Vdp + \sum_j \mu_j dN_j
+\]
+and so the \textbf{Gibbs-Duhem} relation is (correctly) obtained:
+\begin{equation}\label{Eq:Gibbs-Duhem}
+  0 = \sigma d\tau - V dp + \sum_j N_j d\mu_j
+\end{equation}
+
+\subsection{Phase equilibrium}
+
+\subsubsection{Coexistence of phases}
+
+cf. Chapter 10: Phase Transformation, earlier sections of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980}; Subsection 3.5.2. ``Coexistence of phases'' of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}
+
+The \emph{condition of coexistence} is
+\[
+\mu_1(\tau,p) = \mu_2(\tau,p)
+\]
+For example $\begin{aligned} & \quad \\
+  & 1 = l = \text{ liquid } \\
+  & 2 = g = \text{ vapor } \end{aligned}$
+
+Taylor expand both phases from a common point \((\tau_0,p_0)\)
+to a neighboring point on the coexistence curve:
+\begin{align*}
+ \mu_i(\tau_0+d\tau,p_0+dp)-\mu_i(\tau_0,p_0)
+ &=\left(\frac{\partial\mu_i}{\partial\tau}\right)_p d\tau
+   +\left(\frac{\partial\mu_i}{\partial p}\right)_\tau dp
+   +o(|d\tau|+|dp|).
+\end{align*}
+Both chemical potentials have the same change along the curve, so
+\[
+ \frac{dp}{d\tau}
+ =\frac{(\partial\mu_1/\partial\tau)_p
+              -(\partial\mu_2/\partial\tau)_p}
+             {(\partial\mu_2/\partial p)_\tau
+              -(\partial\mu_1/\partial p)_\tau}.
+\]
+Now
+\[
+G= N\mu(\tau,p)
+\]
+and so define
+\[
+\begin{aligned}
+  & \frac{1}{N} \left( \frac{ \partial G}{ \partial \tau} \right)_{N,p} = \frac{-\sigma}{N} \equiv - \widehat{\sigma} =  \left( \frac{ \partial \mu }{ \partial \tau} \right)_{N,p} \\
+  & \frac{1}{N} \left( \frac{ \partial G}{ \partial p} \right)_{N,\tau} = \frac{V}{N} \equiv v =  \left( \frac{ \partial \mu }{ \partial p} \right)_{N,\tau}
+\end{aligned}
+\]
+and so
+\[
+\Longrightarrow \frac{dp}{d\tau} = \frac{ \widehat{\sigma}_2 - \widehat{\sigma}_1}{ v_2 - v_1}
+\]
+Equation 11 in Chapter 10 of Kittel and Kroemer (1980) \cite{CKittelHKroemer1980} and Eq. 3.96 of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004} agree.
+
+Now consider $\tau N d\widehat{\sigma}$ for constant $\tau$,
+\[
+Q = \tau N d\widehat{\sigma} \Longrightarrow \int Q = \tau N( \widehat{\sigma}_2 - \widehat{\sigma}_1) \text{ or } \frac{ \int Q}{ N} = \tau (\widehat{\sigma}_2 - \widehat{\sigma}_1 )
+\]
+which is the heat added in the transfer.
+
+Define the \textbf{latent heat of vaporization}
+\begin{equation}
+  L := \tau(\widehat{\sigma}_2 - \widehat{\sigma}_1) \qquad \, (\text{latent heat of vaporization})
+\end{equation}
+For the change of volume when 1 molecule is transferred from liquid to gas or 1 to 2, $\Delta v$, $\Delta v \equiv v_2 - v_1$, and so
+\begin{equation}
+\left. \frac{dp}{d\tau } \right|_{\text{coexist}} = \frac{L }{ \Delta v \tau}\label{eq:thermo-clapeyron}
+\end{equation}
+
+\subsubsection{Latent heat}
+
+$p,T$ const., liquid $\to $ gas, e.g. $ \begin{aligned} & \quad \\
+  & p = 1 \text{ atm } \\
+  & T = 373 \, K \end{aligned}$
+
+Latent heat \(L_{\mathrm{vap}}\) is the heat supplied per
+particle when the liquid becomes vapor at coexistence. Write
+\(\epsilon=U/N\), \(v=V/N\) and \(h=H/N=\epsilon+pv\) in this
+paragraph. At fixed \(p\), the reversible heat per particle is
+\(d\epsilon+p\,dv=dh\). Along a reversible path \(c\) through the
+mixture at fixed \(\tau,p\),
+\begin{align*}
+ \frac{1}{N}\int_c \mathcal Q_{\mathrm{rev}}
+ &= \frac{1}{N}\int_c (dH-V\,dp)
+  = \frac{H_g-H_l}{N}
+  = h_g-h_l,\\
+ \frac{1}{N}\int_c \mathcal Q_{\mathrm{rev}}
+ &= \frac{1}{N}\int_c \tau\,d\sigma
+  = \tau\left(\frac{\sigma_g}{N}-\frac{\sigma_l}{N}\right)
+  = L_{\mathrm{vap}}.
+\end{align*}
+The endpoint energies and entropies refer to the same number of
+particles. The heat capacities in
+\eqref{eq:thermo-tds-volume}--\eqref{eq:thermo-dH-pressure} describe
+temperature changes on a single-phase branch. During equilibrium
+vaporization at fixed pressure, \(d\tau=0\) while the vapor fraction
+and the enthalpy change. If \(x\) is that fraction, the mixture enthalpy
+per particle is \((1-x)h_l+xh_g\), so the heat added per particle is
+\((h_g-h_l)\,dx\). Use the coexistence conditions when crossing between
+phases.
+
+\subsubsection{Conditions for coexistence} Sec. 12.3 of Baierlein (1999) \cite{RBaierlein1999}.
+
+Recall
+\[
+G = F + pV = U + pV - \tau \sigma =G(\tau,p,N)
+\]
+
+Now
+\[
+\begin{gathered}
+  G = G(\tau, p, N_{\text{vap}}, N_{\text{liq}} )
+\Longrightarrow dG = \frac{ \partial G}{ \partial N_{\text{vap}}} dN_{\text{vap}} + \frac{ \partial G}{ \partial N_{\text{liq}} } dN_{\text{liq}} = \mu_{\text{vap}} 1 + \mu_{\text{liq}} (-1) = 0  \\
+\Longrightarrow \mu_{\text{vap}}(\tau,p) = \mu_{\text{liq}}(\tau,p)
+\end{gathered}
+\]
+
+\cite{CBorgnakkeRSonntag2012}
+
+\subsection{Properties of a Pure Substance}
+
+A vapor is the gas phase in a discussion of condensation or
+coexistence. The \emph{saturation curve} gives the pressure at which
+it coexists with the condensed phase at each temperature.
+
+In \eqref{eq:thermo-clapeyron}, approximate the volume change per
+particle by the vapor volume \(\Delta v\simeq v_g\), and assume
+ideal-gas vapor so \(v_g=\tau/p\). Then
+\[
+ \frac{1}{p}\frac{dp}{d\tau}\simeq \frac{L}{\tau^2}.
+\]
+Taking \(L=L_0\) constant over the integration interval gives
+\begin{equation}\label{Eq:CCeq_pvsT}
+ \ln\frac{p(\tau)}{p(\tau_*)}
+ =L_0\left(\frac{1}{\tau_*}-\frac{1}{\tau}\right),
+ \qquad
+ p(\tau)=p_0\exp(-L_0/\tau).
+\end{equation}
+Here \(p_0=p(\tau_*)\exp(L_0/\tau_*)\) is the integration
+constant. This approximation describes the shape of the liquid--vapor
+curve, or the solid--vapor curve when \(L_0\) is the latent heat of
+sublimation. See Kittel and Kroemer, Chapter~10, pp.~278--284
+\cite{CKittelHKroemer1980}.
+
+\textbf{Isotherms, Isothermals}
+
+Recall $\begin{aligned}
+  & \quad \\
+  & G = F + pV \\
+  & F = U-\tau \sigma \end{aligned}$ and so $\begin{aligned}
+  & \quad \\
+  & dG = dF + Vdp + pdV = dU - \tau d\sigma - \sigma d\tau + pdV + Vdp = -\sigma d\tau + Vdp \\
+  & dG = -\sigma d\tau + Vdp \end{aligned}$
+
+So then $\begin{aligned} & \quad \\
+  & G = G(\tau, p) \\
+  & G= G(\tau, p, N) \end{aligned}$
+
+where the latter statement is when we include particle transfer, so that
+\[
+dG = -\sigma d\tau + Vdp + \mu dN \text{ for } \mu = \mu(\tau,p)
+\]
+
+For the \emph{ideal gas}:
+
+\[
+\begin{gathered}
+  F(\tau,V) = F= -N\tau \left( \ln{ \left( \frac{n_Q}{n} \right)} + 1 \right) \\
+  \text{ where }  \begin{aligned}
+    & n_Q = \left( \frac{M\tau }{2\pi \hbar^2 } \right)^{3/2} \\
+    & n \equiv N/V = \frac{p}{\tau}
+  \end{aligned} \\
+  G(\tau,p, N) = -N \tau ( \ln{ \left( \frac{n_Q}{n} \right) } + 1 ) + N \tau = - N\tau ( \ln{ \left( \frac{n_Q}{n} \right) } ) = -N\tau \ln{ \left( \left( \frac{M\tau}{2\pi \hbar^2 } \right)^{3/2} \frac{\tau}{p} \right) } \\
+  \text{ so then }
+\left( \frac{ \partial G}{ \partial N} \right)_{\tau,p} = \mu = -\tau \ln{ \left( \left( \frac{M\tau}{2\pi \hbar^2} \right)^{3/2} \frac{\tau}{p} \right) }
+\end{gathered}
+\]
+
+For the \emph{Van der Waals gas}
+\[
+\begin{gathered}
+  F(vdW) = -N\tau \left( \ln{ \left( \frac{n_Q (V-Nb)}{N} \right) }  + 1 \right) - \frac{N^2 a }{V} \\
+  p = -\left( \frac{\partial F}{ \partial V} \right)_{\tau,N} = \frac{N\tau}{V-Nb} - \frac{N^2a}{V^2} \\
+  G(\tau,V,N) = \frac{N\tau V}{ V-Nb} - \frac{2N^2 a}{V} - N\tau ( \ln{ \left( \frac{n_Q (V-Nb)}{N} \right) } + 1 )
+\end{gathered}
+\]
+
+Nevertheless, consider, when considering isotherms, isothermals,
+\[
+dG = -\sigma d\tau  + Vdp + \mu dN
+\]
+Consider a path $\gamma$ on constant $\tau$, constant total number of particles $N$, and so
+\[
+dG(\dot{\gamma})=Vdp(\dot{\gamma}),\qquad G_g-G_l=\int_{\gamma}V\,dp
+\]
+
+\subsection{Vapor pressure and the Antoine approximation}
+
+\begin{description}
+\item Phase Equilibrium
+\item Phase Diagram
+\item (Phase) Coexistence Curve
+\item Antoine Equation (parameters)
+\end{description}
+
+The constant-latent-heat approximation \eqref{Eq:CCeq_pvsT}
+has an exponential dependence on inverse temperature. The empirical
+Antoine equation allows a fitted offset in the temperature.
+
+Consider the Antoine Equation Parameters given in the NIST (National Institute of Standards and Technology) Chemistry WebBook \footnote{\href{https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782447&Mask=4&Type=ANTOINE}{Phase change data for Oxygen}}
+
+\begin{equation}
+  \log_{10}(P) = A-\frac{B}{T+C},\qquad P=\frac{p}{1\,\mathrm{bar}}
+\end{equation}
+
+Then
+\[
+\begin{gathered}
+  P = 10^{ A - \frac{B}{T+C}} = 10^A 10^{-\frac{B}{T+C}} = 10^A \exp{ \left( \frac{-B}{T+C} \ln{10} \right) }
+\end{gathered}
+\]
+Now $\frac{D}{T+C} = \frac{D}{T} - \frac{DC}{T(T+C)}$, and so
+\[
+P = 10^A \exp{ \left( \frac{ (B\ln{10} )C }{T(T+C)} \right) }\exp{ \left( \frac{-B\ln{10} }{ T} \right) }
+\]
+Consider how much the pressure is changed due to this $C$ parameter.  Consider $P_0$, $P_1$, defined as such:
+\[
+\begin{gathered}
+  \begin{aligned}
+    & P_0 = 10^A  \exp{ \left( \frac{-B\ln{10} }{ T} \right) }
+    & P_1 = 10^A \exp{ \left( \frac{ (B\ln{10} )C }{T(T+C)} \right) }\exp{ \left( \frac{-B\ln{10} }{ T} \right) }
+  \end{aligned} \Longrightarrow \frac{P_0}{P_1} = \exp{ \left( -\frac{ (B\ln{10} )C }{ T(T+C) } \right)}
+\end{gathered}
+\]
+So a deviation can be estimated from $1 - \frac{P_0}{P_1}$.
+
+The oxygen calculation associated with these coefficients is in Section~\ref{sec:thermo-numerical-notes}.

@@ -126,6 +126,13 @@ on 2026-09-12 and will be refined with him.
   where page breaks separate an argument. Do not hide overflow by shrinking
   an entire derivation into unreadable text.
 
+- Assume an advanced mathematical physicist who may be new to a particular
+  engineering convention. Define engineering terms at first substantive use
+  in terms of the physical operation, state variables, or measurable
+  criterion they denote. On reuse, a reference to the original definition
+  can carry the meaning. Give a brief reminder when the assumptions or
+  subsystem change, and state that distinction before deriving equations.
+
 ## Worked style reference: Hairer I, Exercise II.1.1
 
 Ernest's partial solution in [topics/runge-kutta.tex](topics/runge-kutta.tex),

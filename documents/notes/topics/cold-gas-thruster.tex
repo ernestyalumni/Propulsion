@@ -1,0 +1,1008 @@
+\topic{cold-gas-thruster}{Cold-gas propulsion: from stored gas to delivered impulse}
+
+A spacecraft cold-gas thruster expels propellant supplied by a pressure
+reservoir. The gas accelerates as its static enthalpy decreases. At the
+system level, pressure and enthalpy evolve as propellant and energy leave
+the reservoir, heat crosses the walls, and the feed path fills or empties.
+The nozzle maps its immediate inlet state and the downstream conditions to
+a mass and momentum flux. The valve command enters through a separate
+relation for the restriction. We derive these parts and their coupling.
+
+\paragraph{Reading anchors.}
+Wirsig, in Humble, Henry, and Larson, Sections~3.1--3.3 and 3.6,
+pp.~138--147 for the cold-gas example \cite{humble}.
+Sutton and Biblarz, Sections~3.3, 3.5, 7.5, and 8.3 \cite{sutton}.
+Oates, Examples~2.2 and 2.3, pp.~36--39, treats adiabatic tank
+discharge and the kinetic energy of its exhaust \cite{oates}.
+Sidi, Appendix~C, Section~C.2.1, p.~381, gives the spacecraft context
+and introduces impulse bit in the preceding discussion \cite{sidi}.
+Brown, Chapter~7, pp.~167--172, gives a cold-gas example and
+performance data for the Viking Orbiter \cite{brownSpacecraftPropulsion}.
+Cheah et al., Chapter~2, gives the nozzle relations, storage choices,
+and small-spacecraft examples \cite{cheahColdGas}. Cervone surveys
+cold-gas micropropulsion and its miniaturization \cite{cervoneColdGas}.
+Nothnagel reports measured nitrogen system responses.
+Hauser and Quinn compare a transient nitrogen-system simulation against
+test data for a spacecraft crew-safety system
+\cite{nothnagelTalaris,hauserQuinnColdGas}.
+
+\subsection{Control volumes, transported energy, and thermodynamic state}
+
+Use fixed control volumes in an inertial frame in which the bench
+apparatus is at rest. Let \(m\) be the gas mass in \(\mathrm{kg}\),
+\(V\) its accessible volume in \(\mathrm{m^3}\), and \(\rho\) its
+density in \(\mathrm{kg/m^3}\).
+The velocity field is \(\mathbf v\) in \(\mathrm{m/s}\), with axial
+component \(u\). Pressure \(p\) is absolute in \(\mathrm{Pa}\), and
+temperature \(T\) is in \(\mathrm K\). The gas has fixed composition,
+specific internal energy \(e\), and specific enthalpy
+\(h=e+p/\rho\), both in \(\mathrm{J/kg}\).
+Specific entropy \(s\) and the specific heats \(c_v,c_p\) have units
+\(\mathrm{J/(kg\,K)}\).
+The subscript \(0\) indicates a stagnation state, the state reached by
+bringing the local flow to rest isentropically. The nozzle derivation in
+Section~\ref{sec:nozzle-static-stagnation} writes the same states as
+\(p_{\mathrm{stag}},T_{\mathrm{stag}},h_{\mathrm{stag}}\).
+Here \(p_{0,c}\) would mean nozzle-inlet (plenum) stagnation pressure.
+The subscript \(b\)
+denotes the supply bottle, \(c\) the plenum, \(t\) the geometric throat,
+\(e\) on a subscript the nozzle exit, and \(a\) the ambient. The plenum
+is the gas volume between the commanded valve and the nozzle. The
+manifold is the passage distributing gas to parallel branches.
+Figure~\ref{fig:cg-system} shows their connection to the tank.
+We write the speed of sound as \(a\) and Mach number as
+\(\mathfrak M=u/a\), as in Section~\ref{topic:nozzle}.
+Humble's Chapter~3 writes \(R\) for our specific gas constant \(R_s\),
+\(p_r\) for regulator outlet pressure, and \(p_c\) for chamber pressure.
+We use \(p_c\simeq p_0\) only when the chamber velocity is negligible.
+The regulator outlet state is \(p_r,T_r\). It supplies the branches
+through the manifold.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[
+  x=1cm,y=1cm,>=Stealth,font=\small,
+  gas/.style={draw=teal!68!black,line width=.85pt,->},
+  pipe/.style={draw=teal!68!black,line width=.85pt},
+  block/.style={draw=blue!50!black,fill=blue!4,rounded corners=2pt,
+                minimum height=12mm,align=center,inner xsep=3pt},
+  label distance=1pt
+]
+  \node[block,minimum width=25mm] (bottle) at (1.25,0)
+    {Supply tank\\$(m_b,U_b,V_b)$};
+  \node[block,minimum width=20mm] (regulator) at (4.10,0)
+    {Regulator\\[-1pt]\scriptsize optional};
+  \node[block,minimum width=18mm] (valve) at (8.29,0)
+    {Actuated\\valve};
+  \node[block,minimum width=22mm] (plenum) at (11.15,0)
+    {Inlet plenum\\$(m_c,U_c,V_c)$};
+  \coordinate (junction) at (6.15,0);
+
+  \draw[gas] (bottle.east) -- (regulator.west);
+  \node[font=\scriptsize] at (2.80,.76) {Filter};
+  \draw[draw=blue!50!black,fill=white,line width=.65pt]
+    (2.71,-.09) rectangle (2.89,.09);
+  \draw[pipe] (regulator.east) -- (junction);
+  \draw[gas] (junction) -- (valve.west);
+  \node[font=\scriptsize] at (6.77,-.31) {Manifold};
+  \node[font=\scriptsize,above left=2pt] at (junction) {$p_r,T_r$};
+  \draw[gas] (valve.east) -- node[above] {$\dot m_v$} (plenum.west);
+
+  \draw[pipe] (plenum.east) -- (12.60,0);
+  \draw[draw=blue!50!black,line width=.8pt,fill=blue!4]
+    (12.60,.31) -- (13.25,.13) -- (13.93,.41) --
+    (13.93,-.41) -- (13.25,-.13) -- (12.60,-.31) -- cycle;
+  \draw[gas] (12.60,0) -- (14.53,0);
+  \draw[blue!50!black,densely dashed] (13.25,-.13) -- (13.25,.13);
+  \node[font=\scriptsize,above=2pt] at (13.29,.43) {Nozzle};
+  \node[font=\scriptsize,below=1pt] at (13.30,-.41) {$A_t,\ A_e$};
+  \node[font=\scriptsize,above=2pt] at (14.23,.07) {$\dot m_n$};
+  \node[font=\scriptsize,below=2pt] at (14.24,-.06) {$p_a$};
+
+  \draw[gas] (.05,1.33) node[above right=-1pt,font=\scriptsize] {Fill port}
+    -| (bottle.north);
+  \draw[->,draw=orange!70!black,line width=.8pt]
+    (1.25,-1.46) node[below,font=\scriptsize] {Tank wall \(T_w\)}
+    -- node[right,font=\scriptsize] {$\dot Q_b$} (bottle.south);
+  \fill[teal!68!black] (junction) circle (1.8pt);
+  \draw[pipe] (junction) -- (6.15,1.36);
+  \draw[gas] (6.15,1.36) -- (4.92,1.36)
+    node[left,font=\scriptsize] {Relief to ambient};
+  \draw[blue!50!black,line width=.65pt]
+    (5.61,1.48) -- (5.84,1.24) -- (5.84,1.48) -- (5.61,1.24) -- cycle;
+  \draw[gas] (junction) |- (7.60,-1.22)
+    node[right,font=\scriptsize] {Other thruster branches};
+  \draw[->,densely dashed,draw=blue!55!black,line width=.7pt]
+    (8.29,1.25) node[above,font=\scriptsize] {Electrical command}
+    -- (valve.north);
+\end{tikzpicture}
+\captionof{figure}{Regulated cold-gas system. Solid arrows show gas
+paths and the valve command is dashed. The relief and thruster branches
+draw from the same manifold. The supply and inlet plenum have separate
+gas inventories. The flow path follows the topology in Brown's
+Fig.~7.1 \cite{brownSpacecraftPropulsion}. The heat arrow sets the positive sign of \(\dot Q_b\).}
+\label{fig:cg-system}
+\end{minipage}
+\end{center}
+
+Let \(\mathbf n\) be the outward unit normal to a fixed surface.
+In time \(dt\), gas crosses a patch \(dA\) with signed volume
+\((\mathbf v\cdot\mathbf n)\,dA\,dt\) to first order. Multiplying by
+\(\rho\) and dividing by \(dA\,dt\) gives the mass flux,
+\(\rho(\mathbf v\cdot\mathbf n)\). The corresponding flux of
+internal and kinetic energy is
+\(\rho(e+|\mathbf v|^2/2)(\mathbf v\cdot\mathbf n)\).
+At the surface the exterior pressure exerts traction \(-p\mathbf n\).
+Its rate of work on the gas is \(-p(\mathbf v\cdot\mathbf n)\)
+per unit area. Moving that work to the outgoing-flux side yields
+\begin{align}
+ \left[\rho\left(e+\frac{|\mathbf v|^2}{2}\right)+p\right]
+    (\mathbf v\cdot\mathbf n)
+ &=\rho\left(e+\frac{p}{\rho}+\frac{|\mathbf v|^2}{2}\right)
+    (\mathbf v\cdot\mathbf n)\notag\\
+ &=\rho h_0(\mathbf v\cdot\mathbf n),
+ &h_0&=h+\frac{|\mathbf v|^2}{2}.
+ \label{eq:cg-enthalpy-flux}
+\end{align}
+Figure~\ref{fig:cg-interface} shows the sign of the pressure power
+for an element with outward flow. The kinetic and pressure-work terms
+at a port can be appreciable while the kinetic energy stored inside
+the volume is small.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[
+  x=1cm,y=1cm,>=Stealth,font=\small,
+  positive/.style={->,line width=1pt,draw=teal!65!black},
+  pressure/.style={->,line width=1pt,draw=orange!75!black}
+]
+  \fill[blue!7] (0,0) rectangle (4.1,3.03);
+  \fill[teal!4] (4.1,0) rectangle (7.08,3.03);
+  \draw[blue!45!black,densely dashed] (4.1,0) -- (4.1,3.03);
+  \draw[blue!58!black,line width=2pt] (4.1,1.11) -- (4.1,1.83);
+  \node[blue!50!black] at (2.02,2.74) {Interior gas};
+  \node[teal!55!black] at (5.59,2.74) {Exterior gas};
+  \node[blue!65!black,above left] at (4.1,1.84) {Patch \(dA\)};
+  \draw[pressure] (4.1,1.48) -- (2.02,1.48)
+    node[midway,below] {\(-p\mathbf n\)};
+  \draw[positive] (4.1,1.48) -- (5.71,1.48)
+    node[right] {\(\mathbf n\)};
+  \draw[positive] (4.1,1.48) -- (5.46,2.30)
+    node[above right,inner sep=1pt] {\(\mathbf v\)};
+  \draw[teal!65!black,densely dotted] (5.46,2.30) -- (5.46,1.48);
+  \fill[blue!50!black] (4.1,1.48) circle (1.7pt);
+  \node[font=\footnotesize,align=center] at (2.01,.39)
+    {Pressure power into gas\\[-1pt]\(-p(\mathbf v\cdot\mathbf n)\,dA\)};
+  \node[font=\footnotesize,align=center] at (5.59,.39)
+    {Outward mass rate\\[-1pt]\(\rho(\mathbf v\cdot\mathbf n)\,dA\)};
+
+  \node[draw=teal!50!black,fill=teal!5,rounded corners=2pt,
+        text width=5.8cm,align=left,inner sep=8pt] at (10.54,1.52)
+    {\textbf{Energy leaving through \(dA\)}\par\smallskip
+     Gas carries internal and kinetic energy with its mass flux.\par\smallskip
+     It also does pressure work on its surroundings at rate
+     \(p(\mathbf v\cdot\mathbf n)\,dA\).};
+\end{tikzpicture}
+\captionof{figure}{Energy transport through a fixed surface element
+during outflow. The dotted projection of \(\mathbf v\) onto the normal
+gives its normal component. Pressure acts inward and does negative
+work on the gas in the volume for the orientation drawn. Counting
+that work as outward energy transport gives
+Eq.~\eqref{eq:cg-enthalpy-flux}.}
+\label{fig:cg-interface}
+\end{minipage}
+\end{center}
+
+For a rigid, well-mixed volume with negligible stored kinetic energy,
+body-force power, shaft work, and viscous work at its ports, integrate
+the continuity and energy balances and apply
+\eqref{eq:cg-enthalpy-flux}. Let \(\dot m_j\geq 0\) be the magnitude
+through port \(j\), \(h_{0,j}\) its mass-flux-weighted stagnation
+enthalpy, and \(\dot Q\) the net rate of heat input into the gas.
+A port with simultaneous inflow and outflow contributes to both sums.
+Then
+\begin{equation}
+ \begin{aligned}
+ \frac{dm}{dt}&=\sum_{\rm in}\dot m_j-\sum_{\rm out}\dot m_j,\\
+ \frac{dU}{dt}&=\dot Q+
+        \sum_{\rm in}\dot m_j h_{0,j}-\sum_{\rm out}\dot m_j h_{0,j},
+ & U&=me .
+ \end{aligned}
+ \label{eq:cg-lumped}
+\end{equation}
+A closure for one single-phase volume takes \(\rho=m/V\) and \(e=U/m\)
+and returns \(T,p,h,s,a\) on its domain of validity. The same \(\dot m_j\)
+and \(\dot m_jh_{0,j}\) cross a shared interface on both sides. Thus their
+contributions cancel when \eqref{eq:cg-lumped} is summed over volumes.
+For a wall at temperature \(T_w\) with constant heat capacity \(C_w\),
+one possible closure is
+\begin{equation}
+ \dot Q=H_w(T_w-T),\qquad
+ C_w\frac{dT_w}{dt}=\dot Q_{\rm ext}-\dot Q ,
+ \label{eq:cg-wall}
+\end{equation}
+with a conductance \(H_w\geq 0\) in \(\mathrm{W/K}\). The gas-plus-wall
+sum then contains \(\dot Q_{\rm ext}\) and the external port fluxes.
+A closed valve and insulated outer wall conserve total gas-plus-wall
+energy. If the gas warms during the closed interval, its density is
+fixed and its pressure changes through the equation of state.
+
+\subsection{Blowdown of a rigid gas tank}
+\label{sec:cg-blowdown}
+
+In propulsion, \emph{blowdown} is discharge of a finite pressurized
+supply while its pressure is allowed to evolve as inventory is withdrawn. For this
+cold-gas system, propellant leaves a rigid tank, so the remaining gas
+mass and density decrease at fixed volume. The pressure and
+temperature follow from the energy balance and equation of state.
+In liquid-propellant systems the same term often refers to
+expansion of a pressurant trapped above the withdrawing liquid.
+In that case the pressurant occupies a growing volume and can
+keep the same mass.
+
+Let \(m_b(0)>0\), \(T_b(0)>0\), and \(V_b>0\) specify a filled tank,
+and \(\dot m_b^{\rm out}\geq 0\) denote withdrawal. Take a uniform tank
+with negligible bulk motion and outlet stagnation enthalpy equal to
+\(h_b\). From \eqref{eq:cg-lumped},
+\begin{align}
+ \frac{dm_b}{dt}&=-\dot m_b^{\rm out},&
+ \frac{d(m_b e_b)}{dt}
+ &=\dot Q_b+h_b\frac{dm_b}{dt},\notag\\
+ m_b\frac{de_b}{dt}
+ &=\dot Q_b+(h_b-e_b)\frac{dm_b}{dt}
+  =\dot Q_b+\frac{p_b}{\rho_b}\frac{dm_b}{dt}.
+ \label{eq:cg-bottle-energy}
+\end{align}
+The specific Gibbs relation at fixed composition is
+\(de=T\,ds-p\,d(1/\rho)=T\,ds+(p/\rho^2)d\rho\).
+Since \(d\rho_b/dt=(\rho_b/m_b)\,dm_b/dt\), substitution gives
+\begin{align}
+ m_b T_b\frac{ds_b}{dt}
+ &=m_b\frac{de_b}{dt}
+     -\frac{m_b p_b}{\rho_b^2}\frac{d\rho_b}{dt}\notag\\
+ &=\dot Q_b+\frac{p_b}{\rho_b}\frac{dm_b}{dt}
+              -\frac{p_b}{\rho_b}\frac{dm_b}{dt}
+  =\dot Q_b.
+ \label{eq:cg-bottle-entropy}
+\end{align}
+Thus the remaining uniform gas follows an isentrope in this adiabatic
+limit. Equation~\eqref{eq:cg-bottle-entropy} concerns the uniformly mixed tank state.
+Irreversible losses in a downstream restriction or the exhaust
+can occur even when the tank follows that isentrope.
+
+For a calorically perfect ideal gas, \(p_b=\rho_bR_sT_b\),
+\(e_b=c_vT_b\), \(h_b=c_pT_b\), and \(c_p-c_v=R_s\), with a common
+energy reference. Inserting these relations into
+\eqref{eq:cg-bottle-energy} gives
+\begin{align}
+ m_bc_v\frac{dT_b}{dt}
+ &=\dot Q_b+R_sT_b\frac{dm_b}{dt},
+ \label{eq:cg-bottle-temperature}\\
+ \left.\frac{d\log T_b}{dt}\right|_{\dot Q_b=0}
+ &=\frac{R_s}{c_v}\frac{1}{m_b}\frac{dm_b}{dt}
+  =(\gamma-1)\frac{d\log m_b}{dt},&
+ \gamma&=\frac{c_p}{c_v}.
+ \notag
+\end{align}
+Integrate at \(m_b,T_b>0\) from the initial state. Use the ideal gas
+law for the pressure ratio:
+\begin{equation}
+ \begin{aligned}
+ \frac{T_b(t)}{T_b(0)}
+ &=\left(\frac{m_b(t)}{m_b(0)}\right)^{\gamma-1},\\
+ \frac{p_b(t)}{p_b(0)}
+ &=\frac{m_b(t)}{m_b(0)}\frac{T_b(t)}{T_b(0)}
+  =\left(\frac{m_b(t)}{m_b(0)}\right)^\gamma .
+ \end{aligned}
+ \label{eq:cg-adiabatic-ratios}
+\end{equation}
+For isothermal withdrawal, \(dT_b/dt=0\) in
+\eqref{eq:cg-bottle-temperature} requires
+\(\dot Q_b=R_sT_b\dot m_b^{\rm out}\), and \(p_b/p_b(0)=m_b/m_b(0)\).
+At half the initial mass with \(\gamma=7/5\) the adiabatic values
+are \(T_b/T_b(0)=0.7578583\) and \(p_b/p_b(0)=0.3789291\).
+
+\paragraph{The energy equation in Wirsig's example.}
+On printed p.~145 of \cite{humble}, Eq.~(3.202) has
+\(dU/dt=-\dot m c_pT_t\). With \(T_t=T_b\) and
+\(\dot m=\dot m_b^{\rm out}\), this is the adiabatic part of
+\eqref{eq:cg-lumped}. The original page prints \(U=m_tc_pT_t\) in
+Eq.~(3.203). Inserting that expression into Eq.~(3.202) gives
+\[
+ c_pT_t\frac{dm_t}{dt}+m_tc_p\frac{dT_t}{dt}
+   =c_pT_t\frac{dm_t}{dt}.
+\]
+It gives constant \(T_t\) for \(m_t>0\). The stored energy for this
+example is \(m_tc_vT_t\), which yields
+\eqref{eq:cg-bottle-temperature} and the cooling shown by the model
+with Eq.~\eqref{eq:cg-adiabatic-ratios}.
+
+\subsection{Dense-gas closure from thermodynamic derivatives}
+
+For a smooth equilibrium single phase, take \(p(\rho,T)\) and
+\(e(\rho,T)\) from one thermodynamically consistent equation of state.
+The sound speed is \(a^2=(\partial p/\partial\rho)_s\).
+A pressure-only compressibility correction \(p=\rho Z R_s T\)
+supplies one of the required properties. To derive the others, let
+\(f=e-Ts\) denote the specific Helmholtz free energy. The Gibbs relation gives
+\[
+ df=de-T\,ds-s\,dT=-s\,dT+\frac{p}{\rho^2}\,d\rho.
+\]
+Equality of mixed partial derivatives of \(f(\rho,T)\) and the definition
+\(c_v=(\partial e/\partial T)_\rho\) give
+\begin{align}
+ \left(\frac{\partial s}{\partial\rho}\right)_T
+    &=-\frac{1}{\rho^2}\left(\frac{\partial p}{\partial T}\right)_\rho,
+ & \left(\frac{\partial s}{\partial T}\right)_\rho&=\frac{c_v}{T},
+ \notag\\
+ \left(\frac{\partial e}{\partial\rho}\right)_T
+    &=T\left(\frac{\partial s}{\partial\rho}\right)_T
+         +\frac{p}{\rho^2}
+      =\frac{p-T(\partial p/\partial T)_\rho}{\rho^2}.
+ \label{eq:cg-thermal-derivatives}
+\end{align}
+With \(ds=0\), the first line gives
+\((\partial T/\partial\rho)_s
+= T(\partial p/\partial T)_\rho/(\rho^2c_v)\).
+Therefore
+\begin{align}
+ a^2
+ &=\left(\frac{\partial p}{\partial\rho}\right)_T
+   +\left(\frac{\partial p}{\partial T}\right)_\rho
+     \left(\frac{\partial T}{\partial\rho}\right)_s\notag\\
+ &=\left(\frac{\partial p}{\partial\rho}\right)_T
+   +\frac{T}{\rho^2c_v}
+     \left(\frac{\partial p}{\partial T}\right)_\rho^{\!2}.
+ \label{eq:cg-real-sound}
+\end{align}
+Here \(c_v>0\) and \(a^2>0\) in the states considered. For an ideal gas
+\eqref{eq:cg-real-sound} becomes
+\(R_s T+TR_s^2/c_v=\gamma R_sT\).
+Differentiating \(e_b(\rho_b,T_b)\) along the trajectory and inserting
+\eqref{eq:cg-thermal-derivatives} into \eqref{eq:cg-bottle-energy} yields
+\begin{align}
+ m_bc_v\frac{dT_b}{dt}
+ &=\dot Q_b+
+   \left[\frac{p_b}{\rho_b}
+     -\rho_b\left(\frac{\partial e}{\partial\rho}\right)_{T,b}\right]
+       \frac{dm_b}{dt}\notag\\
+ &=\dot Q_b+\frac{T_b}{\rho_b}
+       \left(\frac{\partial p}{\partial T}\right)_{\rho,b}
+       \frac{dm_b}{dt}.
+ \label{eq:cg-real-bottle}
+\end{align}
+The subscripts \(T,b\) and \(\rho,b\) indicate the held variable
+and evaluation at the tank state. Equation~\eqref{eq:cg-real-bottle}
+recovers \eqref{eq:cg-bottle-temperature} for a calorically perfect gas.
+The Span et al.\ formulation supplies a reference for nitrogen
+\cite{spanNitrogen}. Phase boundaries change the closure. In a tank
+with liquid and vapor, the energy balance still uses the enthalpy of
+the phase or mixture actually withdrawn. An equilibrium flash from
+\((\rho,e)\) is a model for the tank where phase equilibration is fast.
+If the jet's phase-change timescale is comparable to passage through
+the nozzle, its phase fractions require a nonequilibrium model.
+
+\subsection{Mass flux, choking, and selection by back pressure}
+
+With a steady, adiabatic nozzle and no shaft work,
+\eqref{eq:cg-enthalpy-flux} and steady mass conservation give
+\(h+u^2/2=h_0\) on its quasi-one-dimensional flow.
+On a reversible segment \(s=s_0\).
+The Gibbs relation also gives \(dh=T\,ds+dp/\rho\), so along that
+isentrope,
+\[
+ \left(\frac{\partial h}{\partial\rho}\right)_s
+   =\frac{1}{\rho}\left(\frac{\partial p}{\partial\rho}\right)_s
+   =\frac{a^2}{\rho}.
+\]
+Fix \(s_0,h_0\) and consider the admissible states with \(u>0\).
+Then \(u^2=2[h_0-h(\rho,s_0)]\). The mass flux \(G=\rho u\) satisfies
+\begin{align}
+ u\frac{du}{d\rho}&=-\frac{a^2}{\rho},&
+ \frac{dG}{d\rho}&=u+\rho\frac{du}{d\rho}
+                  =u-\frac{a^2}{u}.
+ \label{eq:cg-general-sonic}
+\end{align}
+An interior extremum of \(G\) is sonic. The physical maximum on the
+admissible branch gives the critical flow. For the calorically perfect gas, the nozzle analysis gives
+Eqs.~\eqref{eq:nozzle-stagnation-temperature} and
+\eqref{eq:nozzle-stagnation-pressure-density}. In the notation of
+the tank and feed system the pressure ratio and local flux are
+\begin{equation}
+ \frac{p}{p_0}=\left(\frac{T}{T_0}\right)^{\gamma/(\gamma-1)},
+ \qquad
+ G=\rho u=\frac{p}{\sqrt{T}}\sqrt{\frac{\gamma}{R_s}}\,\mathfrak M .
+ \label{eq:cg-stagnation}
+\end{equation}
+Logarithmically differentiate the mass flux
+\eqref{eq:nozzle-mass-flux} at fixed stagnation state:
+\begin{equation}
+ \frac{d\log G}{d\mathfrak M}
+ =\frac{1}{\mathfrak M}
+  -\frac{(\gamma+1)\mathfrak M}
+          {2[1+(\gamma-1)\mathfrak M^2/2]}
+ =\frac{1-\mathfrak M^2}
+         {\mathfrak M[1+(\gamma-1)\mathfrak M^2/2]} .
+ \label{eq:cg-mass-flux}
+\end{equation}
+For \(\gamma>1\), the final fraction changes sign from positive
+to negative at \(\mathfrak M=1\). Thus a choked ideal throat has
+\begin{equation}
+ \begin{aligned}
+ \dot m_* &= A_t\,G(1)
+ =\frac{A_t p_0}{\sqrt{T_0}}\sqrt{\frac{\gamma}{R_s}}
+  \left(\frac{2}{\gamma+1}\right)^{\frac{\gamma+1}{2(\gamma-1)}},\\
+ \frac{p^*}{p_0}&=\left(\frac{2}{\gamma+1}\right)^{\gamma/(\gamma-1)} .
+ \end{aligned}
+ \label{eq:cg-choked}
+\end{equation}
+The sonic reference area satisfies \(A^*=\dot m/G(1)\). Since
+\(\dot m=A G(\mathfrak M)\), their ratio is
+\(A/A^*=G(1)/G(\mathfrak M)\), exactly \eqref{eq:area-mach}.
+At choking \(A^*=A_t\). At a subsonic throat \(A^*<A_t\).
+
+Consider an ideal converging--diverging nozzle with increasing area
+downstream of its throat. At high back pressure the flow is subsonic
+and \(p_e=p_a\). To find this solution, invert the static pressure
+relation \eqref{eq:cg-stagnation} at \(p=p_a\) for the subsonic
+exit Mach number, then use \(\dot m=A_eG(\mathfrak M_e)\). Check
+\(\dot m<A_tG(1)\). At first choking, the exit remains on the
+subsonic root \(\mathfrak M_{e,-}\) of \eqref{eq:area-mach} at
+\(A_e/A_t\). Thus the back pressure at first choking is
+\begin{equation}
+ \frac{p_{a,\rm first}}{p_0}=
+ \left(1+\frac{\gamma-1}{2}\mathfrak M_{e,-}^2\right)^{-\gamma/(\gamma-1)}.
+ \label{eq:cg-first-choke}
+\end{equation}
+It reduces to \(p^*/p_0\) when the throat is also the exit.
+For \(A_e>A_t\), \(\mathfrak M_{e,-}<1\) and
+\(p_{a,\rm first}>p^*\). The local sonic pressure and the ambient
+pressure play different roles.
+
+\paragraph{Internal normal shock.}
+In the steady inviscid model, a sufficiently reduced back pressure
+places an entropy-producing shock in the divergent passage.
+At a trial shock area \(A_s\), take the supersonic root of
+\eqref{eq:area-mach} with \(A=A_s\) and \(A^*=A_t\) upstream.
+Across the shock, states 1 and 2 satisfy conservation of mass,
+momentum, and total enthalpy at the same area:
+\begin{equation}
+ \rho_1u_1=\rho_2u_2=j,\qquad
+ p_2-p_1=j(u_1-u_2),\qquad
+ c_p(T_2-T_1)=\frac{u_1^2-u_2^2}{2}.
+ \label{eq:cg-shock-jump}
+\end{equation}
+Let \(r=\rho_2/\rho_1\). The mass balance gives \(u_2=u_1/r\).
+Using \(u_1^2=\gamma R_sT_1\mathfrak M_1^2\) and
+\(p_1=\rho_1R_sT_1\) in the last two balances gives
+\begin{align}
+ \frac{p_2}{p_1}
+ &=1+\gamma\mathfrak M_1^2(1-1/r),&
+ \frac{T_2}{T_1}
+ &=1+\frac{\gamma-1}{2}\mathfrak M_1^2(1-1/r^2).
+ \notag
+\end{align}
+The equation of state also gives \(T_2/T_1=(p_2/p_1)/r\).
+Multiply this identity by \(2r^2\), substitute the two ratios, and
+collect factors:
+\begin{align}
+ 2r+2\gamma\mathfrak M_1^2(r-1)
+ &=2r^2+(\gamma-1)\mathfrak M_1^2(r^2-1),\notag\\
+ 0 &=(r-1)
+ \left(\big[2+(\gamma-1)\mathfrak M_1^2\big]r
+              -(\gamma+1)\mathfrak M_1^2\right).
+ \notag
+\end{align}
+The compressive root for \(\mathfrak M_1>1\) is
+\(r=(\gamma+1)\mathfrak M_1^2/[2+(\gamma-1)\mathfrak M_1^2]\).
+The downstream Mach number follows from
+\(\mathfrak M_2^2=\mathfrak M_1^2/[r^2(T_2/T_1)]\).
+Recover \(p_{0,2}\) from \eqref{eq:cg-stagnation}; it is lower than
+\(p_{0,1}\), while \(T_0\) is continuous. Compute a new
+\(A_2^*=\dot m/G_2(1)\) from that downstream stagnation state.
+Then use the \emph{subsonic} exit root at \(A_e/A_2^*\) to calculate
+\(p_e\), and match \(p_e=p_a\) by varying \(A_s\) on the divergent
+segment. The shock-at-exit condition is obtained by taking
+\(A_s=A_e\); the zero-strength limit \(A_s\to A_t\) recovers
+\eqref{eq:cg-first-choke}. Below the shock-at-exit back pressure
+the attached ideal exit uses the supersonic root. External waves
+adjust the plume when its exit pressure differs from \(p_a\).
+Viscous separation in a real overexpanded nozzle can change the
+internal flow before the ideal shock location is reached.
+The NASA verification case gives independent solutions on the
+subsonic, internal-shock, and supersonic branches
+\cite{nasaCdvNozzle}. Its \(A_e/A_t=1.5\) geometry at \(\gamma=7/5\)
+gives \(p_{a,\rm first}/p_0=0.88052\) and \(p_a/p_0=0.61573\)
+for a shock at the exit. At \(p_a/p_0=0.75\) the shock match gives
+\(x_s=7.56229\,\mathrm{in}\) in NASA's axial coordinate, between
+its tabulated positions immediately upstream and downstream.
+
+\subsection{Thrust, pressure force, and specific impulse}
+
+Enclose all the propellant inside a fixed envelope attached to the
+stationary apparatus, with its openings at the exits \(S_e\).
+Let \(\mathbf P_g=\int_{\rm gas}\rho\mathbf v\,dV\) be the
+stored gas momentum. Neglect body forces and viscous exit traction.
+With \(\mathbf F_{w\to g}\) the force of the internal walls on the
+gas, the gas momentum balance is
+\begin{equation}
+ \frac{d\mathbf P_g}{dt}
+  +\int_{S_e}\rho\mathbf v(\mathbf v\cdot\mathbf n)\,dA
+ =\mathbf F_{w\to g}-\int_{S_e}p\,\mathbf n\,dA .
+ \label{eq:cg-gas-momentum}
+\end{equation}
+The internal reaction on the apparatus is \(-\mathbf F_{w\to g}\).
+Uniform ambient pressure on the exterior adds
+\(p_a\int_{S_e}\mathbf n\,dA\): the integral of the normal over the
+exterior plus its closing exit surfaces is zero. Thus the propulsive
+part of the force on the apparatus is
+\begin{equation}
+ \mathbf F_{\rm thr}=
+  -\frac{d\mathbf P_g}{dt}
+  -\int_{S_e}\left[\rho\mathbf v(\mathbf v\cdot\mathbf n)
+                  +(p-p_a)\mathbf n\right]dA.
+ \label{eq:cg-thrust-vector}
+\end{equation}
+A control surface cutting only one component has additional inlet
+and interface terms. If a plume strikes an exposed surface, include
+its load or extend the control surface to include it. The formula
+above uses an inertial, fixed control volume; a moving vehicle
+requires the relative flux at its moving surface and consistent
+treatment of the stored momentum in the vehicle balance.
+
+Let \(\mathbf e_x\) point toward the exhaust. For a uniform steady
+axial exit, \(\mathbf v=u_e\mathbf e_x\), \(\mathbf n=\mathbf e_x\),
+and \(\dot m_e=\rho_e u_e A_e\). Then
+\begin{equation}
+ F=-\mathbf e_x\cdot\mathbf F_{\rm thr}
+   =\dot m_e u_e+(p_e-p_a)A_e,\qquad
+ I_{\rm sp}=\frac{F}{g_0\dot m_e}\quad(\dot m_e>0),
+ \label{eq:cg-thrust-scalar}
+\end{equation}
+with \(g_0=9.80665\,\mathrm{m/s^2}\).
+In vacuum \(p_a=0\). A finite exit area in an attached flow can
+have positive static pressure even in vacuum, so the pressure
+integral contributes positive axial thrust. The thrust of a
+nonuniform exit follows by projecting the integrand in
+\eqref{eq:cg-thrust-vector}, including the variation of the
+velocity direction. The same force follows from complete wall
+loads with the same ambient reference.
+
+For a choked, attached ideal flow, substitute the exit-speed
+formula \eqref{eq:nozzle-ideal-exit-speed} and the sonic mass flow
+\eqref{eq:cg-choked} into \eqref{eq:cg-thrust-scalar}. This gives
+Eq.~\eqref{eq:nozzle-ae121-thrust}, the AE121 notes' Eq.~(37).
+In the feed-system notation the exit kinetic energy per unit mass is
+\begin{equation}
+ \frac{u_e^2}{2}=c_p(T_0-T_e)
+ =\frac{\gamma R_sT_0}{\gamma-1}
+      \left[1-\left(\frac{p_e}{p_0}\right)^{(\gamma-1)/\gamma}\right] .
+ \label{eq:cg-exit-speed}
+\end{equation}
+For a calorically perfect gas in the ideal infinite-area vacuum
+limit, \(u_e\to\sqrt{2c_pT_0}\) and
+\(p_eA_e=\dot m_e R_sT_e/u_e\to 0\). This is the limit used for the
+ideal values in Humble's Table~3.5. For any finite nozzle use both
+terms of \eqref{eq:cg-thrust-scalar}. Humble's finite-area
+Eq.~(3.197) includes the momentum term alone under the stated
+approximation, whereas Eq.~(3.190) includes the pressure term.
+
+Define \(c^*=p_0A_t/\dot m_*\) and \(C_F=F/(p_0A_t)\) on the
+choked branch. From \eqref{eq:cg-choked} and
+\eqref{eq:cg-thrust-scalar},
+\begin{align}
+ c^*&=\sqrt{\frac{R_sT_0}{\gamma}}\,
+         \left(\frac{\gamma+1}{2}\right)^{\frac{\gamma+1}{2(\gamma-1)}},
+ \label{eq:cg-cstar}\\
+ C_F&=\frac{u_e}{c^*}+
+       \left(\frac{p_e}{p_0}-\frac{p_a}{p_0}\right)\frac{A_e}{A_t},
+ &
+ I_{\rm sp}&=\frac{C_Fc^*}{g_0}.
+ \label{eq:cg-cf}
+\end{align}
+At fixed geometry on the attached supersonic branch, the exit
+Mach number and \(p_e/p_0\) depend on \(\gamma\) and \(A_e/A_t\).
+Equations~\eqref{eq:cg-cstar} and \eqref{eq:cg-exit-speed} then have
+the same \(\sqrt{T_0}\) factor. At fixed \(p_0,p_a,\gamma\) the
+momentum thrust and pressure thrust are constant as \(T_0\) changes
+under these assumptions, while \(\dot m_*\) scales as
+\(1/\sqrt{T_0}\) and \(I_{\rm sp}\) as \(\sqrt{T_0}\).
+In vacuum \(F=C_F A_t p_0\) with \(C_F\) independent of \(p_0\).
+An ideal regulator that maintains \(p_0\) can therefore sustain
+constant thrust during cooling. In the apparatus, regulator
+droop, line losses, and valve pressure drop couple \(p_0\)
+to both the upstream state and flow rate.
+
+\subsection{Feed restriction and the valve--plenum dynamics}
+
+A pressure regulator and an actuated valve couple the delivered
+pressure and mass flow to the rest of the system. A perfect regulator
+holds its outlet pressure at a prescribed value while the supply
+pressure can support that pressure and the demanded flow. Finite conductance and the regulator's response can be
+modeled from its measured flow characteristics and output pressure
+under load. With adiabatic steady transport through a throttle,
+the two port stagnation enthalpies are equal by
+\eqref{eq:cg-enthalpy-flux}. The stagnation pressures can differ.
+For low speeds at both ports \(h_{\rm up}\simeq h_{\rm down}\);
+a perfect gas then has equal port temperatures. For a real gas,
+use \(dh=T\,ds+\nu\,dp\) with specific volume \(\nu=1/\rho\).
+From the mixed partials of \(g=h-Ts\), for which
+\(dg=-s\,dT+\nu\,dp\), one has
+\((\partial s/\partial p)_T=-(\partial\nu/\partial T)_p\).
+Inserting these derivatives gives
+\[
+ dh=c_p\,dT+
+    \left[\nu-T\left(\frac{\partial\nu}{\partial T}\right)_p\right]dp,
+ \qquad
+ \left(\frac{\partial T}{\partial p}\right)_h
+ =\frac{T(\partial\nu/\partial T)_p-\nu}{c_p}.
+\]
+This is the local temperature response for an isenthalpic pressure
+change. Cooling in tank blowdown instead follows
+\eqref{eq:cg-bottle-temperature} or \eqref{eq:cg-real-bottle}.
+
+As an idealized compressible valve closure, take a low-speed
+upstream reservoir at \(p_u,T_u\), a downstream pressure \(p_d\leq p_u\),
+and effective flow area \(C_dA_v(t)\). Here \(C_d\) is a discharge
+coefficient and the time-dependent opening \(A_v(t)\) depends on the
+command and valve state. The gas accelerates from the upstream
+reservoir to a converging section of static pressure \(p_\ell\).
+Write \(\chi=p_\ell/p_u\).
+From \eqref{eq:cg-stagnation} and \eqref{eq:cg-exit-speed},
+\[
+ T_\ell=T_u\chi^{(\gamma-1)/\gamma},\qquad
+ \rho_\ell=\frac{p_u}{R_sT_u}\chi^{1/\gamma},\qquad
+ u_\ell=\sqrt{\frac{2\gamma R_sT_u}{\gamma-1}
+              (1-\chi^{(\gamma-1)/\gamma})}.
+\]
+Multiply the density and speed, and substitute the lower bound on
+\(p_\ell\) imposed by local choking:
+\begin{align}
+ \dot m_v&=C_d A_v(t)\,\rho_\ell u_\ell\notag\\
+  &=\frac{C_d A_v(t)p_u}{\sqrt{R_sT_u}}
+    \sqrt{\frac{2\gamma}{\gamma-1}
+           \left(\chi^{2/\gamma}-\chi^{(\gamma+1)/\gamma}\right)},\notag\\
+ \chi&=\max\left(\frac{p_d}{p_u},
+          \left(\frac{2}{\gamma+1}\right)^{\gamma/(\gamma-1)}\right).
+ \label{eq:cg-valve}
+\end{align}
+In the subcritical regime this is the ideal relation with
+\(p_\ell=p_d\), multiplied by \(C_d\). The choked branch is
+\eqref{eq:cg-choked} with the effective area and upstream
+stagnation state substituted. At \(p_d=p_u\), the flux is zero.
+If flow can reverse, determine the upstream state in the flow
+direction at each instant and carry the signed mass and its
+donor enthalpy consistently. Leakage, pressure recovery, and
+the valve's effective critical ratio can require measured
+closures. The ideal restriction and a converging--diverging
+nozzle can reach their critical conditions at different times.
+
+For a regulated system take one upstream feed state, valve flow
+\(\dot m_v\), one downstream plenum, and nozzle flow \(\dot m_n\).
+If there is significant storage in the upstream feed, give it
+its own instance of \eqref{eq:cg-lumped}.
+For a calorically perfect gas in the plenum,
+\(U_c=m_c c_vT_c\) and
+\(p_c=(\gamma-1)U_c/V_c\) since \(p_cV_c=m_cR_sT_c\).
+The outlet gas has \(h_{0,c}=c_pT_c\) in the well-mixed limit.
+Let \(T_{0,v}\) represent the stagnation temperature delivered by
+the valve. Substituting in \eqref{eq:cg-lumped},
+\begin{align}
+ \frac{dm_c}{dt}&=\dot m_v-\dot m_n,\notag\\
+ \frac{dp_c}{dt}
+ &=\frac{\gamma-1}{V_c}
+   \left[\dot Q_c+\dot m_v c_pT_{0,v}-\dot m_n c_pT_c\right],
+ \label{eq:cg-plenum-pressure}\\
+ m_cc_v\frac{dT_c}{dt}
+ &=\dot Q_c
+  +\dot m_v(c_pT_{0,v}-c_vT_c)-\dot m_nR_sT_c .
+ \label{eq:cg-plenum-temperature}
+\end{align}
+The last line follows by subtracting
+\(c_vT_c(\dot m_v-\dot m_n)\) from \(dU_c/dt\). It displays
+the effect of net filling and draining on temperature.
+The valve opening changes \(\dot m_v\); \(p_c,T_c\) change
+through the gas inventories; the nozzle responds to \(p_c,T_c\).
+After closure with \(\dot m_v=0\), a pressurized plenum still
+feeds the nozzle. For a shared manifold, each commanded branch
+draws from the same upstream mass and energy balance.
+
+To see a pressure relaxation time, fix the upstream state,
+\(A_v,T_{0,v},T_c\), and \(\dot Q_c=0\) in
+\eqref{eq:cg-plenum-pressure}. Let \(p_{\rm eq}\) be a root
+of its right-hand side in the interior of a smooth flow regime.
+For \(\delta p=p_c-p_{\rm eq}\), the derivative of that right-hand
+side at equilibrium is
+\[
+ \frac{\gamma-1}{V_c}
+ \left[c_pT_{0,v}\left.\frac{d\dot m_v}{dp_c}\right|_{p_{\rm eq}}
+       -c_pT_c\left.\frac{d\dot m_n}{dp_c}\right|_{p_{\rm eq}}\right].
+\]
+Valve flow is nonincreasing in \(p_c\) on the forward ideal branch
+of \eqref{eq:cg-valve}. A choked ideal nozzle has
+\(d\dot m_n/dp_c>0\) at fixed \(T_c\).
+The derivative is then negative, and its negative reciprocal is
+the linear relaxation time of this frozen-temperature reduction.
+The full model evolves \(T_c\) and the valve state and can have
+additional time scales.
+
+\subsection{Verification limits and quantities measured in a pulse}
+
+\paragraph{A time-dependent exact solution.}
+Take a directly connected adiabatic ideal tank, a negligibly lossy
+feed, and a fixed choked nozzle. Then \(p_0=p_b,T_0=T_b\).
+Let \(\dot m_n(0)\) be the initial positive flow.
+Substitute \eqref{eq:cg-adiabatic-ratios} into the ratio of
+\eqref{eq:cg-choked} at \(t\) and at \(0\):
+\begin{align}
+ \frac{\dot m_n(t)}{\dot m_n(0)}
+ &=\frac{p_b(t)}{p_b(0)}\sqrt{\frac{T_b(0)}{T_b(t)}}
+   =\left(\frac{m_b(t)}{m_b(0)}\right)^{(\gamma+1)/2}.
+ \label{eq:cg-blowdown-flow}
+\end{align}
+Set \(q=(\gamma-1)/2>0\). With \(dm_b/dt=-\dot m_n(t)\),
+differentiate the negative power directly:
+\begin{align}
+ \frac{d}{dt}\left(\frac{m_b(t)}{m_b(0)}\right)^{-q}
+ &=-q\left(\frac{m_b(t)}{m_b(0)}\right)^{-q-1}
+        \frac{1}{m_b(0)}\frac{dm_b}{dt}\notag\\
+ &=q\frac{\dot m_n(0)}{m_b(0)} .
+\end{align}
+The powers cancel because \((\gamma+1)/2=q+1\).
+Integrate over the time interval on which the choking and
+gas assumptions remain valid:
+\begin{equation}
+ \frac{m_b(t)}{m_b(0)}=
+ \left[1+\frac{\gamma-1}{2}\frac{\dot m_n(0)}{m_b(0)}\,t\right]^{
+                   -2/(\gamma-1)} .
+ \label{eq:cg-blowdown-time}
+\end{equation}
+Equations~\eqref{eq:cg-adiabatic-ratios}, \eqref{eq:cg-blowdown-flow},
+and \eqref{eq:cg-blowdown-time} jointly check gas inventory,
+temperature, pressure, and the exit mass flux from an integration.
+For an isothermal directly connected choked tank,
+\(\dot m_n(t)/\dot m_n(0)=m_b(t)/m_b(0)\), giving instead
+\(m_b(t)/m_b(0)=\exp[-t\dot m_n(0)/m_b(0)]\).
+
+Oates's Example~2.3 gives another conservation check in the
+ideal infinite-expansion vacuum limit \cite{oates}. From
+\eqref{eq:cg-exit-speed}, \(u_e^2/2=c_pT_b\) in this limit.
+Substitute \(\dot m_n(t)\,dt=-dm_b\) and
+\eqref{eq:cg-adiabatic-ratios} into the kinetic-energy flux integral:
+\begin{align}
+ \int_0^t \dot m_n\,\frac{u_e^2}{2}\,dt'
+ &=c_pT_b(0)\int_{m_b(t)}^{m_b(0)}
+      \left(\frac{m}{m_b(0)}\right)^{\gamma-1}dm\notag\\
+ &=\frac{c_pT_b(0)m_b(0)}{\gamma}
+      \left[1-\left(\frac{m_b(t)}{m_b(0)}\right)^\gamma\right]\notag\\
+ &=m_b(0)c_vT_b(0)-m_b(t)c_vT_b(t).
+ \label{eq:cg-energy-check}
+\end{align}
+The last equality uses \(c_p/\gamma=c_v\) and the temperature
+law in \eqref{eq:cg-adiabatic-ratios}. With finite expansion,
+the exhaust retains enthalpy and the energy balance uses
+\(\dot m_n(h_e+u_e^2/2)\).
+
+For an independent steady nitrogen case take
+\(R_s=296.803\,\mathrm{J/(kg\,K)}\), \(\gamma=7/5\),
+\(T_0=298.15\,\mathrm K\), and \(p_a=0\). Equations
+\eqref{eq:area-mach} and \eqref{eq:cg-choked}--\eqref{eq:cg-cf}
+give \(c^*=434.4415\,\mathrm{m/s}\). With a converging sonic exit
+\(p_e/p_0=0.52828179\) and \(I_{\rm sp}=56.16781\,\mathrm s\).
+At \(A_e/A_t=4\), the supersonic root is
+\(\mathfrak M_e=2.94017917\),
+\(p_e/p_0=0.02978696\), and \(I_{\rm sp}=69.15944\,\mathrm s\).
+Both values use the finite-exit pressure force.
+
+\paragraph{Pulse integrals.}
+For a pulse on \([t_1,t_2]\), let \(F(t)\) be the axial force in
+the thrust direction and \(\dot m_e(t)\) the exit flow.
+The delivered impulse, expelled mass, pulse specific impulse,
+and impulse centroid are
+\begin{align}
+ J&=\int_{t_1}^{t_2} F(t)\,dt,&
+ \Delta m&=\int_{t_1}^{t_2}\dot m_e(t)\,dt,\notag\\
+ I_{{\rm sp},\,{\rm pulse}}&=\frac{J}{g_0\Delta m},&
+ t_{\rm cent}&=\frac{\int_{t_1}^{t_2}tF(t)\,dt}{J},
+ \label{eq:cg-pulse-integrals}
+\end{align}
+with positive denominators. Include the decaying tail in the
+integration window. The stored-momentum term of
+\eqref{eq:cg-thrust-vector} contributes
+\(-[\mathbf P_g(t_2)-\mathbf P_g(t_1)]\) to the vector impulse,
+which vanishes if the endpoint gas momenta agree. For a fixed
+force direction and lever arm \(\mathbf r\) from the spacecraft
+reference point, the angular impulse from that force is
+\(\mathbf r\times\int_{t_1}^{t_2}\mathbf F_{\rm thr}\,dt\).
+The smallest repeatable impulse depends on valve actuation,
+initial system state, and the measurement criterion.
+
+For measured nitrogen data see Nothnagel \cite{nothnagelTalaris},
+Section~5.3 and Figs.~5-7 and 5-8 for chamber pressure, thrust, and
+pulse impulse, and Sections~6.3.3--6.4 for depletion, valve timing,
+and the impulse centroid. Under flow the measured regulator and
+nozzle-inlet pressures differed. Temperature instrumentation
+was too slow to validate the gas thermal transient.
+Hauser and Quinn include the regulator, valve dynamics, and transient line
+momentum when comparing computed and measured chamber pressure in their
+Fig.~10 \cite{hauserQuinnColdGas}.
+Separate pressure, mass flow, and force observations distinguish
+feed losses from nozzle loss and thermal-state errors. A stand
+measuring integrated impulse constrains \(J\) in
+\eqref{eq:cg-pulse-integrals}; resolving the waveform or centroid
+requires sufficient bandwidth or a separately constrained
+instrument response.
+
+\subsection{Brown's cold-gas example and the Viking comparison}
+\label{sec:cg-brown}
+
+Brown's Chapter~7 separates the tank state from the nozzle-inlet state
+\cite{brownSpacecraftPropulsion}. His \(k\), \(P_c\), and \(T_c\)
+correspond to \(\gamma\), \(p_0\), and \(T_0\) when the plenum velocity
+is negligible. The tank inventory uses \(p_b,T_b\). In Example~7.1
+the thruster temperature is \(560\,^\circ\mathrm R\) and the supply
+temperature for the tank-volume calculation is \(520\,^\circ\mathrm R\).
+The gas need not equilibrate with the thruster body during a pulse.
+In a transient model \(T_0\) follows from the energy balance and the
+thermal boundary conditions at the inlet.
+
+\paragraph{The pressure ratio and the force terms.}
+Brown's Eq.~(7.1) gives the momentum contribution \(u_e/g_0\) when
+expressed in SI. The relevant pressure ratio in the isentropic
+expansion of \eqref{eq:cg-exit-speed} is \(P_e/P_c\). The text of
+Example~7.1 on p.~169 prints \(P_e/P_a\) where the equation uses
+\(P_e/P_c\). A finite nozzle exhausting into a vacuum can have
+\(P_e>0\) and \(P_a=0\). Brown's Eq.~(7.2) includes the corresponding
+pressure contribution, as does \eqref{eq:cg-cf}.
+
+Use the helium inputs of Example~7.1, \(\gamma=1.659\),
+\(A_e/A_t=100\), \(T_0=560\,^\circ\mathrm R=311.111\,\mathrm K\), and
+take \(R_s=2077.26\,\mathrm{J/(kg\,K)}\). The supersonic root of
+\eqref{eq:area-mach} is \(\mathfrak M_e=11.3502\). Substitution into
+\eqref{eq:cg-stagnation} gives \(p_e/p_0=7.5244\times10^{-5}\).
+With \eqref{eq:cg-cstar} and \eqref{eq:cg-thrust-scalar}, the vacuum
+specific impulse separates as
+\begin{align}
+ I_{\mathrm{sp}}
+ &= \frac{u_e}{g_0}
+    +\frac{p_e}{p_0}\frac{A_e}{A_t}\frac{c^*}{g_0}\notag\\
+ &\simeq 181.81\,\mathrm s+0.85\,\mathrm s=182.66\,\mathrm s .
+ \label{eq:cg-brown-helium}
+\end{align}
+The momentum term rounds to Brown's example value of \(182\,\mathrm s\).
+Table~7.1 gives \(176\,\mathrm s\) with the same stated temperature
+and area ratio. The example's arithmetic and the table entry give
+different results under these inputs. A single measured-to-ideal
+ratio from that table cannot identify momentum divergence, losses
+in mass flow, and differences in inlet conditions independently.
+
+\paragraph{Usable and residual propellant.}
+Brown adds an assumed residual to the helium load in Example~7.1.
+In the dynamic model, let \(t_f\) be the time when available supply
+pressure first reaches the minimum \(p_{b,\min}\) for the specified
+operating condition. For example, it can be the onset of regulator
+dropout at a specified flow. Write \(m_{b,f}=m_b(t_f)\).
+The pressure condition and the thermal path determine the residual.
+With \(p_b(t_f)=p_{b,\min}\), the two ideal limits give
+\begin{equation}
+ \frac{m_{b,f}}{m_b(0)}
+ =
+ \begin{cases}
+   p_{b,\min}/p_b(0), & \text{isothermal tank},\\[2pt]
+   \left(p_{b,\min}/p_b(0)\right)^{1/\gamma},
+       & \text{adiabatic, well-mixed tank}.
+ \end{cases}
+ \label{eq:cg-residual}
+\end{equation}
+These follow by solving the pressure laws in
+Section~\ref{sec:cg-blowdown} for the final mass.
+Then \(m_b(0)-m_{b,f}\) is the mass withdrawn from the tank.
+If the other gas inventories end at their initial values and the
+thruster is the only outlet, it also equals the mass expelled.
+Equation~\eqref{eq:cg-pulse-integrals} integrated over the operation gives
+\(J=g_0 I_{\mathrm{sp,eff}}[m_b(0)-m_{b,f}]\) with
+\(I_{\mathrm{sp,eff}}\) the ratio of total impulse to total expelled
+propellant weight. A steady \(I_{\mathrm{sp}}\) is a valid substitute
+when it represents that mass-weighted average. For an actual pulse
+train, \eqref{eq:cg-bottle-energy} and \eqref{eq:cg-wall} determine the
+thermal history during and between firings.
+
+\paragraph{Two gases in the same thruster.}
+For the Viking Orbiter system, Brown's Table~7.2 reports per-jet
+forces \(F_{\mathrm{N_2}}=0.030\,\mathrm{lbf}\) and
+\(F_{\mathrm{He}}=0.0278\,\mathrm{lbf}\), and respective specific
+impulses of \(68\,\mathrm s\) and \(158\,\mathrm s\) at
+\(68\,^\circ\mathrm F\). The ratios eliminate the force-unit conversion
+and \(g_0\). Using \(\dot m=F/(g_0I_{\mathrm{sp}})\) for each gas gives
+\begin{align}
+ \frac{\dot m_{\mathrm{He}}}{\dot m_{\mathrm{N_2}}}
+ &=\frac{F_{\mathrm{He}}}{F_{\mathrm{N_2}}}
+       \frac{I_{\mathrm{sp,N_2}}}{I_{\mathrm{sp,He}}}
+   =\frac{0.0278}{0.030}\frac{68}{158}
+   \simeq 0.399 .
+ \label{eq:cg-viking-flow-ratio}
+\end{align}
+For a conditional ideal calculation at a common \(p_0,T_0,A_t\),
+\(\dot m_*=p_0A_t/c^*\) gives the ratio
+\(c^*_{\mathrm{N_2}}/c^*_{\mathrm{He}}\simeq0.400\) using
+\(\gamma=1.4\), \(R_s=296.803\,\mathrm{J/(kg\,K)}\) for nitrogen
+and the helium properties above. Table~7.2 does not give the
+individual nozzle-inlet stagnation pressures. The comparison checks
+the scale of the gas-property effect under the common-inlet assumption.
+
+The nitrogen minimum impulse bit in that table is
+\(0.00063\,\mathrm{lbf\,s}\) at a reported pulse width of \(22\,\mathrm{ms}\).
+The equivalent square-pulse width is
+\(J/F=0.00063/0.030\,\mathrm s=21\,\mathrm{ms}\).
+The ratio says nothing about the location of the impulse centroid
+without the time trace. Brown's helium entry is blank. The prose
+estimates \(0.00061\,\mathrm{lbf\,s}\) from the rectangular-pulse
+approximation in Eq.~(4.2). The helium number provides an example
+calculation and the nitrogen number provides a reported observation.
+
+\paragraph{Scope of Brown's software examples.}
+The Appendix~A.6 pulsed-specific-impulse correlation was fit to
+hydrazine firings. The Appendix~A.7 blowdown example computes
+the expansion of pressurant above a depleting liquid propellant.
+For a cold-gas pulse train, use the gas inventories and transported
+enthalpy of \eqref{eq:cg-lumped}, and compare the integral quantities in
+\eqref{eq:cg-pulse-integrals} with cold-gas measurements.
+
+\subsection{Spatial resolution and the limits of the closures}
+
+The lumped reduction is appropriate when internal pressure
+equilibrates on a time short compared with valve actuation and
+inventory changes. Compare acoustic travel \(L/a\), material
+transit \(L/|u|\) where there is throughflow, and volume turnover
+\(m/\dot m\) with the pulse rise and fall times.
+If acoustic propagation or nozzle startup contributes appreciably,
+take a fixed smooth area \(A(x)\) and use conservation of a
+cross-section-averaged, inviscid, single-phase gas on a duct.
+Let \(\mathcal E=e+u^2/2\). With no mass sources or heat, axial
+wall pressure on a short slice contributes \(p\,dA/dx\) to the
+momentum balance per unit length. In fact,
+\(\int_{\rm wall}n_x\,dS=A(x)-A(x+dx)\) by closing the slice
+with its two plane faces. Multiplication by \(-p\) gives the
+source. The stationary wall has no pressure work. The three
+laws are
+\begin{equation}
+ \begin{aligned}
+ \frac{\partial(A\rho)}{\partial t}
+   +\frac{\partial(A\rho u)}{\partial x}&=0,\\
+ \frac{\partial(A\rho u)}{\partial t}
+   +\frac{\partial[A(\rho u^2+p)]}{\partial x}
+     &=p\frac{dA}{dx},\\
+ \frac{\partial(A\rho\mathcal E)}{\partial t}
+   +\frac{\partial[Au(\rho\mathcal E+p)]}{\partial x}&=0 .
+ \end{aligned}
+ \label{eq:cg-unsteady-duct}
+\end{equation}
+For smooth steady solutions the continuity equation gives constant
+\(A\rho u\), the energy equation then gives constant \(h+u^2/2\),
+and subtracting \(p\,dA/dx\) after expanding the momentum flux
+gives \(\rho u\,du/dx=-dp/dx\). This recovers the steady model.
+The area source also balances the pressure-flux gradient for
+\(u=0\) and constant pressure. A conservative discretization
+should preserve that equilibrium and transmit mass and energy
+through interfaces consistently as in \eqref{eq:cg-lumped}.
+Shocks require conservation across the discontinuity and the
+entropy-admissible branch of \eqref{eq:cg-shock-jump}.
+
+When the throat boundary layer changes the available flow area,
+viscous effects can change both the mass flux and wall load.
+When separation or multidimensional exit flow matters, the
+surface integral in \eqref{eq:cg-thrust-vector} remains the
+momentum constraint while the flow closure must resolve those
+features. Check local Reynolds number
+\(\rho |u| L/\mu\) and Knudsen number \(\ell_{\rm mfp}/L\)
+using the dynamic viscosity \(\mu\), molecular mean free path
+\(\ell_{\rm mfp}\), and the relevant geometric or gradient length
+\(L\). The throat and the downstream plume can be in different
+regimes. Slip and temperature jump describe small departures
+from continuum wall conditions. A kinetic description is
+needed where a local continuum closure fails. Cheah et al.\
+discuss the small-nozzle limit and its losses \cite{cheahColdGas}.
+Validation compares the force and mass-flow observables with
+data at matched fluid state and boundary conditions.

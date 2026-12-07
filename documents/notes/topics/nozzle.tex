@@ -6,26 +6,204 @@ estimated and remains labeled as such. Numerical Recipes Section 9.3 supplies
 related root-finding reading \cite{nr}; the code here implements elementary
 bracketing independently.
 
-\subsection{The physical reduction}
-Assume steady, quasi-one-dimensional, inviscid, adiabatic flow of a calorically
-perfect gas of fixed chemical composition with $\gamma>1$, no shocks
-and no shaft work. Fixed composition means the species fractions remain
-unchanged during passage (frozen chemistry); constant heat capacities
-are the additional calorically perfect approximation. Stagnation temperature
-$T_0$ and pressure $p_0$ are constant on the streamline. With specific gas
-constant $R_s>0$, $a^2=\gamma R_sT$, $\mathfrak M=u/a>0$, and
-$c_p=\gamma R_s/(\gamma-1)$, energy conservation gives
+\subsection{From particle units to the speed of sound}
+\label{sec:nozzle-unit-translation}
+
+In the AE121 notes, Part~4, Eqs.~(32)--(33), \(M\) is the mass of
+one molecule. Write it as \(m_{\mathrm{particle}}\) here, so
+\(\mathfrak M\) can denote Mach number. For \(N\) particles the gas
+mass is \(m=Nm_{\mathrm{particle}}\). The thermal-physics temperature
+is \(\tau=k_BT\), and the sample capacities \(C_p,C_V\) refer to
+change with respect to \(\tau\). The SI capacities per kilogram are
 \[
- c_pT+u^2/2=c_pT_0,\qquad T/T_0=[1+(\gamma-1)\mathfrak M^2/2]^{-1}.
+ c_p=\frac{k_B C_p}{m},\qquad c_v=\frac{k_B C_V}{m}.
 \]
-Isentropy gives $p/p_0=(T/T_0)^{\gamma/(\gamma-1)}$.
-Substitute into $\dot m=\rho uA=(p/R_sT)\mathfrak M\sqrt{\gamma R_sT}$:
+Use \(pV=N\tau\) and \(\rho=m/V\):
+\begin{align}
+ \frac{p}{\rho}
+ &=\frac{N\tau}{V}\frac{V}{Nm_{\mathrm{particle}}}
+ =\frac{\tau}{m_{\mathrm{particle}}}=R_sT,
+ &R_s&=\frac{k_B}{m_{\mathrm{particle}}}.
+ \label{eq:nozzle-gas-constant}
+\end{align}
+\(R_s\) is the \emph{specific gas constant}, in
+\(\mathrm{J/(kg\,K)}\). The universal molar constant is
+\(R_u=N_A k_B\), with \(N_A\) the Avogadro constant, so
+\(R_s=R_u/M_{\mathrm{molar}}\) when \(M_{\mathrm{molar}}\) is in
+\(\mathrm{kg/mol}\). Polk's \(R\) in \(p=\rho RT\) is \(R_s\).
+At fixed composition, \(H=U+pV=U+N\tau\) and \(U=U(\tau)\)
+give \(C_p=C_V+N\). Thus
+\begin{align}
+ \frac{\gamma}{\gamma-1}
+ &=\frac{C_p/C_V}{(C_p-C_V)/C_V}
+  =\frac{C_p}{N}
+  =\frac{c_p m}{k_BN}
+  =\frac{c_p}{R_s},
+ \qquad \gamma=\frac{c_p}{c_v}.
+ \label{eq:nozzle-capacity-translation}
+\end{align}
+For specific enthalpy \(h=H/m\), we have
+\(dh=c_p\,dT=(C_p/m)\,d\tau\).
+The coefficient multiplying \(T\) is \(c_p\). The one multiplying
+\(\tau\) is \(c_p/k_B\).
+
+As in Kittel and Kroemer, Chapter~6, Problem~10, p.~179
+\cite{CKittelHKroemer1980}, let \(i\) be a reference state on
+the same isentrope. For constant \(\gamma\) and fixed mass,
+\begin{align}
+ \frac{T}{T_i}
+ &=\frac{\tau}{\tau_i}
+  =\left(\frac{V_i}{V}\right)^{\gamma-1}
+  =\left(\frac{\rho}{\rho_i}\right)^{\gamma-1},\
+ \frac{p}{p_i}
+ &=\left(\frac{V_i}{V}\right)^\gamma
+  =\left(\frac{\rho}{\rho_i}\right)^\gamma
+  =\left(\frac{T}{T_i}\right)^{\gamma/(\gamma-1)} .
+ \label{eq:nozzle-isentropic-ratios}
+\end{align}
+The \emph{isentropic bulk modulus} \(B_s\) measures pressure rise
+per fractional compression at fixed specific entropy \(s\).
+From \(p=p_i V_i^\gamma V^{-\gamma}\),
 \[
- \frac{\dot m}{A}=p_0\sqrt{\frac{\gamma}{R_sT_0}}\,
- \mathfrak M[1+(\gamma-1)\mathfrak M^2/2]^{-\frac{\gamma+1}{2(\gamma-1)}}.
+ B_s=-V\left(\frac{\partial p}{\partial V}\right)_s
+    =-V\left(-\gamma p_i V_i^\gamma V^{-\gamma-1}\right)
+    =\gamma p .
 \]
-Taking the ratio with the sonic state $\mathfrak M=1$, defining its area as $A^*$,
-and holding the same mass flow yields
+To identify the wave speed, linearize the mass and momentum balances
+along \(x\) about a uniform gas at rest with density \(\bar\rho\):
+\[
+ \frac{\partial\rho'}{\partial t}
+      +\bar\rho\,\frac{\partial u'}{\partial x}=0,
+ \qquad
+ \bar\rho\,\frac{\partial u'}{\partial t}
+      +\frac{\partial p'}{\partial x}=0 .
+\]
+Differentiating the first equation in \(t\) and substituting the
+second gives \(\partial^2\rho'/\partial t^2=\partial^2p'/\partial x^2\).
+For small isentropic disturbances,
+\(p'=(\partial p/\partial\rho)_s\rho'\), with the derivative
+evaluated at the uniform state. It is the square of the wave speed.
+Since \(\rho=m/V\), \(dV/d\rho=-V/\rho\), hence
+\begin{align}
+ a^2
+ &=\left(\frac{\partial p}{\partial\rho}\right)_s
+  =\left(\frac{\partial p}{\partial V}\right)_s
+      \left(-\frac{V}{\rho}\right)
+  =\frac{B_s}{\rho}
+  =\frac{\gamma p}{\rho}
+  =\frac{\gamma\tau}{m_{\mathrm{particle}}}
+  =\gamma R_sT .
+ \label{eq:nozzle-speed-of-sound}
+\end{align}
+The derivative holds composition fixed. The acoustic disturbance is
+weak, with negligible heat diffusion and dissipative heating during
+a wave period in this model.
+
+\subsection{Static and stagnation states in an area-changing duct}
+\label{sec:nozzle-static-stagnation}
+
+Assume steady, quasi-one-dimensional flow of a calorically perfect
+gas. Quasi-one-dimensional means that each cross section is
+represented by one axial velocity, pressure, temperature, and density.
+A calorically perfect gas has constant specific heat capacities.
+Fix the composition, neglect viscous stresses, heat transfer, shaft
+work, and changes in potential energy, and take the segment to be
+smooth and shock-free. These conditions give constant stagnation
+enthalpy and entropy along the flow.
+
+The \emph{static} variables \(p,T,\rho,h\) are those of the moving
+gas measured in its local rest frame. The \emph{stagnation state}
+is the equilibrium state that would be reached by reversibly and
+adiabatically bringing that gas to rest relative to the nozzle.
+Write \(p_{\mathrm{stag}},T_{\mathrm{stag}},\rho_{\mathrm{stag}},
+h_{\mathrm{stag}}\), with the station appended where needed.
+For example, \(p_{\mathrm{stag,in}}\) is the stagnation pressure at
+the nozzle inlet and \(p_{\mathrm{stag,e}}\) is its exit counterpart.
+Sutton and Biblarz and the AE121 notes write \(p_0,T_0,\rho_0,h_0\)
+for these quantities. The stagnation state is common to the two
+stations in this lossless calculation. Tank pressure, ambient pressure,
+and initial-time values have their own labels.
+
+With \(u\) the local axial speed, set \(\mathfrak M=u/a\).
+The steady energy equation and \eqref{eq:nozzle-capacity-translation}
+give the temperature ratio in AE121 Eq.~(34):
+\begin{align}
+ h_{\mathrm{stag}}&=h+\frac{u^2}{2},
+ & c_p(T_{\mathrm{stag}}-T)&=\frac{u^2}{2},\
+ \frac{T_{\mathrm{stag}}}{T}
+ &=1+\frac{u^2}{2c_p T}
+  =1+\frac{\mathfrak M^2\gamma R_s T}{2c_p T}
+  =1+\frac{\gamma-1}{2}\mathfrak M^2
+  =:\Theta(\mathfrak M).
+ \label{eq:nozzle-stagnation-temperature}
+\end{align}
+The same temperature ratio is \(\tau_{\mathrm{stag}}/\tau\).
+Use \eqref{eq:nozzle-isentropic-ratios} with the stagnation state
+as reference:
+\begin{equation}
+ \frac{p_{\mathrm{stag}}}{p}=\Theta(\mathfrak M)^{\gamma/(\gamma-1)},
+ \qquad
+ \frac{\rho_{\mathrm{stag}}}{\rho}
+       =\Theta(\mathfrak M)^{1/(\gamma-1)} .
+ \label{eq:nozzle-stagnation-pressure-density}
+\end{equation}
+
+\paragraph{Comparing two stations.}
+Mass conservation is \(\rho_1 u_1 A_1=\rho_2 u_2 A_2=\dot m\),
+where \(A_i\) is the local flow area. Substitute
+\(u_i=\mathfrak M_i\sqrt{\gamma R_sT_i}\) and use the common
+stagnation state:
+\begin{align}
+ \frac{A_2}{A_1}
+ &=\frac{\rho_1 u_1}{\rho_2 u_2}
+  =\frac{\mathfrak M_1}{\mathfrak M_2}
+    \left(\frac{T_1}{T_2}\right)^{1/2}\frac{\rho_1}{\rho_2},
+ \notag\\
+ \frac{T_1}{T_2}
+ &=\frac{T_1/T_{\mathrm{stag}}}{T_2/T_{\mathrm{stag}}}
+   =\frac{\Theta(\mathfrak M_2)}{\Theta(\mathfrak M_1)},\
+ \frac{A_2}{A_1}
+ &=\frac{\mathfrak M_1}{\mathfrak M_2}
+   \left[\frac{\Theta(\mathfrak M_2)}{\Theta(\mathfrak M_1)}
+   \right]^{\frac12+\frac{1}{\gamma-1}}.
+ \label{eq:nozzle-two-stations}
+\end{align}
+The last line uses
+\(\rho_1/\rho_2=(T_1/T_2)^{1/(\gamma-1)}\) and gives AE121
+Eq.~(35) for any two stations on this isentropic segment.
+
+\subsection{Sonic mass flux and the area--Mach relation}
+
+Use the temperature ratio in \(u=\mathfrak M\sqrt{\gamma R_sT}\)
+and the density ratio in \eqref{eq:nozzle-stagnation-pressure-density}:
+\begin{align}
+ \frac{\dot m}{A}
+ &=\rho u
+ =\rho_{\mathrm{stag}}\Theta^{-1/(\gamma-1)}
+   \mathfrak M\sqrt{\gamma R_sT_{\mathrm{stag}}}\,\Theta^{-1/2}
+ \notag\\
+ &=p_{\mathrm{stag}}\sqrt{\frac{\gamma}{R_sT_{\mathrm{stag}}}}\,
+    \mathfrak M\,\Theta(\mathfrak M)^{
+               -\frac{\gamma+1}{2(\gamma-1)}} .
+ \label{eq:nozzle-mass-flux}
+\end{align}
+The second line uses \(\rho_{\mathrm{stag}}
+=p_{\mathrm{stag}}/(R_sT_{\mathrm{stag}})\).
+At the sonic state, \(\mathfrak M=1\) and \(\Theta(1)=(\gamma+1)/2\),
+so the AE121 notes' Eq.~(36) is
+\begin{equation}
+ \frac{\dot m}{A^*}
+ =p_{\mathrm{stag}}\sqrt{\frac{\gamma}{R_sT_{\mathrm{stag}}}}
+ \left(\frac{2}{\gamma+1}\right)^{\frac{\gamma+1}{2(\gamma-1)}} .
+ \label{eq:nozzle-sonic-mass-flux}
+\end{equation}
+\(A^*\) is the sonic reference area for the prescribed mass flow and
+stagnation state. With a \emph{choked} nozzle, the gas reaches
+Mach~1 at the geometric throat and further downstream pressure
+reductions leave the ideal mass flow fixed at fixed inlet stagnation
+conditions. Then \(A^*=A_t\), the minimum flow area.
+Take station 1 in \eqref{eq:nozzle-two-stations} to be the sonic
+state to recover the usual relation:
 \begin{equation}\label{eq:area-mach}
  \frac{A}{A^*}=\frac1{\mathfrak M}\left[\frac{2}{\gamma+1}
     \left(1+\frac{\gamma-1}{2}\mathfrak M^2\right)\right]^{\frac{\gamma+1}{2(\gamma-1)}}.
@@ -53,3 +231,111 @@ the sonic point. The implementation handles $A/A^*=1$ explicitly and rejects
 invalid domains and unknown branch names. Real nozzle selection also requires
 back pressure, boundary conditions, losses and possibly shocks; these have not
 been inferred from the area ratio or hidden in defaults.
+
+\subsection{Thrust of an ideal choked nozzle}
+\label{sec:nozzle-ae121-thrust}
+
+Consider a self-contained propulsor with one exit, discharging into
+a uniform ambient at pressure \(p_a\). Let the exit plane, of area
+\(A_e\), be normal to the exhaust axis. Take the exit to be uniform
+with axial speed \(u_e>0\) relative to the nozzle and static pressure
+\(p_e\). Use a control volume around all the onboard propellant,
+with its only open surface at the exit. Neglect change of stored
+axial gas momentum, body forces, viscous exit traction, and
+interaction of the plume with the apparatus. Then exit momentum flux
+is \(\rho_e u_e^2 A_e=\dot m u_e\) in the exhaust direction.
+Take axial components positive toward the exhaust. The gas momentum
+balance on the enclosed propellant is
+\[
+ F_{\mathrm{wall\,on\,gas}}-p_e A_e=\dot m u_e .
+\]
+The gas exerts the opposite force on the walls. The normal integral
+on the exterior surface closed by the exit disk is zero, so the
+axial force of the ambient pressure on the exterior alone is
+\(p_a A_e\) toward the exhaust. The sum of these two wall loads,
+with the projection sign reversed to point opposite the exhaust,
+gives
+\begin{equation}
+ F=\dot m u_e+(p_e-p_a)A_e .
+ \label{eq:nozzle-axial-thrust}
+\end{equation}
+At matched exit and ambient pressures the pressure contribution
+vanishes. At a finite exit in vacuum, \(p_a=0\) and the contribution
+is \(p_eA_e\).
+
+Now use the ideal nozzle model of Section~\ref{sec:nozzle-static-stagnation}.
+Take the throat to be choked and the expansion from the inlet
+stagnation state through the exit to be attached and isentropic.
+Attached flow stays in contact with the nozzle wall. For a
+converging--diverging nozzle, use the supersonic root of
+\eqref{eq:area-mach} at \(A_e/A_t\) when the back pressure permits
+that branch through the exit. A choked purely converging nozzle
+has \(A_e=A_t\) and a sonic exit. In both cases the ideal exit
+pressure follows from the exit Mach number and
+\eqref{eq:nozzle-stagnation-pressure-density}. It is generally
+different from the ambient pressure.
+
+The energy drop and isentropic pressure ratio give the exit speed:
+\begin{align}
+ u_e^2
+ &=2(h_{\mathrm{stag}}-h_e)
+  =2c_p(T_{\mathrm{stag}}-T_e)\notag\\
+ &=\frac{2\gamma R_sT_{\mathrm{stag}}}{\gamma-1}
+   \left[1-\left(\frac{p_e}{p_{\mathrm{stag}}}\right)^{
+                     (\gamma-1)/\gamma}\right] .
+ \label{eq:nozzle-ideal-exit-speed}
+\end{align}
+Insert \(A^*=A_t\) in \eqref{eq:nozzle-sonic-mass-flux} and take
+the positive square root of \eqref{eq:nozzle-ideal-exit-speed}.
+The AE121 notes' Eq.~(37), Part~4, Section~11, becomes
+\begin{align}
+ F &=
+ \underbrace{A_t p_{\mathrm{stag}}
+ \sqrt{\frac{\gamma}{R_s T_{\mathrm{stag}}}}
+ \left(\frac{2}{\gamma+1}\right)^{
+          \frac{\gamma+1}{2(\gamma-1)}}}_{\dot m_*}
+ \notag\\[-1pt]
+ &\quad\times
+ \underbrace{\sqrt{\frac{2\gamma R_s T_{\mathrm{stag}}}{\gamma-1}
+   \left[1-\left(\frac{p_e}{p_{\mathrm{stag}}}\right)^{
+                     (\gamma-1)/\gamma}\right]}}_{u_e}
+ +(p_e-p_a)A_e .
+ \label{eq:nozzle-ae121-thrust}
+\end{align}
+The two factors of \(\sqrt{R_sT_{\mathrm{stag}}}\) cancel in the
+product. Dividing by \(p_{\mathrm{stag}}A_t\) gives the dimensionless
+thrust coefficient:
+\begin{align}
+ \frac{F}{p_{\mathrm{stag}}A_t}
+ &=
+ \gamma\left(\frac{2}{\gamma+1}\right)^{
+          \frac{\gamma+1}{2(\gamma-1)}}
+ \sqrt{\frac{2}{\gamma-1}
+   \left[1-\left(\frac{p_e}{p_{\mathrm{stag}}}\right)^{
+                    (\gamma-1)/\gamma}\right]}\notag\\
+ &\quad+
+ \left(\frac{p_e}{p_{\mathrm{stag}}}-\frac{p_a}{p_{\mathrm{stag}}}\right)
+ \frac{A_e}{A_t}.
+ \label{eq:nozzle-ae121-thrust-coefficient}
+\end{align}
+At fixed geometry, \(\gamma\), \(p_{\mathrm{stag}}\), and \(p_a\),
+the ideal attached branch gives the same thrust as
+\(T_{\mathrm{stag}}\) changes. The mass flow and exit speed change
+with inverse and direct square-root temperature factors, respectively.
+
+Equation~\eqref{eq:nozzle-axial-thrust} uses the mass flow, momentum,
+and pressure of the actual exit under its control-volume assumptions.
+The substitutions in \eqref{eq:nozzle-ae121-thrust} require choking
+and a single stagnation pressure for the expansion. An unchoked
+nozzle needs its subsonic mass flow. Across a shock the stagnation
+pressure drops even when stagnation enthalpy is conserved. Separated
+or nonuniform exits need the corresponding momentum and pressure
+integrals. A rapidly changing valve command can also make stored
+gas momentum and the time dependence of the plenum important.
+
+A cold-gas thruster expands stored compressed gas with no combustion
+producing the nozzle inlet gas. The same force balance applies, and
+\eqref{eq:nozzle-ae121-thrust} applies whenever the cold nozzle
+satisfies its ideal choked-flow conditions. During a firing from a
+finite tank, the tank, feed path, and valve determine the nozzle-inlet
+stagnation conditions over time.

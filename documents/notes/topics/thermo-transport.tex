@@ -1,0 +1,403 @@
+% Material adapted from Ernest Yeung, Thermodynamics (2015).
+\topic{thermo-transport}{Energy transport and nonequilibrium thermodynamics}
+
+\subsection{Energy carried by flowing matter}
+
+\subsubsection{Conduction and convection}\label{SubsubSec:ConductionConvection}
+
+In $\tau d\sigma$, let's distinguish the \emph{conduction} component and \emph{convection} component.
+
+Consider equilibrium states of a sample exchanging particles with
+a reservoir of chemical potential \(\mu\). Evaluate the differential
+at fixed volume. Let \(E=U\) denote the internal energy here.
+
+Define
+
+\[
+\begin{aligned}
+  & \widehat{\sigma} := \frac{ \sigma}{N } \qquad \, & \text{ \textbf{entropy per particle } } \\
+  & \widehat{\epsilon} := \frac{ E}{N } \qquad \, & \text{ \textbf{energy per particle } }
+\end{aligned}
+\]
+
+Then,
+\[
+\boxed{
+\tau d\sigma = \tau d(\widehat{\sigma}N) = \tau N d\widehat{\sigma} + \tau \widehat{\sigma} dN
+}
+\]
+where \\
+
+$\tau N d\widehat{\sigma}$ is \emph{entropy change due to change in entropy per particle}, i.e. \emph{conduction term} and \\
+
+$\tau \widehat{\sigma} dN$ is \emph{entropy change due to change in number of particles} i.e. \emph{ convection term}.
+
+So
+\[
+dE = \tau d\sigma - p\,dV + \mu\,dN = \tau d\sigma + \mu\,dN = \tau Nd\widehat{\sigma} + (\tau \widehat{\sigma} + \mu ) dN = \tau N d\widehat{\sigma} + \widehat{h} dN
+\]
+where
+\[
+\widehat{h} := \frac{H}{N} = \widehat{\epsilon} + p\frac{V}{N} \text{ is \textbf{enthalpy per particle} }
+\]
+since
+\[
+\begin{gathered}
+H = E + pV \\
+G = E-\tau \sigma + pV = \mu N = H-\tau \sigma
+\end{gathered} \Longrightarrow \tau \widehat{\sigma} + \mu = \frac{H}{N} = \widehat{h}
+\]
+
+Interpretation of $\widehat{h}dN$: If $dN$ particles are transported into a given volume by convection, energy increases by $\widehat{\epsilon}dN$.  \\
+However, to return to initial volume, it's necessary to compress by $vdN =: \frac{V}{N}dN$ and add work done by pressure $pvdN$
+\[
+\Longrightarrow \widehat{h}dN = (\widehat{\epsilon} + pv)dN
+\]
+An example of this is \emph{Joule-Thomson expansion}.
+
+\subsection{Joule--Thomson effect}
+
+cf. Problem 1.7.6 of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}, Lecture 18, Sections ``Throttling Processes'', ``The Joule-Thomson Effect'' of Groth, Phys301 Fall 1999 \footnote{Edward J. Groth, 1999, Fall 1999 Physics 301, \href{http://grothserver.princeton.edu/~groth/phys301f99/lect18.pdf}{Phys301 23-Nov-1999 18-10} }
+
+From Prob. 1.7.6 of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}, their setup is the following: \\
+gas initially confined in fixed volume escapes freely without exchanging heat with its environment,
+\begin{itemize}
+\item initially, gas in compartment and $(T_1,V_1,p_1)$
+\item expands into container of volume $V_2$ under constant pressure $p_2$ ($p_2<p_1$)
+\item 2 compartments are thermally isolated; connected by porous plug to maintain pressure difference
+\item adiabatic (but not quasi-static) expansion.
+\end{itemize}
+
+Use the work-on-system convention for this piston calculation. The first law gives
+\[
+\Delta U = Q+W_{\mathrm{on}}=W_{\mathrm{on}}
+\]
+
+Now
+\[
+\Delta H = H_2 - H_1 = U_2 + p_2 V_2 - U_1 - p_1 V_1 = \Delta U + p_2 V_2 - p_1 V_1
+\]
+Treat the process of gas evacuating, or going from compartment 1 to container 2 as 2 processes:  $W_{\mathrm{on}}=W_1+W_2$ where \\
+$W_1 = -p_1 (0-V_1) = p_1 V_1 \equiv $ work done on gas as the gas evacuates the compartment. \\
+$W_2 = -p_2(V_2-0) = -p_2 V_2 = $ work done by gas as gas expands into container at constant pressure $p_2$.
+
+Thus $W_{\mathrm{on}}=p_1V_1-p_2V_2$ and so
+\[
+\boxed{ \Delta H = 0 }
+\]
+The enthalpy is constant for this expansion.
+
+For an ideal gas, $H= U + pV = \frac{\gamma}{\gamma -1} N\tau$, for an ideal gas has $U = \frac{1}{\gamma -1} N\tau$.  $\gamma = \frac{5}{3}$ and $\frac{\gamma}{\gamma-1} = \frac{5/3}{ 2/3} = 5/2$.  Nevertheless, since $H$ is constant, $T$ is constant, and so there's no cooling of an ideal gas in a Joule-Thomson apparatus!  But an ideal gas has no interaction energy, and it can be argued that one has to consider interaction energy between molecules for liquefaction (cf. Groth (1999) \cite{EGroth1999}, \href{http://grothserver.princeton.edu/~groth/phys301f99/lect18.pdf}{Lecture 18 Physics 301 Fall 1999}).
+
+From the ``Derivation of the Joule-Thomson (Kelvin) coefficient'' section of the \emph{Joule-Thomson effect} article in \href{https://en.wikipedia.org/wiki/Joule%E2%80%93Thomson_effect}{Wikipedia}, recall the definition of enthalpy $H:= U + pV$, and so that $dH= dU+ pdV + Vdp=\tau d\sigma + Vdp$.
+
+Let $\sigma = \sigma(\tau,p)$.
+\[
+\begin{gathered}
+  dH = \tau \left( \frac{ \partial \sigma}{ \partial \tau } \right)_p d\tau + (V + \tau \left( \frac{ \partial \sigma }{ \partial p }\right)_{\tau} ) dp = C_p d\tau + (V + \tau \left( \frac{ \partial \sigma }{ \partial p }\right)_{\tau} ) dp
+\end{gathered}
+\]
+The heat-capacity identity and the Gibbs Maxwell relation in
+\eqref{eq:thermo-tds-pressure} give
+\[
+ dH=C_p\,d\tau+V(1-\tau\alpha_\tau)\,dp .
+\]
+The coefficient \(\alpha_\tau=V^{-1}(\partial V/\partial\tau)_p\)
+uses \(\tau=k_BT\). Set \(dH=0\) to recover the isenthalpic slope
+from Section~\ref{sec:thermo-process-cases}:
+\begin{equation}\label{Eq:JouleThomsoncoeff}
+\left( \frac{ \partial \tau}{ \partial p }\right)_H = \frac{ V(1-\tau \alpha_\tau )}{-C_p}
+\end{equation}
+is the Joule--Thomson coefficient in \(\tau\) units. Divide it by \(k_B\) to obtain \((\partial T/\partial p)_H\) in SI units.
+
+For an ideal gas,
+\[
+\begin{gathered}
+  pV = N\tau \\
+  V = \frac{N\tau}{p}
+\end{gathered} \Longrightarrow \frac{ \partial V}{ \partial \tau} = \frac{N}{p} = \frac{V}{\tau}
+\]
+so
+\[
+dH = C_pd\tau + ( V + \tau \left( \frac{-V}{\tau} \right) ) dp = C_p d\tau
+\]
+so that
+\[
+\left( \frac{ \partial \tau}{ \partial p} \right)_H = 0
+\]
+for an ideal gas.
+
+On an isenthalpic path with \(dp<0\), a positive slope in
+\eqref{Eq:JouleThomsoncoeff} gives \(dT<0\) and cooling. A negative
+slope gives \(dT>0\) and warming. Where the slope changes sign, the
+inversion condition is \(\tau\alpha_\tau=1\). Intermolecular
+attractions and short-range repulsion affect this condition through
+the equation of state.
+
+However, it appears that this inversion temperature is not found from the Joule-Thomson coefficient expression, Eq. \ref{Eq:JouleThomsoncoeff}, but from, possibly, the Van der Waals expression or another model (cf. Lecture 18 of Groth (1999) \cite{EGroth1999}).
+
+Looking at Figure 1.16 of  Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}, for isenthalpy curves ($H=$ const.), in $(T,p)$ plane, $T$ vs. $p$, the dashed line intersects the points on each isenthalpy curves where $\left( \frac{ \partial T}{ \partial p } \right)_H =0$ . The cooling portions of the curves have a positive local slope for a pressure drop.
+
+There's a maximum temperature, about $300^{\circ} \, C$ for nitrogen, in that figure, at the low-pressure intercept of the upper inversion branch. Above the maximum inversion temperature, the plotted model has no cooling on throttling.
+
+\subsection{Hydrodynamics}
+
+Another example: hydrodynamics; Eulerian description in fixed volume.
+
+Define $\epsilon := \frac{ E}{V} = \widehat{\epsilon} \cdot \left( \frac{N}{V} \right) \equiv \widehat{\epsilon} n$.
+\[
+dE = \tau N d\widehat{\sigma} + \widehat{h} dN \xrightarrow{ \frac{1}{V} } d\epsilon = \tau n d\widehat{\sigma} + \widehat{h} dn
+\]
+in isentropic process, $\left( \frac{1}{2} \rho u^2 + h \right) \mathbf{u}$ is energy current; $h= \frac{H}{V}$, $\mathbf{u}$ velocity of fluid
+
+\subsection{Irreversible processes: macroscopic theory}
+
+Chapter 6 of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}
+
+\subsubsection{Flux, affinities, transport coefficients}
+
+Section 6.1 of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}.
+
+Assume system composed of homogeneous cells, small on macroscopic scale, but large on microscopic, labelled $(a,b,\dots )$.  \\
+Assume cells weakly interacting, so each cell independently attains local equilibrium with microscopic relaxation time $\tau_{\text{micro}}$ \\
+Assume $\tau_{\text{micro}} \ll \tau_{\text{macro}}$ where \\
+\phantom{Assume } $\tau_{\text{macro}}$ macroscopic relaxation time, for global equilibrium
+
+\paragraph{Affinities and transport coefficients}
+
+Suppose neighboring cells $a,b$ have different intensive variables $\gamma_i$, an exchange of $A_i$ will take place between them.
+
+Recall, from the Gibbs-Duhem relation, \ref{Eq:Gibbs-Duhem},
+\[
+N d\mu + \sigma d\tau -Vdp = 0
+\]
+For the $d\tau =0$ isothermal case, define
+\begin{equation}
+n := \frac{N}{V} \equiv \text{ particle density }
+\end{equation}
+Then
+\begin{equation}
+\begin{gathered}
+  dp = n d\mu \\
+  \Longrightarrow \boxed{ \left( \frac{ \partial p }{ \partial \mu } \right)_{\tau} = n }
+\end{gathered}
+\end{equation}
+
+\paragraph{Dissipation and Entropy Production}
+
+cf. Subsection 6.1.5 of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}.
+
+\begin{equation}
+  \frac{dS(a)}{dt} + \sum_{b\neq a} \Phi_S(a\to b) = \frac{1}{2} \sum_{i,b\neq a} \Gamma_i(a,b) \Phi_i(a\to b)
+\end{equation}
+since
+\[
+\frac{dS(a)}{dt} = -\sum_{i,b\neq a} \frac{1}{2} ( \gamma_i(a) + \gamma_i(b)) \Phi_i(a\to b) + \frac{1}{2} \sum_{i,b\neq a} \Gamma_i(a,b) \Phi_i(a\to b)
+\]
+and since
+\begin{equation}
+\Phi_S(a\to b) = \frac{1}{2} \sum_i (\gamma_i(a) + \gamma_i(b))\Phi_i(a\to b) = -\Phi_S(b\to a)
+\end{equation}
+
+Calculate $\frac{dS_{\text{tot}}}{dt}$, evolution of total entropy.
+\[
+\frac{dS_{\text{tot}}}{dt} = \frac{d}{dt} \sum_a S(a) = \sum_a \frac{dS(a)}{dt}
+\]
+Note that
+\[
+\Phi_S(b\to a) + \Phi_S(a\to b) = 0
+\]
+by antisymmetry of $\Phi_S(a\to b)$.
+
+The $\sum_a \sum_{b\neq a}$ is the summation of all the ways of making a size 2 ordered choice of 2 elements out of the possible cells $\lbrace a, b, \dots \rbrace$; if there are $n$ total cells, then there are $n(n-1)$ ways of picking out 2, \emph{in order}.  Note that $n(n-1)$ \emph{must} be even.  Then
+\[
+\begin{aligned}
+ \sum_a\sum_{b\ne a}\Phi_S(a\to b)
+ &=\tfrac12\sum_a\sum_{b\ne a}\Phi_S(a\to b)
+   +\tfrac12\sum_b\sum_{a\ne b}\Phi_S(b\to a)\\
+ &=\tfrac12\sum_a\sum_{b\ne a}
+    [\Phi_S(a\to b)-\Phi_S(a\to b)]
+ =0 .
+ \end{aligned}
+\]
+So $\Phi_S$ doesn't contribute to $\frac{d S_{\text{tot}}}{dt}$: $\Longrightarrow $ \emph{reversible exchange}
+
+\[
+\frac{dS_{\text{tot}}}{dt} = \frac{1}{2} \sum_a \sum_{i,b\neq a} \Gamma_i(a,b) \Phi_i(a\to b)
+\]
+entropy production, called \emph{dissipation}; all physical phenomena accompanied by entropy production called \emph{dissipative}.
+
+\paragraph{Particle Diffusion}
+
+cf. pp. 399 of Kittel and Kroemer \cite{CKittelHKroemer1980}
+
+Consider a system.  \\
+One end in diffusive contact with reservoir at chemical potential $\mu_1$ \\
+Other end in diffusive contact with reservoir at chemical potential $\mu_2$ \\
+Constant temperature $\tau$.  \\
+If $\mu_1 > \mu_2$, particle flow through system from reservoir 1 to reservoir 2; $1\to 2$.   \\
+$n_i \equiv $ particle concentration in $i$
+
+Take
+\begin{equation}
+\mathbf{j}_n = -D \text{grad}n
+\end{equation}
+which is \textbf{Fick's law}, and where $D \equiv$ particle diffusion constant or \textbf{diffusivity}.
+
+Mean free path $l$.  Particles freely travel over $l$.
+
+Assume in a collision at $z$, particles come into local equilibrium at local chemical potential $\mu(z)$, local concentration $n(z)$.
+
+At $z$, particle flux density in positive $z$ direction \qquad $\frac{1}{2} n(z-l_z) \overline{c}_z$ \\
+\phantom{At $z$, } particle flux density in negative $z$ direction \qquad $-\frac{1}{2} n(z+l_z) \overline{c}_z$
+
+Note $n(z-l_z)$ is particle concentration at $z-l_z$
+\[
+J_n^z = \frac{1}{2} \left[ n(z-l_z) - n(z+l_z) \right] \overline{c}_z = -\frac{dn}{dz} \overline{c}_z l_z
+\]
+where $\begin{aligned} & \quad \\
+  & \overline{c}_z = \overline{c} \cos{\theta}  \\
+  & \overline{l}_z = \overline{l} \cos{\theta}
+\end{aligned}$
+
+\[
+\langle \overline{c}_z l_z \rangle = \overline{c} \overline{l} \frac{ \int_{\text{hemisphere} } \cos^2{\theta} dS }{ \int_{\text{hemisphere} } dS } = \overline{c}\overline{l} \frac{ \int_0^{\pi/2}d\theta \int_0^{2\pi } d\varphi \cos^2{\theta} \sin{\theta} d\theta }{ \int_0^{\pi/2} d\theta \sin{\theta} \int_0^{2\pi } d\varphi } = \overline{c} \overline{l} \frac{1}{3}
+\]
+Comparing with Fick's law,
+\[
+J_n^z = \frac{-1}{3} \overline{c}\overline{l} \frac{dn}{dz} \text{ or } \mathbf{J}_N = -\frac{1}{3} \overline{c}\overline{l} \nabla n
+\]
+For diffusivity $D$ is then $D = \frac{1}{3} \overline{c}\overline{l}$.
+
+Now recall that $\overline{l}$, the \emph{mean free path}, was derived from kinetic theory:
+\[
+\ell=\frac{1}{\sqrt{2}\,n\pi d^2}
+\]
+for a dilute gas of identical moving hard spheres of diameter $d$. The factor $\sqrt{2}$ accounts for relative motion. The fixed-scatterer estimate is $1/(n\pi d^2)$.
+
+The mean thermal velocity was derived from the Maxwell distribution:
+\[
+\overline{c} = \left( \frac{ 8 \tau }{M \pi} \right)^{1/2}
+\]
+
+\paragraph{Momentum conservation}
+
+Introduce \emph{stress tensor} $\mathcal{P}_{\alpha \beta}$, $-\mathcal{P}_{\alpha \beta}$ is $\alpha$ component of force per unit area applied by fluid outside parallelopiped on surface $\mathcal{S}_{\beta}$.
+
+\paragraph{Hydrodynamics of the perfect fluid}
+
+cf. Subsection 6.5.2 Hydrodynamics of the perfect fluid, of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}.
+
+Consider a fluid where the only internal force is pressure.  Assume there's no thermal conduction.  In such a fluid, dissipation is absent.  The fluid is a so-called ``perfect fluid.''  Then right hand side for these transport equations (Eq. (6.87), (6.88) of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004} is $0$:
+\[
+\begin{aligned}
+  \mathbf{j}_E' & = L_{EE} \mathbf{\nabla} \frac{1}{T} \\
+\mathcal{P}_{\alpha \beta} - \delta_{\alpha \beta} \mathcal{P}  & = -\xi \delta_{\alpha \beta} (\partial_{\gamma} u_{\gamma} ) - 2 \eta \Delta_{\alpha \beta}
+\end{aligned}
+\]
+
+\begin{enumerate}
+\item Let \(V(t)\) be a material volume. Use fixed Cartesian
+components of momentum in Euclidean space, and write the volume
+form as \(\omega\). For each fixed component \(i\), let
+\(dS_j=\iota_{\partial/\partial x^j}\omega\). Stokes's theorem
+gives the component of the force exerted by the surrounding fluid:
+\begin{align*}
+ F_i&=-\int_{\partial V(t)}\mathcal P_i{}^j\,dS_j
+     =-\int_{V(t)}d(\mathcal P_i{}^j\,dS_j)\\
+    &=-\int_{V(t)}\frac{\partial\mathcal P_i{}^j}{\partial x^j}\,\omega .
+\end{align*}
+For a curvilinear chart \(\omega=\sqrt{g}\,dx^1\wedge\cdots\wedge dx^n\)
+with \(g=\det(g_{ij})\), the contraction and wedge product are
+\begin{align*}
+ dS_j&=\frac{\sqrt{g}}{(n-1)!}\epsilon_{j i_2\cdots i_n}\,
+              dx^{i_2}\wedge\cdots\wedge dx^{i_n},\\
+ dx^k\wedge dS_j&=\delta_j^k\omega .
+\end{align*}
+Here \(\epsilon_{j i_2\cdots i_n}\) is the alternating symbol with
+\(\epsilon_{12\cdots n}=1\). The wedge identity follows from
+\(dx^k\wedge\omega=0\) and the insertion product rule.
+For vector stress in a moving spatial frame use its covariant divergence,
+\[
+ \nabla_j\mathcal P_i{}^j
+ =\frac{1}{\sqrt{g}}
+    \frac{\partial(\sqrt{g}\mathcal P_i{}^j)}{\partial x^j}
+       -\Gamma^k{}_{ji}\mathcal P_k{}^j .
+\]
+The connection term transports the free covector index.
+
+For the same fixed Cartesian momentum components, the derivative of a
+moving-domain integral uses the Lie derivative. Cartan's formula for
+a top form then gives
+\begin{align*}
+ \Pi_i&=\int_{V(t)}\rho u_i\,\omega,\\
+ \frac{d\Pi_i}{dt}
+ &=\int_{V(t)}\left[
+    \frac{\partial(\rho u_i)}{\partial t}\,\omega
+       +\mathcal L_{\mathbf u}(\rho u_i\,\omega)\right]\\
+ &=\int_{V(t)}\left[
+    \frac{\partial(\rho u_i)}{\partial t}\,\omega
+       +d(\rho u_i u^j\,dS_j)\right].
+\end{align*}
+Expanding the second term in Cartesian coordinates gives
+\[
+ d(\rho u_i u^j\,dS_j)
+ =\left[u^j u_i\frac{\partial\rho}{\partial x^j}
+   +\rho u^j\frac{\partial u_i}{\partial x^j}
+   +\rho u_i\frac{\partial u^j}{\partial x^j}\right]\omega .
+\]
+In this convention \(\mathbf u\) is the material velocity and
+\(-\mathcal P_i{}^j n_j\) is the traction component. For a perfect
+fluid \(\mathcal P_i{}^j=p\delta_i^j\), which recovers the isotropic
+stress in Section~\ref{sec:thermo-process-cases}.
+
+  \item Consider the \emph{lab frame} (with unprimed notation).  \\
+Consider the frame \emph{at rest in the fluid's frame} (with primed notation).
+
+Note that
+\[
+\frac{d}{dt} \int_V \text{vol}^n = \int_V \mathcal{L}_{\frac{\partial}{\partial t} + \mathbf{u}} \text{vol}^n = \int_V 0 + \mathbf{d}i_{\mathbf{u}} \text{vol}^n + 0 = \int_{\partial V} i_{\mathbf{u}} \text{vol}^n = \int_{\partial V} u^i dS_i
+\]
+In the manuscript units, let $s_{mathrm{vol}}=\sigma/V$ be the entropy density in the fluid frame \\
+\phantom{Let } $h' \equiv H/V$ enthalpy per unit volume in \emph{fluid's frame}.
+
+Note that $s_{\mathrm{vol}}=s_{\mathrm{vol}}^{\prime}$ under a Galilean frame change.
+
+Now
+\[
+\begin{aligned}
+  & \check{\sigma}\equiv \sigma/N,\qquad S/N=k_B\check{\sigma} \\
+  &  \check{h}' \equiv H/N
+\end{aligned}
+\]
+
+Let's review Subsubsection \ref{SubsubSec:ConductionConvection}, which is on pp.137 at the end of Section 3.5.1. Basic formulae of Le Bellac, Mortessagne, Batrouni (2004) \cite{MLeBellacFMortessagneGBatrouni2004}.
+
+\paragraph{Conduction and Convection}
+
+Return to SI entropy \(S\) and temperature \(T\) for a moment.
+At fixed \(V\), with one particle species and a particle reservoir,
+\[
+ dE=T,dS+\mu,dN,qquad
+ dS=d(N\check{s})=N\,d\check{s}+\check{s}\,dN,
+ \qquad \check{s}=S/N .
+\]
+Since \(N\mu=G=H-TS\), the enthalpy per particle is
+\(\check h=H/N=T\check{s}+\mu=E/N+pV/N\). Thus
+\[
+ dE=TN\,d\check{s}+\check h\,dN .
+\]
+Divide by the fixed volume. With \(n=N/V\) and \(\epsilon=E/V\),
+the energy-density identity is
+\[
+ d\epsilon=Tn\,d\check{s}+\check h\,dn
+            =\tau n\,d\check\sigma+\check h\,dn.
+\]
+The first term measures a change of entropy per particle at fixed
+number density. The second contains the internal energy and pressure
+work associated with adding particles at fixed specific entropy.
+This is the thermodynamic decomposition behind the enthalpy flux
+in the control-volume derivation of
+Section~\ref{topic:cold-gas-thruster}. The general extensive differential
+is \(dE=T\,dS-p\,dV+\sum_i\mu_i\,dN_i\).
+\end{enumerate}

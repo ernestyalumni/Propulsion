@@ -1,0 +1,34 @@
+% Material adapted from Ernest Yeung, Thermodynamics (2015).
+\topic{thermo-numerical-notes}{Numerical notes on compression and oxygen saturation}
+\label{sec:thermo-numerical-notes}
+
+The original compression calculation used symbolic substitutions
+to evaluate the temperature for Problem~4. The following excerpt
+records the input and unit conversions.
+
+\begin{lstlisting}
+roomtemp_K = KCconv.subs(T_C,20).rhs # room temperature in Kelvin
+
+Prob0104ans = adia_tV.subs(gamma,1.4).subs(V_f,1).subs(V_i,15).subs(tau_i, roomtemp_K) # answer to Problem 4 of Chapter 1
+
+Prob0104ans = N( Prob0104ans.lhs) # 866.016969686253 K
+Prob0104ansC = solve( KCconv.subs( T_K, Prob0104ans), T_C )[0] # 592.866969686253 C
+solve( FCconv.subs( T_C, Prob0104ansC ), T_F)[0] # 1099.16054543526 F
+\end{lstlisting}
+
+The oxygen calculation evaluates the Antoine fit with \(T\) in kelvins
+and \(p\) in pascals after conversion from the tabulated pressure units.
+Use the coefficient interval \(54.36\)--\(100.16\,\mathrm K\)
+for these values.
+
+\begin{lstlisting}
+>>> O2coec = CoexistCurve(3.85845, 325.675, -5.667 )
+>>> plot( O2coec.curveSI.rhs, (T,54.36,100.16) )
+
+>>> N(O2coec.curveSI.rhs.subs(T,60.))
+731.804072053687
+>>> N(O2coec.curveSI.rhs.subs(T,70.))
+6253.42680398774
+>>> N(O2coec.curveSI.rhs.subs(T,75.))
+14494.1195824433
+\end{lstlisting}
