@@ -1,0 +1,39 @@
+{
+  "approval_required": null,
+  "changed_files": [
+    ".pdd/intents/port-pious-squid-astrodynamics-into-propulsion-161d927d.json",
+    "docs/PRODUCT_INTENT.md",
+    "docs/intents/intent__port-pious-squid-astrodynamics-into-propulsion-161d927d.md"
+  ],
+  "cost": 23.3058958,
+  "intent_id": "port-pious-squid-astrodynamics-into-propulsion-161d927d",
+  "intent_kind": "add",
+  "message": "Module design incomplete - completeness gate failed after max retries",
+  "model": "anthropic",
+  "original_request_sha256": "161d927d7e83fdadcbb67c502f3da1b2d0a4751fe4770ece0465f06a5929d748",
+  "route": "local_full_architecture",
+  "schema_version": "pdd.intent.apply.v1",
+  "status": "failed",
+  "steps": [
+    {
+      "changed_files": [
+        "docs/intents/intent__port-pious-squid-astrodynamics-into-propulsion-161d927d.md",
+        "docs/PRODUCT_INTENT.md"
+      ],
+      "cost": 0.0,
+      "message": "Durable intent event and Product Intent are recorded.",
+      "model": "",
+      "name": "durable_intent",
+      "status": "passed"
+    },
+    {
+      "changed_files": [],
+      "cost": 23.3058958,
+      "message": "Module design incomplete - completeness gate failed after max retries",
+      "model": "anthropic",
+      "name": "architecture_and_prompts",
+      "status": "failed"
+    }
+  ],
+  "supersedes": null
+}
