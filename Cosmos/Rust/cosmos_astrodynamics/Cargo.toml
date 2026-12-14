@@ -1,0 +1,8 @@
+[package]
+name = "cosmos_astrodynamics"
+version = "0.1.0"
+edition = "2021"
+description = "Satellite force models, elements, time scales, and initial orbit determination"
+license = "MIT"
+
+[dependencies]

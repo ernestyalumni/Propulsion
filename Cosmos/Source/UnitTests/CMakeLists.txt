@@ -4,6 +4,14 @@ ADD_EXECUTABLE(Check
   Algebra/Modules/Vectors/NVector_tests.cpp
   Algebra/Modules/Vectors/Vector3_tests.cpp
   Astrodynamics/TwoBodyAcceleration_tests.cpp
+  Astrodynamics/SatelliteModels_tests.cpp
+  Astrodynamics/Geopotential_tests.cpp
+  Astrodynamics/Estimation_tests.cpp
+  Astrodynamics/Frames_tests.cpp
+  Astrodynamics/Propagation_tests.cpp
+  Astrodynamics/Numerics_tests.cpp
+  Astrodynamics/InitialOrbit_tests.cpp
+  Astrodynamics/Sgp4_tests.cpp
   Numerical/ExponentiationBySquaring_tests.cpp
   Propulsion/SolidRocketMotor/Components_tests.cpp
   Propulsion/SolidRocketMotor/Systems_tests.cpp
