@@ -228,6 +228,21 @@
       "anchor": "topic-rigid-body"
     },
     {
+      "id": "astrodynamics-source",
+      "title": "Keplerian motion and satellite forces · derivation",
+      "root": "propulsion",
+      "path": "documents/notes/topics/astrodynamics.tex",
+      "kind": "LaTeX source"
+    },
+    {
+      "id": "astrodynamics-pdf",
+      "title": "Keplerian motion and satellite forces · PDF",
+      "root": "artifacts",
+      "path": "master-portrait.pdf",
+      "kind": "PDF",
+      "anchor": "topic-astrodynamics"
+    },
+    {
       "id": "nozzle-source",
       "title": "Isentropic nozzle: both Mach branches · derivation",
       "root": "propulsion",

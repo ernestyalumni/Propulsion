@@ -1,0 +1,849 @@
+\topic{astrodynamics}{Keplerian motion, Earth frames, and the forces on a satellite}
+
+The question is how a satellite moves once the central attraction, the
+figure of the Earth, the air, the Sun, and a third point mass are all
+allowed to act. The state is the inertial position and velocity. Every
+later model on this page is either a coordinate description of that
+state, a clock that dates it, or an acceleration added to the two-body
+term.
+
+\subsection{State, two-body acceleration, and the orbit constants}
+\label{sec:astro-two-body}
+
+Let $\mathbf r$ be the satellite position relative to the center of the
+central body, and let $\mathbf v=\dot{\mathbf r}$. Both are components
+in an inertial frame whose origin is that center. The central body is
+treated as a point mass, or as a sphere, so its external field is
+\[
+  \mathbf a_0=-\frac{\mu}{r^3}\mathbf r,
+  \qquad r=\lvert\mathbf r\rvert,
+  \label{eq:astro-two-body}
+\]
+with $\mu$ the gravitational parameter. Any other acceleration
+$\mathbf a_p$ is added in Cowell's form
+\begin{equation}
+  \ddot{\mathbf r}
+  =\mathbf a_0+\mathbf a_p
+  =-\frac{\mu}{r^3}\mathbf r+\mathbf a_p.
+  \label{eq:astro-cowell}
+\end{equation}
+The six first-order components are
+$(\mathbf r,\mathbf v)$, with $\dot{\mathbf r}=\mathbf v$ and
+$\dot{\mathbf v}$ given by \eqref{eq:astro-cowell}.
+
+While $\mathbf a_p=\mathbf 0$, two vectors and one scalar are constant.
+Differentiate $v^2/2-\mu/r$:
+\begin{align}
+  \frac{d}{dt}\left(\frac{v^2}{2}-\frac{\mu}{r}\right)
+  &=\mathbf v\cdot\ddot{\mathbf r}
+    +\frac{\mu}{r^2}\,\frac{\mathbf r\cdot\mathbf v}{r}
+    \nonumber\\
+  &=\mathbf v\cdot\left(-\frac{\mu}{r^3}\mathbf r\right)
+    +\frac{\mu}{r^3}\,\mathbf r\cdot\mathbf v
+  =0.
+  \label{eq:astro-energy-balance}
+\end{align}
+Thus the specific energy
+\begin{equation}
+  \varepsilon=\frac{v^2}{2}-\frac{\mu}{r}
+  \label{eq:astro-energy}
+\end{equation}
+is constant. The angular momentum
+$\mathbf h=\mathbf r\times\mathbf v$ has
+\begin{equation}
+  \dot{\mathbf h}
+  =\mathbf v\times\mathbf v+\mathbf r\times\ddot{\mathbf r}
+  =\mathbf r\times\left(-\frac{\mu}{r^3}\mathbf r\right)
+  =\mathbf 0,
+  \label{eq:astro-h-dot}
+\end{equation}
+so $\mathbf h$ is constant and the motion stays in the plane normal to
+$\mathbf h$. The eccentricity vector
+\begin{equation}
+  \mathbf e=\frac{1}{\mu}\left(v^2-\frac{\mu}{r}\right)\mathbf r
+  -\frac{1}{\mu}(\mathbf r\cdot\mathbf v)\,\mathbf v
+  \label{eq:astro-ecc-vector}
+\end{equation}
+is likewise constant. Its derivative cancels after substituting
+\eqref{eq:astro-two-body} and
+$\frac{d}{dt}(1/r)=-(\mathbf r\cdot\mathbf v)/r^3$. The identity
+$\mathbf e\cdot\mathbf r=r+e\,(\text{projection})$ rearranges to the
+polar equation of a conic,
+\begin{equation}
+  r=\frac{p}{1+e\cos\nu},
+  \qquad p=\frac{h^2}{\mu},
+  \qquad e=\lvert\mathbf e\rvert,
+  \label{eq:astro-conic}
+\end{equation}
+where $\nu$ is the true anomaly, the angle in the orbit plane from
+$\mathbf e$ to $\mathbf r$. The semimajor axis of an ellipse,
+$e<1$ and $\varepsilon<0$, follows from
+$\varepsilon=-\mu/(2a)$:
+\begin{equation}
+  a=-\frac{\mu}{2\varepsilon}.
+  \label{eq:astro-semimajor}
+\end{equation}
+
+\subsection{Classical elements and Kepler's equation}
+\label{sec:astro-classical}
+
+Five angles and one length name the same ellipse. With
+$\hat{\mathbf z}$ the inertial polar axis and
+$\mathbf n=\hat{\mathbf z}\times\mathbf h$,
+\begin{align}
+  i&=\arccos(h_z/h),
+  \nonumber\\
+  \Omega&=\operatorname{atan2}(n_y,n_x),
+  \nonumber\\
+  \omega&=\operatorname{atan2}(
+    \mathbf e\cdot(\hat{\mathbf h}\times\mathbf n),
+    \mathbf e\cdot\mathbf n),
+  \nonumber\\
+  \nu&=\operatorname{atan2}(
+    \mathbf r\cdot(\hat{\mathbf h}\times\mathbf e),
+    \mathbf r\cdot\mathbf e).
+  \label{eq:astro-classical-angles}
+\end{align}
+Here $i$ is the inclination, $\Omega$ the right ascension of the
+ascending node, and $\omega$ the argument of periapsis. The node
+$\mathbf n$ vanishes when $i=0$ or $i=\pi$, and $\mathbf e$ vanishes
+when $e=0$. Those two cases are deferred to the equinoctial set.
+
+On the auxiliary circle of radius $a$, the eccentric anomaly $E$ is
+defined so that the focus--satellite geometry is
+\begin{equation}
+  r=a(1-e\cos E),
+  \qquad
+  \cos\nu=\frac{\cos E-e}{1-e\cos E}.
+  \label{eq:astro-eccentric-anomaly}
+\end{equation}
+The area swept from periapsis, measured from the focus, equals the
+area of the auxiliary-circle sector $a^2 E/2$, minus the triangular
+piece $a^2 e\sin E/2$ that the offset of the focus removes, and then
+scaled by the ratio $b/a=\sqrt{1-e^2}$ of the two semi-axes:
+\begin{equation}
+  A=\frac{ab}{2}\,(E-e\sin E).
+  \label{eq:astro-area}
+\end{equation}
+Kepler's second law says this area grows at the constant rate $h/2$.
+For the ellipse, $h=\sqrt{\mu p}=\sqrt{\mu a(1-e^2)}$ and
+$b=a\sqrt{1-e^2}$, so
+\[
+  \frac{h}{2}
+  =\frac{1}{2}\,nab,
+  \qquad
+  n=\sqrt{\frac{\mu}{a^3}}.
+\]
+Integrating $A=(h/2)\,t$ from periapsis therefore gives
+\begin{equation}
+  M=n(t-t_p)=E-e\sin E.
+  \label{eq:astro-kepler}
+\end{equation}
+$M$ is the mean anomaly and $n$ is the mean motion. Equation
+\eqref{eq:astro-kepler} is Kepler's equation. While
+$\mathbf a_p=\mathbf 0$, the five geometric elements stay fixed and
+only $M$ moves, at the rate $n$.
+
+A fixed-point solution of \eqref{eq:astro-kepler} is the iteration
+$E\leftarrow M+e\sin E$. It converges for $e<1$. Newton's update
+$E\leftarrow E-(E-e\sin E-M)/(1-e\cos E)$ converges faster and is the
+form used when a derivative is available. Neither iteration is a
+universal variable: both assume an ellipse.
+
+\subsection{Equinoctial elements}
+\label{sec:astro-equinoctial}
+
+The classical pair $(\Omega,\omega)$ is a coordinate singularity, not
+a physical one. The nonsingular combinations for a direct orbit are
+the sum $\omega+\Omega$ and the half-angle factors
+$\tan(i/2)\sin\Omega$ and $\tan(i/2)\cos\Omega$. Broucke and Cefola's
+set packages those combinations with the mean motion
+\cite{broucke1972}. Let
+\begin{equation}
+  f_r=
+  \begin{cases}
+    +1 & \text{if }0\le i\le \pi/2,\\
+    -1 & \text{if }\pi/2<i<\pi.
+  \end{cases}
+  \label{eq:astro-fr}
+\end{equation}
+Define
+\begin{align}
+  a_f&=e\cos(\omega+f_r\Omega),
+  &
+  a_g&=e\sin(\omega+f_r\Omega),
+  \nonumber\\
+  L&=\omega+f_r\Omega+M,
+  &
+  n&=\sqrt{\mu/a^3},
+  \nonumber\\
+  \chi&=\tan^{f_r}(i/2)\,\sin\Omega,
+  &
+  \psi&=\tan^{f_r}(i/2)\,\cos\Omega.
+  \label{eq:astro-equinoctial}
+\end{align}
+As $e\to 0$, both $a_f$ and $a_g$ vanish, so a circular orbit does not
+need $\omega$. As $i\to 0$ with $f_r=+1$, both $\chi$ and $\psi$
+vanish. As $i\to\pi$ with $f_r=-1$,
+$\tan^{-1}(i/2)=\cot(i/2)\to 0$, so a retrograde equatorial orbit is
+regular in $(\chi,\psi)$ as well. The element $L$ is the mean longitude
+measured from the appropriate node.
+
+The inverse follows by solving \eqref{eq:astro-equinoctial}. From
+$n^2 a^3=\mu$,
+\begin{equation}
+  a=\left(\frac{\mu}{n^2}\right)^{1/3},
+  \qquad
+  e=\sqrt{a_f^2+a_g^2}.
+  \label{eq:astro-equinoctial-a}
+\end{equation}
+The node magnitude $\sqrt{\chi^2+\psi^2}$ equals
+$\tan^{f_r}(i/2)$. Inverting the two branches of \eqref{eq:astro-fr}
+gives one expression,
+\begin{equation}
+  i=\pi\,\frac{1-f_r}{2}+2 f_r\arctan\sqrt{\chi^2+\psi^2}.
+  \label{eq:astro-equinoctial-i}
+\end{equation}
+For $f_r=+1$ this is $i=2\arctan\sqrt{\chi^2+\psi^2}$. For $f_r=-1$
+it is $i=\pi-2\arctan\sqrt{\chi^2+\psi^2}$, which is the cotangent
+inversion. Then
+\begin{align}
+  \Omega&=\operatorname{atan2}(\chi,\psi),
+  \nonumber\\
+  \omega&=\operatorname{atan2}(a_g,a_f)-f_r\Omega,
+  \nonumber\\
+  M&=L-f_r\Omega-\omega.
+  \label{eq:astro-equinoctial-inverse}
+\end{align}
+When $e=0$, $\operatorname{atan2}(a_g,a_f)$ is a convention and
+$\omega$ is not observable. When $i=0$, $\Omega$ is not observable,
+while $\omega+f_r\Omega$ still is. The set is singular at $e=1$, where
+$a$ of an ellipse has already ceased to exist.
+
+\subsection{Time scales and sidereal time}
+\label{sec:astro-time}
+
+International Atomic Time, TAI, is a continuous count of SI seconds.
+Coordinated Universal Time, UTC, inserts leap seconds, so the integer
+difference
+\begin{equation}
+  \Delta AT=\mathrm{TAI}-\mathrm{UTC}
+  \label{eq:astro-leap}
+\end{equation}
+is a step function of the date. Terrestrial Time differs from TAI by
+the defining constant
+\begin{equation}
+  \mathrm{TT}=\mathrm{TAI}+32.184\,\mathrm{s}.
+  \label{eq:astro-tt}
+\end{equation}
+Barycentric Dynamical Time differs from TT by a periodic term whose
+leading piece, with $M_\oplus$ the mean anomaly of the Earth's orbit,
+is
+\begin{equation}
+  \mathrm{TDB}-\mathrm{TT}
+  =0.001658\sin M_\oplus
+  +0.00001385\sin 2M_\oplus
+  \quad(\mathrm{s}).
+  \label{eq:astro-tdb}
+\end{equation}
+This is the two-harmonic truncation. UT1 is the angle of the Earth,
+reported as a time through
+\begin{equation}
+  \mathrm{UT1}=\mathrm{UTC}+\Delta\mathrm{UT1},
+  \label{eq:astro-ut1}
+\end{equation}
+where $\Delta\mathrm{UT1}$ is published with the Earth-orientation
+parameters and is zero when those parameters are withheld.
+
+Julian centuries from J2000 are
+$T=(\mathrm{JD}-2451545.0)/36525$. Greenwich mean sidereal time, in
+seconds of sidereal time before reduction modulo one day, is the IAU
+polynomial in centuries of UT1,
+\begin{align}
+  s&=67310.54841
+  +(876600\cdot 3600+8640184.812866)\,T
+  \nonumber\\
+  &\qquad+0.093104\,T^2
+  -6.2\times 10^{-6}\,T^3.
+  \label{eq:astro-gmst}
+\end{align}
+The sidereal angle in radians is
+$(s\bmod 86400)/86400\cdot 2\pi$, with the representative taken in
+$[0,86400)$. The cubic coefficient in \eqref{eq:astro-gmst} is negative.
+
+\subsection{Precession, nutation, and the Earth-fixed frame}
+\label{sec:astro-frames}
+
+The inertial state above is carried in a mean equator and equinox of
+J2000. The frames actually used for a ground track are reached by
+four rotations. Write the elementary matrices as
+\begin{align}
+  R_1(\alpha)&=
+  \begin{pmatrix}
+    1&0&0\\
+    0&\cos\alpha&\sin\alpha\\
+    0&-\sin\alpha&\cos\alpha
+  \end{pmatrix},
+  \nonumber\\
+  R_2(\alpha)&=
+  \begin{pmatrix}
+    \cos\alpha&0&-\sin\alpha\\
+    0&1&0\\
+    \sin\alpha&0&\cos\alpha
+  \end{pmatrix},
+  \nonumber\\
+  R_3(\alpha)&=
+  \begin{pmatrix}
+    \cos\alpha&\sin\alpha&0\\
+    -\sin\alpha&\cos\alpha&0\\
+    0&0&1
+  \end{pmatrix}.
+  \label{eq:astro-rotations}
+\end{align}
+A product $R_a R_b$ applies $R_b$ first.
+
+IAU 1976 precession, from the mean equator of J2000 to the mean equator
+of date, is
+\begin{equation}
+  \mathbf r_{\mathrm{MOD}}
+  =R_3(-z)\,R_2(\theta)\,R_3(-\zeta)\,\mathbf r,
+  \label{eq:astro-precession}
+\end{equation}
+with the angles, in radians after conversion from arcseconds,
+\begin{align}
+  \zeta&=(2306.2181\,T+0.30188\,T^2+0.017998\,T^3)'' ,
+  \nonumber\\
+  \theta&=(2004.3109\,T-0.42665\,T^2-0.041833\,T^3)'' ,
+  \nonumber\\
+  z&=(2306.2181\,T+1.09468\,T^2+0.018203\,T^3)'' .
+  \label{eq:astro-precession-angles}
+\end{align}
+$T$ here is in Julian centuries of the time scale chosen for the
+precession series. IAU 1980 nutation then takes the mean equator of
+date to the true equator of date,
+\begin{equation}
+  \mathbf r_{\mathrm{TOD}}
+  =R_1(-\varepsilon)\,R_3(-\Delta\psi)\,R_1(\bar\varepsilon)\,
+  \mathbf r_{\mathrm{MOD}}.
+  \label{eq:astro-nutation}
+\end{equation}
+$\Delta\psi$ and $\Delta\varepsilon$ are sums of the 106-term IAU 1980
+series in the fundamental arguments, and
+$\varepsilon=\bar\varepsilon+\Delta\varepsilon$ is the true obliquity.
+Published corrections $\delta\Delta\psi$ and $\delta\Delta\varepsilon$
+may be added to those sums. Omitting them is a different model from
+including them: the two frames agree only when the corrections vanish.
+
+The equation of the equinoxes, to its leading term, is
+$\Delta\psi\cos\varepsilon$. The rotation from the true equator of
+date to the pseudo-Earth-fixed frame is $R_3(\theta_A)$ with
+\begin{equation}
+  \theta_A=\theta_{\mathrm{GMST}}+\Delta\psi\cos\varepsilon.
+  \label{eq:astro-ee}
+\end{equation}
+Polar motion then reaches the conventional terrestrial frame,
+\begin{equation}
+  \mathbf r_{\mathrm{ITRF}}
+  =R_2(-x_p)\,R_1(-y_p)\,\mathbf r_{\mathrm{PEF}},
+  \label{eq:astro-polar}
+\end{equation}
+with $(x_p,y_p)$ the published pole coordinates. The small $s'$ locator
+is omitted from \eqref{eq:astro-polar}.
+
+Velocity does not use the same matrix alone, because the Earth-fixed
+frame is rotating. Let $\mathbf r_P=R_3(\theta)\,\mathbf r_T$ and
+differentiate, holding the TOD components' inertial rate
+$\mathbf v_T=\dot{\mathbf r}_T$:
+\begin{equation}
+  \frac{dR_3}{d\theta}\,\mathbf r_T
+  =-\hat{\mathbf z}\times\mathbf r_P.
+  \label{eq:astro-dR3}
+\end{equation}
+Hence
+\begin{equation}
+  \mathbf v_P
+  =R_3(\theta)\,\mathbf v_T-\dot\theta\,\hat{\mathbf z}\times\mathbf r_P.
+  \label{eq:astro-transport}
+\end{equation}
+The rate about the pole is
+\begin{equation}
+  \omega_z
+  =\omega_\oplus\left(1-\frac{\mathrm{LOD}}{86400}\right),
+  \label{eq:astro-omega}
+\end{equation}
+where LOD is the published excess length of day in seconds. Two
+nominal values of $\omega_\oplus$ are in use. The IERS value is
+$7.292115146706979\times 10^{-5}\,\mathrm{rad/s}$. The older IAU value
+is $7.2921158553\times 10^{-5}\,\mathrm{rad/s}$. Equation
+\eqref{eq:astro-transport} is evaluated with the chosen nominal rate
+before polar motion, and the polar-motion matrix then rotates both
+$\mathbf r_P$ and $\mathbf v_P$.
+
+The true-equator mean-equinox frame used by element sets sits between
+the true-of-date frame and the sidereal rotation: it is the TOD state
+with the equinox equation \eqref{eq:astro-ee} removed,
+$\mathbf r_{\mathrm{TEME}}=R_3(\Delta\psi\cos\varepsilon)\,\mathbf r_{\mathrm{TOD}}$.
+Both endpoints of that rotation are treated as inertial, so the
+velocity is rotated by the same matrix and \eqref{eq:astro-transport}
+is not applied.
+
+Geodetic latitude $\phi$, longitude $\lambda$, and height $h$ on an
+oblate ellipsoid of equatorial radius $a_e$ and flattening $f$ use the
+prime vertical radius
+\begin{equation}
+  N(\phi)=\frac{a_e}{\sqrt{1-e_g^2\sin^2\phi}},
+  \qquad e_g^2=f(2-f).
+  \label{eq:astro-prime-vertical}
+\end{equation}
+The Earth-fixed rectangular coordinates are
+\begin{align}
+  x&=(N+h)\cos\phi\cos\lambda,
+  \nonumber\\
+  y&=(N+h)\cos\phi\sin\lambda,
+  \nonumber\\
+  z&=\bigl(N(1-e_g^2)+h\bigr)\sin\phi.
+  \label{eq:astro-geodetic}
+\end{align}
+The EGM96 ellipsoid is $a_e=6378.1363\,\mathrm{km}$ and
+$f=1/298.257$. The inverse of \eqref{eq:astro-geodetic} is iterated
+from $\phi\leftarrow\arctan\bigl((z+N e_g^2\sin\phi)/p\bigr)$ with
+$p=\sqrt{x^2+y^2}$. It is singular at the poles, where $p=0$.
+
+\subsection{Third-body acceleration}
+\label{sec:astro-third-body}
+
+Let a point mass of parameter $\mu_b$ sit at $\mathbf r_b$ relative to
+the central body. In an inertial frame the acceleration of the
+satellite and of the central body are
+\begin{align}
+  \mathbf a_{\mathrm{sat}}
+  &=-\mu_b\frac{\mathbf r-\mathbf r_b}{\lvert\mathbf r-\mathbf r_b\rvert^3},
+  \nonumber\\
+  \mathbf a_{\mathrm{central}}
+  &=\mu_b\frac{\mathbf r_b}{r_b^3},
+  \label{eq:astro-third-inertial}
+\end{align}
+the second because the central body is at the origin of $\mathbf r_b$.
+Their difference is the acceleration relative to the central body,
+\begin{equation}
+  \mathbf a_b
+  =\mu_b\left(
+    \frac{\mathbf r_b-\mathbf r}{\lvert\mathbf r_b-\mathbf r\rvert^3}
+    -\frac{\mathbf r_b}{r_b^3}
+  \right).
+  \label{eq:astro-third-body}
+\end{equation}
+At $\mathbf r=\mathbf 0$ the two terms cancel, as they must: the
+origin and a test mass at the origin feel the same pull. The expression
+is singular if the satellite meets the third body or if the third body
+meets the origin. Sun and Moon positions that drive
+\eqref{eq:astro-third-body} may be low-precision ecliptic series in
+Julian centuries. Those series are ephemerides, not a change in
+\eqref{eq:astro-third-body}.
+
+\subsection{Drag}
+\label{sec:astro-drag}
+
+Dynamic pressure is $\tfrac12\rho v_{\mathrm{rel}}^2$. A coefficient
+$C_D$ is defined so that the force on a presented area $A$ is that
+pressure times $C_D A$, directed opposite the air-relative velocity.
+Dividing by the satellite mass $m$ gives
+\begin{equation}
+  \mathbf a_D
+  =-\frac12\rho\,C_D\frac{A}{m}\,
+  \lvert\mathbf v_{\mathrm{rel}}\rvert\,\mathbf v_{\mathrm{rel}}.
+  \label{eq:astro-cannonball}
+\end{equation}
+The atmosphere rotates. If its angular velocity is $\boldsymbol{\omega}$,
+\begin{equation}
+  \mathbf v_{\mathrm{rel}}=\mathbf v-\boldsymbol{\omega}\times\mathbf r.
+  \label{eq:astro-vrel}
+\end{equation}
+Taking $\boldsymbol{\omega}$ along the inertial $z$-axis is the model
+in which the pole of date is ignored. Taking $\boldsymbol{\omega}$
+from \eqref{eq:astro-omega}, expressed in the Earth-fixed frame and
+rotated back, keeps the pole.
+
+An exponential shell stores a density $\rho_0$ at a base altitude $h_0$
+and a scale height $H$,
+\begin{equation}
+  \rho=\rho_0\exp\bigl(-(h-h_0)/H\bigr).
+  \label{eq:astro-exponential}
+\end{equation}
+A table of shells holds the lower shell's $(\rho_0,h_0,H)$ and does
+not blend across the boundary. The altitude in that table may be the
+geocentric radius minus the equatorial radius, rather than the geodetic
+height of \eqref{eq:astro-geodetic}. Those are different $h$.
+
+The Harris--Priester model replaces \eqref{eq:astro-exponential} by a
+day value and a night value. Between two tabulated altitudes the
+logarithm is linear, which integrates to
+\begin{equation}
+  \rho_{\min}(h)
+  =\rho_{\min}(h_0)
+  \left(\frac{\rho_{\min}(h_1)}{\rho_{\min}(h_0)}\right)
+  ^{(h_0-h)/(h_0-h_1)},
+  \label{eq:astro-hp-log}
+\end{equation}
+and the same power for $\rho_{\max}$. The diurnal bulge is placed
+$30^\circ$ east of the Sun. If $\psi$ is the angle between the satellite
+direction and that bulge,
+$\cos^2(\psi/2)=(1+\cos\psi)/2$, and the blend is
+\begin{equation}
+  \rho=\rho_{\min}+(\rho_{\max}-\rho_{\min})\cos^n(\psi/2).
+  \label{eq:astro-hp}
+\end{equation}
+The exponent $n$ is a small integer, from $2$ on a low-inclination
+orbit toward $6$ on a polar orbit. Outside the tabulated altitudes the
+density is taken to vanish. Equation \eqref{eq:astro-cannonball} is
+unchanged. The two density laws are different $\rho$, not two drag
+accelerations.
+
+\subsection{Solar radiation pressure and eclipse}
+\label{sec:astro-srp}
+
+A radial beam that carries energy flux $\Phi$ carries momentum flux
+$\Phi/c$. At one astronomical unit the constant-flux model takes
+$\Phi=1353\,\mathrm{W\,m^{-2}}$, so
+\begin{equation}
+  P_0=\frac{1353}{c}\ \mathrm{N\,m^{-2}}.
+  \label{eq:astro-p0}
+\end{equation}
+A cannonball of reflectivity $C_r$, area $A$, and mass $m$ is assigned
+the acceleration
+\begin{equation}
+  \mathbf a_R
+  =-P_0 C_r\frac{A}{m}\,\hat{\mathbf s},
+  \label{eq:astro-srp-constant}
+\end{equation}
+where $\hat{\mathbf s}$ points from the satellite toward the Sun. The
+minus sign pushes the satellite away from the Sun. Flux through a
+sphere falls as the inverse square of solar distance $d$, because the
+same power crosses every sphere. The pressure at distance $d$ is
+$P_0(1\,\mathrm{AU}/d)^2$, and
+\begin{equation}
+  \mathbf a_R
+  =-P_0\left(\frac{1\,\mathrm{AU}}{d}\right)^2
+  \nu_\odot\,C_r\frac{A}{m}\,\hat{\mathbf s}.
+  \label{eq:astro-srp-inverse}
+\end{equation}
+The lighting fraction $\nu_\odot$ is $1$ in full Sun and $0$ in full
+eclipse. A common numerical value of the pressure at one astronomical
+unit is $4.56\times 10^{-6}\,\mathrm{N\,m^{-2}}$ in place of
+\eqref{eq:astro-p0}. The two constants differ by the choice of solar
+flux.
+
+Seen from the satellite, let $\theta$ be the angle between the
+direction to the Sun and the direction to the center of the Earth, and
+let $\alpha_\oplus$ and $\alpha_\odot$ be the apparent angular radii.
+Full eclipse, when the Earth disk covers the Sun, is
+$\theta+\alpha_\odot\le\alpha_\oplus$. Full illumination is
+$\theta\ge\alpha_\oplus+\alpha_\odot$. Between those limits the
+covered fraction is the intersection of two disks divided by the area
+of the solar disk. The chord lies at a distance
+\begin{align}
+  a_\odot&=\frac{\theta^2+\alpha_\odot^2-\alpha_\oplus^2}{2\theta}
+  \label{eq:astro-chord}
+\end{align}
+from the center of the solar disk, and at
+$a_\oplus=(\theta^2+\alpha_\oplus^2-\alpha_\odot^2)/(2\theta)$ from the
+center of the Earth disk. Each circular segment has area
+$R^2\arccos(a/R)-a\sqrt{R^2-a^2}$. Their sum over $\pi\alpha_\odot^2$
+is the covered fraction, and
+\begin{equation}
+  \nu_\odot
+  =1-\frac{
+    \alpha_\odot^2\arccos(a_\odot/\alpha_\odot)
+    -a_\odot\sqrt{\alpha_\odot^2-a_\odot^2}
+    +\alpha_\oplus^2\arccos(a_\oplus/\alpha_\oplus)
+    -a_\oplus\sqrt{\alpha_\oplus^2-a_\oplus^2}
+  }{\pi\alpha_\odot^2}.
+  \label{eq:astro-lighting}
+\end{equation}
+
+\subsection{Hohmann transfer}
+\label{sec:astro-hohmann}
+
+A transfer between two circular, coplanar orbits of radii $r_1$ and
+$r_2$ that uses only two impulses is an ellipse with periapsis at the
+inner radius and apoapsis at the outer one. Its semimajor axis is
+$(r_1+r_2)/2$. Vis-viva gives the speed on that ellipse,
+\begin{equation}
+  v=\sqrt{\mu\left(\frac{2}{r}-\frac{1}{a_t}\right)},
+  \qquad a_t=\frac{r_1+r_2}{2}.
+  \label{eq:astro-visviva}
+\end{equation}
+At departure, $r=r_1$, so
+$v_{t1}=\sqrt{\mu(2/r_1-2/(r_1+r_2))}
+=\sqrt{\mu/r_1}\,\sqrt{2 r_2/(r_1+r_2)}$.
+The circular speed being left is $v_{c1}=\sqrt{\mu/r_1}$, and the
+along-track impulse is
+\begin{equation}
+  \Delta v_1
+  =v_{c1}\left(\sqrt{\frac{2 r_2}{r_1+r_2}}-1\right).
+  \label{eq:astro-hohmann-1}
+\end{equation}
+At arrival the same reduction produces
+\begin{equation}
+  \Delta v_2
+  =v_{c2}\left(1-\sqrt{\frac{2 r_1}{r_1+r_2}}\right),
+  \qquad v_{c2}=\sqrt{\mu/r_2}.
+  \label{eq:astro-hohmann-2}
+\end{equation}
+Both impulses are positive when $r_2>r_1$. When $r_2<r_1$ both are
+negative: the burns are against the velocity. The coast is half of the
+transfer period,
+\begin{equation}
+  t_H
+  =\pi\sqrt{\frac{(r_1+r_2)^3}{8\mu}}.
+  \label{eq:astro-hohmann-time}
+\end{equation}
+If $r_1=r_2=r$, then $\Delta v_1=\Delta v_2=0$ and
+$t_H=\pi\sqrt{r^3/\mu}$, which is half a circular period.
+
+\subsection{Relative motion}
+\label{sec:astro-relative}
+
+Let a chief satellite have position $\mathbf r_c$ and angular momentum
+$\mathbf h_c$. The radial, in-track, and cross-track unit vectors are
+\begin{equation}
+  \hat{\mathbf r}=\mathbf r_c/r_c,
+  \quad
+  \hat{\mathbf c}=\mathbf h_c/h_c,
+  \quad
+  \hat{\mathbf i}=\hat{\mathbf c}\times\hat{\mathbf r}.
+  \label{eq:astro-ric-basis}
+\end{equation}
+A deputy at $\mathbf r$ has relative coordinates
+$\boldsymbol{\rho}=C(\mathbf r-\mathbf r_c)$, where the rows of $C$ are
+$\hat{\mathbf r}$, $\hat{\mathbf i}$, and $\hat{\mathbf c}$. Building
+$C$ from the deputy instead of the chief is a different frame. The
+angular velocity of the chief frame is $\boldsymbol{\omega}_c$, and
+the relative velocity in the rotating frame is
+$C(\mathbf v-\mathbf v_c)-\boldsymbol{\omega}_c\times\boldsymbol{\rho}$.
+Using $\omega_z=n=\sqrt{\mu/a^3}$, the mean motion, rather than
+$h_c/r_c^2$, replaces the instantaneous rate by the mean rate.
+
+For a circular chief, linearize \eqref{eq:astro-two-body} about
+$\mathbf r_c$ and write the deputy offset in chief coordinates
+$(x,y,z)$, with $x$ radial, $y$ in-track, and $z$ cross-track. The
+first-order system is the Clohessy--Wiltshire equation
+\begin{align}
+  \ddot x-2n\dot y-3n^2 x&=0,
+  \nonumber\\
+  \ddot y+2n\dot x&=0,
+  \nonumber\\
+  \ddot z+n^2 z&=0.
+  \label{eq:astro-cw}
+\end{align}
+The cross-track oscillator is independent. Integrating the in-track
+equation once gives $\dot y+2n x=c_y$. Substituting into the radial
+equation produces a driven oscillator whose solution, together with a
+second integration for $y$, is the state-transition matrix on one
+chief period. Curvilinear coordinates
+$(r-r_c,\,r_c\lambda,\,r_c\phi)$ may be stored in place of $(x,y,z)$.
+Advancing those curvilinear numbers with the same matrix treats them
+as if they were the Cartesian $(x,y,z)$.
+
+\subsection{Angles-only and radar observations}
+\label{sec:astro-observations}
+
+A line of sight $\boldsymbol{\rho}=(x,y,z)$ has right ascension and
+declination
+\begin{equation}
+  \alpha=\operatorname{atan2}(y,x),
+  \qquad
+  \delta=\arcsin(z/\rho),
+  \qquad
+  \rho=\lvert\boldsymbol{\rho}\rvert.
+  \label{eq:astro-radec}
+\end{equation}
+Differentiating, with $\dot\rho=\boldsymbol{\rho}\cdot\dot{\boldsymbol{\rho}}/\rho$,
+\begin{align}
+  \dot\alpha&=\frac{x\dot y-y\dot x}{x^2+y^2},
+  \nonumber\\
+  \dot\delta&=\frac{\dot z-\dot\rho\sin\delta}{\sqrt{x^2+y^2}}.
+  \label{eq:astro-radec-rates}
+\end{align}
+Geocentric angles use the satellite position. Topocentric angles use
+$\boldsymbol{\rho}=\mathbf r-\mathbf r_{\mathrm{site}}$ and
+$\dot{\boldsymbol{\rho}}=\mathbf v-\mathbf v_{\mathrm{site}}$.
+
+Range, azimuth, and elevation are the same vector in the south-east-zenith
+frame of a station at geodetic latitude $\phi$ and longitude $\lambda$.
+If $(\rho_S,\rho_E,\rho_Z)$ are the south, east, and zenith components,
+\begin{align}
+  \rho_S&=-\rho\cos e\cos a,
+  &
+  \rho_E&=\rho\cos e\sin a,
+  &
+  \rho_Z&=\rho\sin e,
+  \label{eq:astro-sez}
+\end{align}
+and therefore
+$a=\operatorname{atan2}(-\rho_E,\rho_S)+\pi$ and
+$e=\arcsin(\rho_Z/\rho)$. Azimuth increases from north toward east.
+
+\subsection{Gibbs initial orbit determination}
+\label{sec:astro-gibbs}
+
+Three inertial positions $\mathbf r_1,\mathbf r_2,\mathbf r_3$ of one
+Keplerian arc determine the velocity at the middle position when the
+three vectors are coplanar. The scalar
+\begin{equation}
+  \eta=\hat{\mathbf r}_1\cdot(\hat{\mathbf r}_2\times\hat{\mathbf r}_3)
+  \label{eq:astro-coplanar}
+\end{equation}
+vanishes for a coplanar triple, because $\hat{\mathbf r}_2\times\hat{\mathbf r}_3$
+is normal to the plane. The out-of-plane angle is
+$\pi/2-\arccos\eta$. A triple with that angle above five degrees is
+rejected.
+
+Define
+\begin{align}
+  \mathbf D&=\mathbf r_1\times\mathbf r_2
+    +\mathbf r_2\times\mathbf r_3
+    +\mathbf r_3\times\mathbf r_1,
+  \nonumber\\
+  \mathbf N&=r_1(\mathbf r_2\times\mathbf r_3)
+    +r_2(\mathbf r_3\times\mathbf r_1)
+    +r_3(\mathbf r_1\times\mathbf r_2),
+  \nonumber\\
+  \mathbf S&=\mathbf r_1(r_2-r_3)
+    +\mathbf r_2(r_3-r_1)
+    +\mathbf r_3(r_1-r_2).
+  \label{eq:astro-gibbs-vectors}
+\end{align}
+Each cross product in $\mathbf D$ and $\mathbf N$ is parallel to
+$\mathbf h$, so both vectors lie on the orbit normal. $\mathbf S$ lies
+in the plane and vanishes when $r_1=r_2=r_3$. The middle velocity is
+\begin{equation}
+  \mathbf v_2
+  =\sqrt{\frac{\mu}{ND}}
+  \left(\frac{\mathbf D\times\mathbf r_2}{r_2}+\mathbf S\right),
+  \label{eq:astro-gibbs}
+\end{equation}
+with $N=\lvert\mathbf N\rvert$ and $D=\lvert\mathbf D\rvert$.
+
+The scale is fixed by a circular orbit. Take $\mu=1$ and
+$\mathbf r_1=(1,0,0)$, $\mathbf r_2=(0,1,0)$, $\mathbf r_3=(-1,0,0)$.
+Then $r_i=1$, $\mathbf S=\mathbf 0$, each cross product equals
+$(0,0,1)$, and $\mathbf D=\mathbf N=(0,0,3)$. So
+$\sqrt{1/(ND)}=1/3$ and
+$\mathbf D\times\mathbf r_2=(-3,0,0)$, which gives
+$\mathbf v_2=(-1,0,0)$. That is the circular velocity
+$\hat{\mathbf z}\times\mathbf r_2$. The same scale multiplies
+$\mathbf S$ because both terms in \eqref{eq:astro-gibbs} come from the
+single factor $\sqrt{\mu/p}$ in the perifocal velocity, once $p$ has
+been eliminated in favor of $ND$. An elliptic check with $a=2$, $e=0.2$,
+$\mu=1$, and true anomalies $-40^\circ$, $20^\circ$, and $80^\circ$
+returns the perifocal velocity at $20^\circ$ to roundoff.
+
+The opposite vector $-\mathbf v_2$ is the velocity of the time-reversed
+arc. Propagating both candidates to the date of $\mathbf r_3$ and
+keeping the one that lands closer selects the direction of motion.
+That comparison uses a Keplerian propagator. It is not a second formula
+for $\mathbf v_2$.
+
+\subsection{Mean $J_2$ rates, and what SGP4 keeps}
+\label{sec:astro-j2-sgp4}
+
+The spherical-harmonic potential and the Cartesian $J_2$ and $J_3$
+accelerations are derived with the Störmer expansion. This section
+takes the disturbing function consistent with that acceleration and
+averages it. For a circular orbit, $r=a$ and
+$\sin\phi=\sin i\sin u$ with $u$ the argument of latitude, so
+\begin{equation}
+  \langle\sin^2\phi\rangle
+  =\sin^2 i\,\langle\sin^2 u\rangle
+  =\tfrac12\sin^2 i.
+  \label{eq:astro-phi-average}
+\end{equation}
+The instantaneous $J_2$ disturbing function whose gradient is the $J_2$
+acceleration is
+\begin{equation}
+  R=\frac{\mu J_2 R_e^2}{2 r^3}\,(1-3\sin^2\phi).
+  \label{eq:astro-R-j2}
+\end{equation}
+On the circular orbit its average is
+\begin{equation}
+  \bar R
+  =\frac{\mu J_2 R_e^2}{2 a^3}
+  \left(1-\frac{3}{2}\sin^2 i\right).
+  \label{eq:astro-R-circular}
+\end{equation}
+
+For an ellipse the radial factor must be averaged in mean anomaly.
+With $a/r=(1+e\cos\nu)/(1-e^2)$ and
+$dM=(r/a)^2(1-e^2)^{-1/2}\,d\nu$,
+\begin{align}
+  \left\langle\left(\frac{a}{r}\right)^3\right\rangle
+  &=\frac{1}{2\pi}\int_0^{2\pi}
+    \left(\frac{a}{r}\right)^3
+    \frac{(r/a)^2}{\sqrt{1-e^2}}\,d\nu
+    \nonumber\\
+  &=\frac{1}{2\pi(1-e^2)^{3/2}}
+    \int_0^{2\pi}(1+e\cos\nu)\,d\nu
+    \nonumber\\
+  &=(1-e^2)^{-3/2}.
+  \label{eq:astro-radius-average}
+\end{align}
+The averaged disturbing function that reduces to
+\eqref{eq:astro-R-circular} when $e=0$, and that carries this radial
+average, is
+\begin{equation}
+  \bar R
+  =\frac{\mu J_2 R_e^2}{2 a^3(1-e^2)^{3/2}}
+  \left(1-\frac{3}{2}\sin^2 i\right).
+  \label{eq:astro-R-bar}
+\end{equation}
+Lagrange's planetary equation for the node is
+\begin{equation}
+  \frac{d\Omega}{dt}
+  =\frac{1}{n a^2\sqrt{1-e^2}\,\sin i}
+  \frac{\partial\bar R}{\partial i}.
+  \label{eq:astro-lagrange-node}
+\end{equation}
+Differentiating \eqref{eq:astro-R-bar},
+$\partial\bar R/\partial i
+=-3 K\sin i\cos i$ with
+$K=\mu J_2 R_e^2/\bigl(2 a^3(1-e^2)^{3/2}\bigr)$. The $\sin i$ cancels
+against the denominator of \eqref{eq:astro-lagrange-node}. Using
+$\mu=n^2 a^3$ and $p=a(1-e^2)$ then gives
+\begin{equation}
+  \dot\Omega
+  =-\frac{3}{2}\,n J_2\left(\frac{R_e}{p}\right)^2\cos i.
+  \label{eq:astro-nodal}
+\end{equation}
+The companion average for the argument of periapsis is
+\begin{equation}
+  \dot\omega
+  =\frac{3}{4}\,n J_2\left(\frac{R_e}{p}\right)^2
+  (5\cos^2 i-1).
+  \label{eq:astro-perigee}
+\end{equation}
+Both rates are first-order in $J_2$. They are the secular piece of the
+motion. Short-period oscillations in the elements sit on top of them
+and average away over one revolution.
+
+SGP4 propagates the Brouwer mean elements of that theory, kept through
+$J_2$, $J_2^2$, $J_3$, and $J_4$, plus a drag term that changes the mean
+motion, and then rebuilds a TEME position and velocity
+\cite{vallado2006sgp4}. The default constants are the WGS-72 set
+$\mu=398600.8\,\mathrm{km}^3\mathrm{s}^{-2}$,
+$R_e=6378.135\,\mathrm{km}$,
+$J_2=1.082616\times 10^{-3}$,
+$J_3=-2.53881\times 10^{-6}$, and
+$J_4=-1.65597\times 10^{-6}$. WGS-84 constants are the other published
+option. The deep-space part adds the long-period lunar and solar terms
+that the first-order zonal average does not contain. The output of the
+propagation is a TEME state. Converting it with the chain of
+Section~\ref{sec:astro-frames} produces the J2000 state.
+
+A thrust acceleration in the radial, in-track, cross-track frame is
+\eqref{eq:astro-ric-basis} used in the other direction. An impulsive
+$\Delta\mathbf v$ is added to $\mathbf v$. A finite burn of duration
+$\Delta t$ contributes
+$C^\top(\Delta\mathbf v/\Delta t)$ while the burn is on, with $C$
+recomputed from the current chief, or from the satellite itself when
+the burn is expressed in its own radial frame.
