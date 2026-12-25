@@ -1293,7 +1293,7 @@ fn free_stiffness<const N: usize>(
       force: [0.0; 3],
       torque: [0.0; 3],
       generalized: core::array::from_fn(|i| stiffness[i][j]),
-    }).generalized
+    }).expect("a regular mass matrix").generalized
   });
   core::array::from_fn(|i| core::array::from_fn(|j| columns[j][i]))
 }
@@ -1810,6 +1810,35 @@ fn ring_has_the_closed_form_integrals_of_a_section()
       }
     }
   }
+}
+
+/// A slosh mass rides on the axis: it takes the axial and lateral shapes of its
+/// section, feels neither slope nor torsion, and adds a metre per metre along
+/// `y` and `z` on its own two coordinates.
+#[test]
+fn slosh_point_follows_the_axis_and_adds_its_own_motion()
+{
+  let section = BeamSection::<f64, 5>
+  {
+    station: 7.0,
+    axial: [0.1, 0.0, 0.0, 0.2, 0.0],
+    lateral_y: [0.3, 0.0, 0.0, 0.4, 0.0],
+    lateral_z: [-0.5, 0.0, 0.0, 0.6, 0.0],
+    slope_y: [0.7, 0.0, 0.0, 0.8, 0.0],
+    slope_z: [0.9, 0.0, 0.0, 1.0, 0.0],
+    torsion: [1.1, 0.0, 0.0, 1.2, 0.0],
+  };
+  let point = section.slosh_point(4, 1).unwrap();
+  assert_eq!(point.position, [7.0, 0.0, 0.0]);
+  assert_eq!(
+    point.mode_shapes,
+    [
+      [0.1, 0.3, -0.5],
+      [0.0, 0.0, 1.0],
+      [0.0; 3],
+      [0.2, 0.4, 0.6],
+      [0.0, 1.0, 0.0],
+    ]);
 }
 
 /// A free-free beam as thick as a tenth of its length in radius of gyration,
@@ -2760,6 +2789,39 @@ fn singular_mass_matrix_gives_nothing()
   assert_eq!(nearly(1.0e-9), None);
 }
 
+/// Fewer coordinates of particles than unknowns: always singular, with a null
+/// motion that takes part in every unknown. The last pivot is then rounding
+/// amplified by all the others and passes (29) once in a few dozen times, so it
+/// takes the look at the answer, (29a), to refuse these.
+#[test]
+fn too_few_particles_give_nothing()
+{
+  let mut lcg = Lcg(114);
+  for _ in 0..2000
+  {
+    // 9 coordinates for 10 unknowns.
+    let integrals = ShapeIntegrals::from_particles(&lcg.particles::<4>(3));
+    let state: FlexibleState<f64, 4> = lcg.state(1.0);
+    let load = GeneralizedForce
+    {
+      force: lcg.vector(1.0),
+      torque: lcg.vector(1.0),
+      generalized: lcg.array(1.0),
+    };
+    assert_eq!(accelerations(&integrals, &state, &load), None);
+    // 12 coordinates for 14 unknowns.
+    let integrals = ShapeIntegrals::from_particles(&lcg.particles::<8>(4));
+    let state: FlexibleState<f64, 8> = lcg.state(1.0);
+    let load = GeneralizedForce
+    {
+      force: lcg.vector(1.0),
+      torque: lcg.vector(1.0),
+      generalized: lcg.array(1.0),
+    };
+    assert_eq!(accelerations(&integrals, &state, &load), None);
+  }
+}
+
 #[test]
 fn input_that_is_not_finite_gives_nothing()
 {
@@ -2804,6 +2866,27 @@ fn input_that_is_not_finite_gives_nothing()
     if t > 0.0 { None } else { accelerations(&integrals, y, &load) }
   };
   assert_eq!(runge_kutta_4_step(&fails_later, 0.0, &state, 1.0e-3), None);
+}
+
+#[test]
+fn state_with_one_bad_component_is_not_finite()
+{
+  let state: FlexibleState<f64, 2> = Lcg(115).state(1.0);
+  assert!(state.is_finite());
+  let changes: [fn(&mut FlexibleState<f64, 2>); 6] = [
+    |y| y.position[2] = f64::NAN,
+    |y| y.velocity[0] = f64::INFINITY,
+    |y| y.quaternion[1] = f64::NAN,
+    |y| y.angular_velocity[2] = f64::NEG_INFINITY,
+    |y| y.generalized_displacement[1] = f64::NAN,
+    |y| y.generalized_velocity[0] = f64::INFINITY,
+  ];
+  for (index, change) in changes.iter().enumerate()
+  {
+    let mut broken = state;
+    change(&mut broken);
+    assert!(!broken.is_finite(), "field {index}");
+  }
 }
 
 #[test]

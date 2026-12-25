@@ -614,10 +614,29 @@ diagonal entry, ε the machine epsilon. A pivot below
   16 (N + 6) ε × (diagonal entry of 𝓜)   (29)
 
 cannot be told from zero, and the solver returns nothing instead of a number. The
-factor 16 (`PIVOT_SAFETY_FACTOR`) is a margin over the rounding bound, not
+factor 16 (`ROUNDING_SAFETY_FACTOR`) is a margin over the rounding bound, not
 physics. For N = 4 in double precision it refuses fields closer than 2 × 10⁻⁷ rad.
 The comparison is written so that a NaN pivot is refused too, and a result that is
 not finite is also refused.
+
+**A look at the answer.** (29) compares a pivot with its own diagonal entry only. If
+the fields before it are themselves nearly dependent, they amplify the rounding and a
+zero pivot can pass. Three random particles with four shapes have 9 coordinates for 10
+unknowns, always too few, and 4 % of 2 × 10⁵ such systems passed. What comes out then
+is the null motion n, on which 𝓜 n = 0, times a huge factor: large components that
+cancel for every particle. So compare the energy of the solution u with what its
+components would have one by one, and refuse unless
+
+  uᵀ r ≥ 16 (N + 6) ε Σ_a 𝓜_aa u_a²,  uᵀ r = uᵀ 𝓜 u,   (29a)
+
+r being the right side of (8). The quotient of the two sums is a Rayleigh quotient of
+the mass matrix scaled to a unit diagonal, so it is never below the smallest eigenvalue
+λ of that matrix. A matrix with λ above the bound therefore always passes. In the
+trials above the quotient of every singular system that had passed (29) was below
+5 × 10⁻¹⁶, against 3.6 × 10⁻¹⁴ for the bound. A singular system passes (29a) only if the
+load does not excite n, and then the particles move as they should. The relative
+error of an accepted solution is about ε/λ, so a badly chosen basis costs digits
+before it is refused.
 
 ## 9. Integrating in time
 
@@ -661,13 +680,13 @@ only through the six moments in (31). ∎ The inertia about the axis comes out a
 2 μ κ². A thin wall of radius r has κ² = r²/2, so a = r: the ring is the wall. A
 solid disk has κ² = r²/4.
 
-**A liquid gets no ring.** An ideal liquid does not follow the roll of an
-axisymmetric tank. A ring would give it the roll inertia ½ μ r² against
-m_wall r² of the wall around it: liquid of ten times the mass of the metal would add
-five times the roll inertia. Put its slices on the axis (κ = 0); the transverse
-inertia comes from the spread of the slices along x. Extra transverse inertia I
-without roll inertia is two half-masses at x ± √(I/μ). At least one ring or off-axis particle must remain in the vehicle, or
-𝓜 is singular about the axis (§8).
+**A liquid gets no ring.** An ideal liquid does not follow the roll of an axisymmetric
+tank. A ring would give it the roll inertia ½ μ r² against m_wall r² of the wall
+around it: liquid of ten times the mass of the metal would add five times the roll
+inertia. Put its slices on the axis (κ = 0); the transverse inertia comes from the
+spread of the slices along x. Extra transverse inertia I without roll inertia is two
+half-masses at x ± √(I/μ). At least one ring or off-axis particle must remain in the
+vehicle, or 𝓜 is singular about the axis (§8).
 
 **A slosh mass** is the axis particle (30) with y = z = 0, plus a unit shape e_y
 on one coordinate and e_z on another (§6.4).
@@ -696,14 +715,16 @@ solves, with the part's own mass matrix,
   x_A ← x_A + R_A δx,  R_A ← R_A exp(hat(δθ)),  ξ ← ξ + δξ,   (32)
 
 because a small change moves p̂ by δx + δθ × p̂ + Ψ δξ, the same three fields as a
-velocity. It starts from R_A = R, ξ = 0 and equal centres of mass, so the axes of
-the part must be those of the parent up to a small rotation. The iteration stops
-when the root-mean-square update √(δᵀ𝓜_A δ/m) is below 64 ε times the
-root-mean-square distance √(tr J/(2m)) of the particles from the part's origin,
-and gives up after 50 iterations. Both numbers are choices about rounding and
-effort (`FIT_TOLERANCE_IN_EPSILONS`, `MAXIMUM_FIT_ITERATIONS`), not physics. Work
-with r_k − x_O, not r_k: at 6.4 × 10⁶ m from the origin the last digit of a double
-is 10⁻⁹ m.
+velocity. It starts from R_A = R, ξ = 0 and equal centres of mass, x_A = Σ m (r_k − R
+σ_k)/m, so the axes of the part must be those of the parent up to a small rotation. In
+quaternions the turn is q_A ← q_A ⊗ q(δθ), with q(δθ) the rotation by |δθ| about δθ,
+brought back to unit length. The iteration stops when the root-mean-square update
+√(δᵀ𝓜_A δ/m) is at most 64 ε times the root-mean-square distance √(tr J/(2m)) of the
+particles from the part's origin, where δᵀ𝓜_A δ is the product of δ with the right
+side of (32). It gives up after 50 iterations. Both numbers are choices about rounding
+and effort (`FIT_TOLERANCE_IN_EPSILONS`, `MAXIMUM_FIT_ITERATIONS`), not physics. Work
+with r_k − x_O, not r_k: at 6.4 × 10⁶ m from the origin the last digit of a double is
+10⁻⁹ m.
 
 **Velocity.** With the actual moment arms p_k^A = p̂_k + e_k and v_k in the part's
 axes, solve
@@ -733,6 +754,15 @@ projection, but L is off by Σ m e × v, which is of first order in the misfit w
 the vehicle rotates. Then (a) holds only if e = 0. So a projection by itself does
 not conserve angular momentum. It does so with the actual arms, or when the part
 reproduces the actual shape.
+
+**What a bad fit costs.** With e ≠ 0 the model of the part has the inertia J_A
+instead of the actual J, both about the centre of mass. The angular momentum is kept,
+so the part turns a little faster or slower, and a rigid part changes its kinetic energy
+by −½ ωᵀ(J_A − J)ω to first order in e. That can be a gain. A script outside the
+repository (NumPy 2.5.5) confirms the formula. In random parts deformed by 5 % of their
+size the energy grew by at most 2 × 10⁻⁴ of itself. In 2.2 × 10⁴ random parts of 10 or
+20 particles deformed by up to 5 % the iteration (32) always converged; at 40 % it gave up
+in 2 of 1000.
 
 Strain energy is not conserved: the part starts with the strain its own shapes
 can represent. What the joint carried is lost or shows up as vibration, as in
@@ -829,9 +859,9 @@ slosh spring has to follow the fill level as well.
 | Name | Content |
 |---|---|
 | `FlexibleAcceleration<T, N>` | `linear` a_O, `angular` ω̇, `generalized` η̈, body components. `is_finite()`. |
-| `MassMatrixFactorization<T, N>` | (27): `factorize(integrals, deformed)` gives nothing when (29) refuses; `solve(right_side)` is (28) for a right side given as a `GeneralizedForce`. |
+| `MassMatrixFactorization<T, N>` | (27): `factorize(integrals, deformed)` gives nothing when (29) refuses. `solve(right_side)` is (28) for a right side given as a `GeneralizedForce`; it gives nothing when (29a) refuses or the result is not finite. It keeps the diagonals of A and M for that. |
 | `inertial_force(integrals, deformed, state)` | The velocity terms on the right of (8): −ω × (ω × s) − 2 ω × (S η̇), and so on. |
-| `accelerations(integrals, state, applied)` | The solution of (8), or nothing: when (29) refuses, or when the result is not finite. |
+| `accelerations(integrals, state, applied)` | The solution of (8), or nothing: when (29) or (29a) refuses, or when the result is not finite. |
 | `state_derivative(state, acceleration)` | §9, as a `FlexibleState`. |
 | `runge_kutta_4_step(acceleration_at, t, state, h)` | One step for a function (t, state) → acceleration, then the projection of q. Nothing if any stage has none or the new state is not finite. |
 | `linear_momentum`, `angular_momentum`, `kinetic_energy` (integrals, state), `gravitational_energy` (integrals, state, gravity_inertial) | (12), (13), (9), §5. Momenta in inertial components. |
@@ -841,14 +871,14 @@ slosh spring has to follow the fill level as well.
 
 | Error | When |
 |---|---|
-| `NonFiniteInput` | NaN or infinity in a position, shape, mass, matrix, ratio or flow; a parent state that is not finite |
+| `NonFiniteInput` | NaN or infinity in a position, shape, mass, matrix, ratio or flow; at separation also in the state of the parent and in the particles |
 | `NegativeMass`, `NegativeRadiusOfGyration`, `NegativeFrequency`, `NegativeReciprocalPendulumLength`, `NegativeMassFlow` | below zero |
 | `NegativeDamping` | a damping ratio, or a diagonal entry of C, below zero |
 | `AsymmetricMatrix` | \|a_ij − a_ji\| > 64 ε √\|a_ii a_jj\| in K or C. The factor 64 (`SYMMETRY_TOLERANCE_IN_EPSILONS`) is room for the rounding of a stiffness formed by quadrature. |
 | `TooFewRingParticles` | COUNT < 3 |
 | `CoordinateOutOfRange`, `RepeatedCoordinate` | a slosh coordinate ≥ N; the same one twice |
 | `ParticleCountMismatch`, `ParticleMassMismatch` | lists of different or zero length; any two masses that differ |
-| `SingularMassMatrix` | the part's 𝓜_A is refused by (29), or the part has no mass |
+| `SingularMassMatrix` | the part's 𝓜_A is refused by (29) or (29a), or the part has no mass |
 | `ConfigurationFitDidNotConverge` | no convergence of (32) in 50 iterations |
 
 A negative stiffness is not refused: a structure under axial load can have one.
@@ -903,15 +933,17 @@ Each follows from a statement above.
    18.275705881 and 42.592497149 in units of √(EI/μℓ⁴) for κ = ℓ/10.
 10. **Separation.** (a), (b), (c) of §11, for parts whose shapes do and do not span
     the motion, and the same answer at orbital distance and speed.
-11. **Refusals and size.** Each case of §8, NaN and infinity in the state, the
-    loads and the integrals, each error of §14, single precision, and a vehicle with
-    masses from 800 kg to 4 × 10⁶ kg at 6.4 × 10⁶ m from the inertial origin.
+11. **Refusals and size.** Each case of §8, systems with fewer particle coordinates
+    than unknowns, NaN and infinity in the state, the loads and the integrals, each
+    error of §14, single precision, and a vehicle with masses from 800 kg to
+    4 × 10⁶ kg at 6.4 × 10⁶ m from the inertial origin.
 
-*Do the tests notice an error?* 37 wrong signs, factors and dropped terms were put
-into the Rust code one at a time, in (8), (11), (15), (16), (22), (25), (28), (30),
-(32), (33) and around them. 36 of them failed at least one test. The last changed an
-entry of A above the diagonal, which the factorization does not read; that block now
-has a test of its own.
+*Do the tests notice an error?* 53 wrong signs, factors, dropped terms and dropped
+checks were put into the Rust code one at a time, in (8), (9), (11), (13), (15), (16),
+(22), (25), (28)–(33) and around them. 51 of them failed at least one test. The other
+two change no legal result: another starting attitude for the fit (32), and writing the
+unit shape of a slosh coordinate instead of adding it, where every other shape is zero.
+The upper triangle of A is not read by the factorization, so it has a test of its own.
 
 Golden vectors for the twin, emitted by C++: the integrals and `at(η)` for the
 particles of test 1, `accelerations`, a trajectory with every load, and

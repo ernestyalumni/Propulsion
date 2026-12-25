@@ -90,8 +90,10 @@ fn quaternion_from_rotation_vector<T: RealField>(
 /// The part has exactly the linear momentum and the angular momentum its
 /// particles had. If its shapes can reproduce their positions, its velocities
 /// are the mass-weighted projection of theirs and the kinetic energy does not
-/// grow. If they cannot, the part takes the nearest shape, however far that is;
-/// [`super::BodyPoint::inertial_position`] in both descriptions tells how far.
+/// grow. If they cannot, the part takes the nearest shape, however far that is.
+/// Its inertia then differs from the actual one, and the kinetic energy changes
+/// up or down at first order in the misfit, which
+/// [`super::BodyPoint::inertial_position`] in both descriptions tells.
 ///
 /// # Errors
 ///
@@ -119,6 +121,15 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
   if !parent.is_finite()
   {
     return Err(FlexibleBodyError::NonFiniteInput);
+  }
+  // Particles that were not made by their constructor.
+  for particle in parent_particles
+  {
+    MassParticle::new(particle.mass, &particle.point())?;
+  }
+  for particle in part_particles
+  {
+    MassParticle::new(particle.mass, &particle.point())?;
   }
 
   let integrals = ShapeIntegrals::from_particles(part_particles);
@@ -169,11 +180,8 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
         &rotation, &subtract(&actual_position(index), &origin));
       (model, subtract(&actual, &model))
     });
-    let update = mass_matrix.solve(&misfit);
-    if !update.is_finite()
-    {
-      return Err(FlexibleBodyError::NonFiniteInput);
-    }
+    let update = mass_matrix.solve(&misfit)
+      .ok_or(FlexibleBodyError::SingularMassMatrix)?;
 
     origin = add(&origin, &matrix_vector_product(&rotation, &update.linear));
     quaternion = normalized_quaternion(&hamilton_product(
@@ -214,11 +222,8 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
     let velocity = parent_particles[index].point().inertial_velocity(parent);
     (arm, transpose_vector_product(&rotation, &velocity))
   });
-  let motion = mass_matrix.solve(&momentum);
-  if !motion.is_finite()
-  {
-    return Err(FlexibleBodyError::NonFiniteInput);
-  }
+  let motion = mass_matrix.solve(&momentum)
+    .ok_or(FlexibleBodyError::SingularMassMatrix)?;
 
   Ok(FlexibleState
   {

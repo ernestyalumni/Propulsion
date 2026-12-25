@@ -23,10 +23,11 @@ use cosmos_numerical::linear_algebra::fixed_size::{
 };
 use cosmos_numerical::ode::runge_kutta::state_vector::runge_kutta_4_step_state;
 
-/// Margin over the rounding error of a pivot, in equation (29). Not physics: a
-/// pivot below `PIVOT_SAFETY_FACTOR (N + 6) epsilon` times the diagonal entry
-/// of the mass matrix cannot be told from zero.
-pub const PIVOT_SAFETY_FACTOR: f64 = 16.0;
+/// Margin over the rounding error in the two tests for a singular mass matrix,
+/// (29) and (29a) of the note. Not physics: a pivot, or an energy, below
+/// `ROUNDING_SAFETY_FACTOR (N + 6) epsilon` of what it is made of cannot be
+/// told from zero.
+pub const ROUNDING_SAFETY_FACTOR: f64 = 16.0;
 
 /// Translation and rotation, three components each.
 const RIGID: usize = 6;
@@ -65,6 +66,17 @@ pub struct MassMatrixFactorization<T: RealField, const N: usize>
   coupling: [[T; N]; RIGID],
   /// The Schur complement `A - Y^T Y`.
   reduced: CholeskyFactorization<T, RIGID>,
+  /// Diagonal of `A`, kg for the first three and kg m^2 for the others.
+  rigid_diagonal: [T; RIGID],
+  /// Diagonal of `M`, `kg m^2/[eta_i]^2`.
+  modal_diagonal: [T; N],
+}
+
+/// The fraction of a sum that rounding can produce: `16 (N + 6) epsilon`.
+fn rounding_tolerance<T: RealField, const N: usize>() -> T
+{
+  T::from_f64(ROUNDING_SAFETY_FACTOR * (N + RIGID) as f64)
+    * T::machine_epsilon()
 }
 
 /// `[m 1, -hat(s); hat(s), J]`.
@@ -89,30 +101,31 @@ fn rigid_block<T: RealField, const N: usize>(
 /// pivot fails the comparison.
 fn pivots_are_resolved<T: RealField, const M: usize>(
   factorization: &CholeskyFactorization<T, M>,
-  diagonal: impl Fn(usize) -> T,
+  diagonal: &[T; M],
   tolerance: T) -> bool
 {
   (0..M).all(|j| {
     let root = factorization.lower()[j][j];
-    root * root > tolerance * diagonal(j)
+    root * root > tolerance * diagonal[j]
   })
 }
 
 impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
 {
-  /// `None` when the mass matrix is not positive definite to within rounding:
-  /// a shape repeats a rigid motion, a coordinate moves no mass, or all mass
-  /// lies on one line (note §8).
+  /// `None` when a pivot cannot be told from zero, (29): a shape repeats a
+  /// rigid motion, a coordinate moves no mass, or all mass lies on one line
+  /// (note §8). [`Self::solve`] catches the few singular matrices that pass.
   pub fn factorize(
     integrals: &ShapeIntegrals<T, N>,
     deformed: &DeformedIntegrals<T, N>) -> Option<Self>
   {
-    let tolerance = T::from_f64(PIVOT_SAFETY_FACTOR * (N + RIGID) as f64)
-      * T::machine_epsilon();
+    let tolerance = rounding_tolerance::<T, N>();
+    let modal_diagonal: [T; N] =
+      core::array::from_fn(|j| integrals.modal_mass[j][j]);
 
     let modal =
       CholeskyFactorization::factorize(&integrals.modal_mass).ok()?;
-    if !pivots_are_resolved(&modal, |j| integrals.modal_mass[j][j], tolerance)
+    if !pivots_are_resolved(&modal, &modal_diagonal, tolerance)
     {
       return None;
     }
@@ -131,6 +144,7 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
     });
 
     let rigid = rigid_block(deformed);
+    let rigid_diagonal: [T; RIGID] = core::array::from_fn(|a| rigid[a][a]);
     let mut schur_complement = rigid;
     for a in 0..RIGID
     {
@@ -144,19 +158,23 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
       }
     }
     let reduced = CholeskyFactorization::factorize(&schur_complement).ok()?;
-    if !pivots_are_resolved(&reduced, |a| rigid[a][a], tolerance)
+    if !pivots_are_resolved(&reduced, &rigid_diagonal, tolerance)
     {
       return None;
     }
 
-    Some(Self { modal, coupling, reduced })
+    Some(Self { modal, coupling, reduced, rigid_diagonal, modal_diagonal })
   }
 
   /// The motion `(a_O, omega', eta'')` that a right side of (8) produces:
   /// equation (28). The same map takes an impulse to a jump in velocity.
+  ///
+  /// `None` when the answer is not finite, and when it consists of components
+  /// that cancel to within rounding, (29a): then a motion that moves no mass
+  /// dominates it, and the matrix was singular after all.
   pub fn solve(
     &self,
-    right_side: &GeneralizedForce<T, N>) -> FlexibleAcceleration<T, N>
+    right_side: &GeneralizedForce<T, N>) -> Option<FlexibleAcceleration<T, N>>
   {
     let modal_part = self.modal.solve_lower(&right_side.generalized);
     let rigid_side: [T; RIGID] = core::array::from_fn(|a| {
@@ -177,12 +195,41 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
       }
       side
     }));
-    FlexibleAcceleration
+    let motion = FlexibleAcceleration
     {
       linear: [rigid[0], rigid[1], rigid[2]],
       angular: [rigid[3], rigid[4], rigid[5]],
       generalized,
+    };
+    (motion.is_finite() && self.is_resolved(&motion, right_side))
+      .then_some(motion)
+  }
+
+  /// `u . r >= 16 (N + 6) epsilon sum_a D_a u_a^2` for the solution `u` of the
+  /// right side `r` and the diagonal `D` of the mass matrix. The left side is
+  /// `u^T (mass matrix) u`, twice the energy of the motion `u`; the sum is what
+  /// its components would have one by one.
+  fn is_resolved(
+    &self,
+    motion: &FlexibleAcceleration<T, N>,
+    right_side: &GeneralizedForce<T, N>) -> bool
+  {
+    let mut together = dot(&motion.linear, &right_side.force)
+      + dot(&motion.angular, &right_side.torque);
+    let mut one_by_one = T::zero();
+    for a in 0..3
+    {
+      one_by_one = one_by_one
+        + self.rigid_diagonal[a] * motion.linear[a] * motion.linear[a]
+        + self.rigid_diagonal[a + 3] * motion.angular[a] * motion.angular[a];
     }
+    for i in 0..N
+    {
+      let rate = motion.generalized[i];
+      together = together + rate * right_side.generalized[i];
+      one_by_one = one_by_one + self.modal_diagonal[i] * rate * rate;
+    }
+    together >= rounding_tolerance::<T, N>() * one_by_one
   }
 }
 
@@ -237,7 +284,8 @@ pub fn inertial_force<T: RealField, const N: usize>(
 /// forces, structure, slosh springs and internal flow.
 ///
 /// `None` when the mass matrix is singular, see
-/// [`MassMatrixFactorization::factorize`], or when an input is not finite. The
+/// [`MassMatrixFactorization::factorize`] and
+/// [`MassMatrixFactorization::solve`], or when an input is not finite. The
 /// result never holds a NaN.
 pub fn accelerations<T: RealField, const N: usize>(
   integrals: &ShapeIntegrals<T, N>,
@@ -247,8 +295,7 @@ pub fn accelerations<T: RealField, const N: usize>(
   let deformed = integrals.at(&state.generalized_displacement);
   let mass_matrix = MassMatrixFactorization::factorize(integrals, &deformed)?;
   let right_side = applied.add(&inertial_force(integrals, &deformed, state));
-  let acceleration = mass_matrix.solve(&right_side);
-  acceleration.is_finite().then_some(acceleration)
+  mass_matrix.solve(&right_side)
 }
 
 /// The time derivative of the state (note §9), as a state.
