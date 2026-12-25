@@ -1,0 +1,71 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::flight_engine",
+  "derivation": "documents/derivations/NozzlePerformance.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-20",
+        "3-24"
+      ],
+      "printed_pages": "57-59",
+      "supports": "critical pressure ratio and choked mass flow"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-30",
+        "3-32"
+      ],
+      "printed_pages": "62-63",
+      "supports": "thrust coefficient and characteristic velocity"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "printed_pages": "68-69",
+      "supports": "operation of an over-expanded nozzle and its equivalent smaller nozzle"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-40"
+      ],
+      "printed_pages": "85-88",
+      "supports": "delivered over ideal thrust coefficient"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19840011402",
+      "title": "Flow Processes in Overexpanded Chemical Rocket Nozzles, Part 1: Flow Separation (NASA TM-77396)",
+      "accessed": "2026-12-25",
+      "supports": "Summerfield's separation ratio (Eq. 7, p. 37)"
+    },
+    {
+      "url": "https://elib.dlr.de/69234/1/DissertationRalfStark.pdf",
+      "title": "Beitrag zum Verständnis der Strömungsablösung in Raketendüsen (R. Stark, dissertation, RWTH Aachen, DLR)",
+      "accessed": "2026-12-25",
+      "supports": "separation pressure ratio 1/M (Eq. 5.1, p. 111)"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/space/stakeholder_engagement/spacex_starship/Appendix_G_Exhaust_Plume_Calculations.pdf",
+      "title": "Exhaust Plume Calculations for SpaceX Raptor Booster Engine, Analysis Report 2019-001b",
+      "accessed": "2026-12-25",
+      "supports": "throat radius, area ratio, mixture ratio, vacuum specific impulse and combustion efficiency of the 2019 Raptor booster engine, for the estimate in the tests"
+    },
+    {
+      "url": "https://everydayastronaut.com/spacex-raptor-engine-comparison/",
+      "title": "SpaceX Raptor Engine Comparison, Everyday Astronaut",
+      "accessed": "2026-12-25",
+      "supports": "chamber pressure of 300 bar and sea-level specific impulse of the second version; a secondary source, for the estimate in the tests"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/SpaceX_Raptor",
+      "title": "SpaceX Raptor, Wikipedia",
+      "accessed": "2026-12-25",
+      "supports": "ratio of the reported thrusts of the vacuum and sea-level engines; a secondary source, for the estimate in the tests"
+    }
+  ]
+}

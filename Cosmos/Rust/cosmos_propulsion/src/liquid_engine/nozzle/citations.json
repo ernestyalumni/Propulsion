@@ -1,0 +1,255 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::nozzle",
+  "derivation": "documents/derivations/NozzlePerformance.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-16"
+      ],
+      "printed_pages": "51-53",
+      "supports": "jet velocity, from which the unchoked throat and the momentum term follow"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-20",
+        "3-24",
+        "3-25"
+      ],
+      "printed_pages": "57-59",
+      "supports": "critical pressure ratio, choked mass flow, area ratio in terms of pressure ratio"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-30",
+        "3-32"
+      ],
+      "printed_pages": "62-63",
+      "supports": "ideal thrust coefficient, characteristic velocity, optimum expansion"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "printed_pages": "68-69",
+      "supports": "range of 10 to 40 % for the separation pressure ratio, and the equivalent smaller nozzle"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-34"
+      ],
+      "printed_pages": "75",
+      "supports": "divergence factor of a cone, applied to the momentum only"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "printed_pages": "76-78",
+      "supports": "throat arcs and parabola of a bell, and the lengths, angles and correction factors of Table 3-3"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-40"
+      ],
+      "printed_pages": "85-88",
+      "supports": "correction factors, for the meaning of the thrust coefficient efficiency"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "printed_pages": "60-61, 66, 71-72, 88-89",
+      "supports": "worked examples 3-3, 3-4, 3-6 and 3-7, used as tests"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "printed_pages": "328-335",
+      "supports": "sample bell of 80 % length at an area ratio of 100, used as a test"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/022-a1-appendix-1-conversion-factors-and-constants.md",
+      "printed_pages": "743",
+      "supports": "standard gravity"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/024-a3-appendix-3-summary-of-key-equations-for-ideal-chemical-ro.md",
+      "printed_pages": "749-750",
+      "supports": "summary of the ideal relations, used as a check list"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0121.md",
+      "equations": [
+        "3.95"
+      ],
+      "printed_pages": "101",
+      "supports": "static to stagnation pressure"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0122.md",
+      "equations": [
+        "3.100"
+      ],
+      "printed_pages": "102",
+      "supports": "area ratio in terms of Mach number"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0124.md",
+      "equations": [
+        "3.108"
+      ],
+      "printed_pages": "104",
+      "supports": "area-velocity relation, for the derivative of pressure with area"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0132.md",
+      "equations": [
+        "3.129",
+        "3.130"
+      ],
+      "printed_pages": "112",
+      "supports": "ideal thrust coefficient and characteristic velocity"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0133.md",
+      "equations": [
+        "3.132",
+        "3.133"
+      ],
+      "printed_pages": "113",
+      "supports": "characteristic velocity, specific impulse, maximum thrust at matched pressure"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0135.md",
+      "printed_pages": "115",
+      "supports": "rule of thumb for the separation pressure and the thrust of a separated nozzle"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0138.md",
+      "equations": [
+        "3.141",
+        "3.145"
+      ],
+      "printed_pages": "118",
+      "supports": "momentum of a source flow over a spherical cap"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0139.md",
+      "equations": [
+        "3.147",
+        "3.149",
+        "3.150",
+        "3.151"
+      ],
+      "printed_pages": "119",
+      "supports": "divergence factor; its Eq. 3.150 also puts the factor on the pressure term"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0140.md",
+      "printed_pages": "120",
+      "supports": "table of divergence factors, used as a test"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0162.md",
+      "equations": [
+        "3.198"
+      ],
+      "printed_pages": "142",
+      "supports": "helium thruster, used as a test"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0164.md",
+      "equations": [
+        "3.200"
+      ],
+      "printed_pages": "144",
+      "supports": "helium thruster, used as a test"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0226.md",
+      "equations": [
+        "5.11"
+      ],
+      "printed_pages": "206",
+      "supports": "specific impulse with losses, compared with the form used here"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0244.md",
+      "equations": [
+        "5.41"
+      ],
+      "printed_pages": "224",
+      "supports": "length of the reference cone, Rao's throat radii and parabola"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0307.md",
+      "printed_pages": "287",
+      "supports": "nozzle lengths of a case study, used as a test"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19840011402",
+      "title": "Flow Processes in Overexpanded Chemical Rocket Nozzles, Part 1: Flow Separation (NASA TM-77396)",
+      "accessed": "2026-12-25",
+      "supports": "Summerfield's ratio (Eq. 7, p. 37), Schmucker's law (Eq. 11, p. 38), wall pressure and separation of the Space Shuttle Main Engine (pp. 5-6, 48)"
+    },
+    {
+      "url": "https://elib.dlr.de/69234/1/DissertationRalfStark.pdf",
+      "title": "Beitrag zum Verständnis der Strömungsablösung in Raketendüsen (R. Stark, dissertation, RWTH Aachen, DLR)",
+      "accessed": "2026-12-25",
+      "supports": "separation pressure ratio 1/M (Eq. 5.1, p. 111), its range (pp. 113, 122-123), comparison of laws (Table 5.1, p. 119)"
+    },
+    {
+      "url": "https://www.mech.kth.se/thesis/2004/phd/phd_2004_jan_ostlund.pdf",
+      "title": "Supersonic Flow Separation with Application to Rocket Engine Nozzles (J. Östlund, KTH, 2004)",
+      "accessed": "2026-12-25",
+      "supports": "second statement of the separation laws (p. 42), the length of a cone with a throat arc (p. 8), the canted parabola and its internal shock (pp. 11-12)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009165",
+      "title": "Liquid Rocket Engine Nozzles (NASA SP-8120)",
+      "accessed": "2026-12-25",
+      "supports": "throat radii (p. 11), percent bell (p. 12), viscous loss as a chart only (p. 14), canted parabola and its loss (pp. 15, 67), margin on separation (p. 68)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19720011135",
+      "title": "Solid Rocket Motor Performance Analysis and Prediction (NASA SP-8039)",
+      "accessed": "2026-12-25",
+      "supports": "source-flow derivation (pp. 30-31), divergence factor of a contoured nozzle (Eq. 31, p. 32), separated thrust (Fig. 14, p. 32; Eq. 32, p. 34)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19910019867",
+      "title": "Divergence Thrust Loss Calculations for Convergent-Divergent Nozzles: Extensions to the Classical Case (NASA TM-105176)",
+      "accessed": "2026-12-25",
+      "supports": "second statement that the divergence factor belongs to the momentum term"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/space/stakeholder_engagement/spacex_starship/Appendix_G_Exhaust_Plume_Calculations.pdf",
+      "title": "Exhaust Plume Calculations for SpaceX Raptor Booster Engine, Analysis Report 2019-001b",
+      "accessed": "2026-12-25",
+      "supports": "dimensions of a published bell (Table 1), used as a test"
+    }
+  ]
+}
