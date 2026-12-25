@@ -210,11 +210,53 @@ Four choices follow:
   in the structure lowers its bending stiffness through the foreshortening
   `(1/2) int v'^2 dx`, which linear shapes leave out. The two effects have
   opposite signs: with the first alone, thrust would raise the bending
-  frequency. They are therefore applied together. `structural_modes` supplies
-  the geometric stiffness as a matrix linear in the axial load, and
-  `cosmos_flight::simulation`, which knows the load, forms both the total
-  stiffness given to `flexible_body` and the total deflection given to
-  `gimbal`.
+  frequency. They are therefore applied together, by
+  `cosmos_flight::simulation`, which knows the load.
+
+With `a` the axial component of the acceleration that an accelerometer reads,
+each mass `m_k` at station `x_k` moves down by `(1/2) int_0^{x_k} v'^2 dx` in the
+apparent gravity `a`, so the stiffness becomes `K - a G` with
+
+```text
+G_ij = sum_k m_k int_0^{x_k} (v_i' v_j' + w_i' w_j') dx.
+```
+
+A liquid counts at its own station, not at the tank bottom: on a bent wall the
+liquid pressure `p` pushes sideways with `-(p A v')'` per length, which loads the
+beam exactly as the compression `p A` of a solid column would. Ullage pressure
+drops out, because the tension it puts in the wall of a closed tank cancels it. A
+slosh mass `m_s` with coordinate `eta` adds the symmetric coupling
+`-a m_s v_i'(x_s)` between `eta` and bending: a tank that tilts by `v'` moves the
+rest position of the liquid. Check: for a shape that is a rigid rotation,
+`v = x`, these terms must return what the rigid rows of the equations give.
+
+## The flight layer
+
+`cosmos_flight::simulation` joins the modules. It holds no physics that belongs to
+one of them.
+
+- **Vehicle.** Plain data, built on the host, read by every flight: the shape
+  integrals of the dry structure; per tank a table over the propellant mass of the
+  integrals of its contents, of `G` and of the slosh parameters; the structural
+  model; the engine cluster with its flight engines and gimbal actuators; the
+  aerodynamic strips and surfaces with the shapes at their stations. Integrals are
+  linear in the particle masses, so blending two knots of a table is itself a
+  possible mass distribution: the mass matrix stays positive definite, and the
+  drain rate is the exact derivative of the blend.
+- **State.** `FlexibleState`, propellant masses, chamber pressures, gimbal and
+  surface deflections, and the memory of filters and guidance.
+- **Step.** At a fixed control period: navigation, guidance, attitude control,
+  allocation to engines, surfaces and jets. Between control updates: classical RK4
+  on the flexible state with loads evaluated at every stage. Engine and actuator
+  states advance by their exact solutions for a held command, so the stages read
+  them at the right times and the order of the integration is kept.
+- **Phases are code.** `fly_phase(vehicle, environment, settings, state, law, end,
+  recorder)` flies until the end condition holds. The guidance law and the end
+  condition are functors, in C++ usable in a kernel. A scenario is a sequence of
+  such calls; there is no table of modes to interpret.
+- **Records.** On the host a time history; on the device a `FlightSummary` of
+  peaks (dynamic pressure, load factor, heat flux, bending), integrals, the state
+  at the end, and the time spent outside the range of any model.
 
 ## Rules every module meets
 
