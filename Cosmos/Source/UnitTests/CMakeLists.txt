@@ -54,9 +54,45 @@ TARGET_LINK_LIBRARIES(Check
   gtest_main
   )
 
+# Liquid rocket engines, atmospheres and flexible flight. A target of its own, so
+# it builds and runs without the rest of the suite.
+ADD_EXECUTABLE(CheckVehicle
+  Algebra/FixedSize/FixedSize_tests.cpp
+  Numerical/NumericalFoundations_tests.cpp
+  Atmosphere/PlanetaryAtmosphere_tests.cpp
+  Atmosphere/Mars_tests.cpp
+  Atmosphere/WindAndFlightCondition_tests.cpp
+  Aerodynamics/Aerodynamics_tests.cpp
+  Propulsion/LiquidRocketEngine/Propellants_tests.cpp
+  Propulsion/LiquidRocketEngine/Thermochemistry_tests.cpp
+  Propulsion/LiquidRocketEngine/Nozzle_tests.cpp
+  Propulsion/LiquidRocketEngine/ThrustChamber_tests.cpp
+  Propulsion/LiquidRocketEngine/Cooling_tests.cpp
+  Propulsion/LiquidRocketEngine/Turbopump_tests.cpp
+  Propulsion/LiquidRocketEngine/Cycle_tests.cpp
+  Propulsion/LiquidRocketEngine/EngineDynamics_tests.cpp
+  Propulsion/LiquidRocketEngine/CombustionStability_tests.cpp
+  Propulsion/LiquidRocketEngine/FeedSystem_tests.cpp
+  Dynamics/StructuralModes_tests.cpp
+  Dynamics/PropellantSlosh_tests.cpp
+  Dynamics/FlexibleBody_tests.cpp
+  Dynamics/ThrustVectorControl_tests.cpp
+  Flight/Starship_tests.cpp
+  Flight/Simulation_tests.cpp
+  Flight/Scenarios_tests.cpp
+  )
+
+TARGET_LINK_LIBRARIES(CheckVehicle gtest_main)
+
+# Clang on arm64 fuses a * b + c into one rounding by default and Rust never
+# does. Without fusion the two languages round alike, which is what the golden
+# vectors compare.
+TARGET_COMPILE_OPTIONS(CheckVehicle PRIVATE -ffp-contract=off)
+
 INCLUDE(GoogleTest)
 gtest_discover_tests(Check)
+gtest_discover_tests(CheckVehicle)
 
-SET_TARGET_PROPERTIES(Check
+SET_TARGET_PROPERTIES(Check CheckVehicle
   PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/")

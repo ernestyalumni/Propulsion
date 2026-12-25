@@ -15,14 +15,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "cosmos_aerodynamics"
+version = "0.1.0"
+dependencies = [
+ "cosmos_atmosphere",
+ "cosmos_numerical",
+]
+
+[[package]]
 name = "cosmos_astrodynamics"
 version = "0.1.0"
+
+[[package]]
+name = "cosmos_atmosphere"
+version = "0.1.0"
+dependencies = [
+ "cosmos_numerical",
+]
 
 [[package]]
 name = "cosmos_dynamics"
 version = "0.1.0"
 dependencies = [
  "cosmos_numerical",
+]
+
+[[package]]
+name = "cosmos_flight"
+version = "0.1.0"
+dependencies = [
+ "cosmos_aerodynamics",
+ "cosmos_atmosphere",
+ "cosmos_dynamics",
+ "cosmos_numerical",
+ "cosmos_propulsion",
 ]
 
 [[package]]

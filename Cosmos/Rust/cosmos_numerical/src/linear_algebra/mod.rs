@@ -2,3 +2,4 @@
 //! and Bau, and Higham). Each factorization is a type that owns its factors.
 
 pub mod cholesky;
+pub mod fixed_size;

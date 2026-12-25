@@ -1,0 +1,9 @@
+[package]
+name = "cosmos_atmosphere"
+version = "0.1.0"
+edition = "2021"
+description = "Planets, their gravity and atmospheres (Earth and Mars), winds, and the flight condition they produce"
+license = "MIT"
+
+[dependencies]
+cosmos_numerical = { path = "../cosmos_numerical" }

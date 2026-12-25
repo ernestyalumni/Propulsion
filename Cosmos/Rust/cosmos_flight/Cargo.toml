@@ -1,0 +1,13 @@
+[package]
+name = "cosmos_flight"
+version = "0.1.0"
+edition = "2021"
+description = "Flexible six-degree-of-freedom flight of launch and entry vehicles: Starship and Super Heavy on Earth and Mars"
+license = "MIT"
+
+[dependencies]
+cosmos_numerical = { path = "../cosmos_numerical" }
+cosmos_atmosphere = { path = "../cosmos_atmosphere" }
+cosmos_aerodynamics = { path = "../cosmos_aerodynamics" }
+cosmos_dynamics = { path = "../cosmos_dynamics" }
+cosmos_propulsion = { path = "../cosmos_propulsion" }

@@ -12,5 +12,8 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod field;
+pub mod interpolation;
 pub mod linear_algebra;
 pub mod ode;
+pub mod quadrature;
+pub mod root_finding;

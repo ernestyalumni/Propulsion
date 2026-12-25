@@ -8,6 +8,7 @@ pub mod dormand_prince_853;
 pub mod embedded;
 pub mod initial_step;
 pub mod pi_step_size;
+pub mod state_vector;
 pub mod tolerance;
 
 #[cfg(test)]

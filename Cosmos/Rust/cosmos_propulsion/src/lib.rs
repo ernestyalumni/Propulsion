@@ -9,4 +9,5 @@
 //! two agree.
 
 pub mod cold_gas;
+pub mod liquid_engine;
 pub mod solid_rocket_motor;

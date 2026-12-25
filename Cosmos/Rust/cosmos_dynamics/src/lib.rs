@@ -10,4 +10,9 @@
 // and the summation order of the golden twins; iterator rewrites hide both.
 #![allow(clippy::needless_range_loop)]
 
+pub mod attitude_control;
+pub mod flexible_body;
+pub mod gimbal;
+pub mod propellant_slosh;
 pub mod rigid_body;
+pub mod structural_modes;

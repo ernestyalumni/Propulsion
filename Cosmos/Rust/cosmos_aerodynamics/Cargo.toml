@@ -1,0 +1,10 @@
+[package]
+name = "cosmos_aerodynamics"
+version = "0.1.0"
+edition = "2021"
+description = "Aerodynamic loads on launch and entry vehicles, distributed along the body; built on cosmos_atmosphere"
+license = "MIT"
+
+[dependencies]
+cosmos_numerical = { path = "../cosmos_numerical" }
+cosmos_atmosphere = { path = "../cosmos_atmosphere" }
