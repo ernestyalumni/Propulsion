@@ -35,8 +35,8 @@ How the books on this machine use these methods, and where they disagree:
   coefficients, so neither book's determinant is the way to compute.
 - **Zipfel** (App. A.1) inverts by adjoint and determinant. We factor instead.
 - **Zipfel** reads aerodynamic coefficients from tables in Mach number and
-  angle of attack (§9.2.1, printed p. 301–304). **Humble** Table 4.4 is an enthalpy table meant to
-  be read between its knots.
+  angle of attack (§9.2.1, printed p. 301–304). **Humble** Table 4.4 is an
+  enthalpy table meant to be read between its knots.
 - **Sutton** says only "iterate".
 
 Errors found in the books on the way are in section 11.
@@ -274,10 +274,9 @@ fix the sign:
 For the generalized problem the rule is applied to `φ`, not to `y`. With the
 nodes numbered from the engines, every mode then moves the engine end in the
 positive direction, which is Wie's choice: `φ_i(0) = 2 > 0` for every mode in
-(8.36d), printed p. 500. The more common rule, "largest
-component positive", fails here: an antisymmetric mode has two largest
-components of opposite sign, equal up to round-off, and two compilers may
-choose differently.
+(8.36d), printed p. 500. The more common rule, "largest component positive",
+fails here: an antisymmetric mode has two largest components of opposite sign,
+equal up to round-off, and two compilers may choose differently.
 
 Two warnings for callers:
 
@@ -468,10 +467,14 @@ In one variable `e_{k+1}/e_k² → F''/(2F')`; for `x² − 2` this is `1/(2√2
 error `2ε|F|/h`. The sum is least at `h = 2√(ε|F|/|F''|)`. With `|F| ~ R` and
 `|F''| ~ R/X²` this is of size `√ε X`, so
 
-    h_j = √ε max(|x_j|, X_j).            (KINSOL, "Mathematical Considerations", 7.6)
+    h_j = √ε max(|x_j|, X_j).      (KINSOL, "Mathematical Considerations", 7.6)
 
-Use the increment that was really applied: `x⁺ = x_j + h_j`, `h ← x⁺ − x_j`. The
-relative error of `J̃` is of order `√ε`, which adds a linear term:
+Use the increment that was really applied: `x⁺ = x_j + h_j`, `h ← x⁺ − x_j`.
+Difference the scaled residuals over the scaled increment, in this order:
+
+    J̃_ij = ( ρ_i(x + h e_j) − ρ_i(x) ) / ( h/X_j ).
+
+The relative error of `J̃` is of order `√ε`, which adds a linear term:
 `|e_{k+1}| ≲ C|e_k|² + √ε|e_k|`.
 
 If `F(x + h e_j)` is not finite, the point left the domain of `F`: use `−h_j`.
@@ -499,12 +502,14 @@ lower limit keeps one bad value from collapsing the step:
 `λ ← max(λ*, 0.1 λ)`. The 0.1 is a choice; any fraction well below ½ gives the
 same solution.
 
-If the trial value is not finite there is no parabola: `λ ← λ/2`. A function may
-therefore return NaN to forbid a point, such as a negative temperature.
+If the trial value or its `g` is not finite there is no parabola: `λ ← λ/2`. A
+function may therefore return NaN to forbid a point, such as a negative
+temperature.
 
-If `λ‖σ‖∞ ≤ ε` the trial no longer moves the unknowns on their own scale. The
-search stops and says so. That happens at a local minimum of `‖ρ‖` that is not a
-root, with a wrong Jacobian, or when `F` is noisier than the tolerances assume.
+If after shortening `λ‖σ‖∞ ≤ ε`, the next trial would no longer move the
+unknowns on their own scale. It is not made; the search stops and says so. That
+happens at a local minimum of `‖ρ‖` that is not a root, with a wrong Jacobian, or
+when `F` is noisier than the tolerances assume.
 
 ### 6.5 When to stop
 
@@ -873,7 +878,8 @@ their own units), `residual_norm` `‖ρ‖∞`, `step_norm` `‖σ‖∞` of th
     method needs. No evaluation leaves the bracket known so far.
 13. Newton: `e_{k+1}/e_k² → 1/(2√2)` for `x² − 2`; one step for an affine
     system; `arctan x` from a point where the undamped method diverges, with the
-    second trial at the minimum of the parabola; a logarithm whose full step
+    second trial at the minimum of the parabola; `x³ − 1` from 0.1, whose first
+    trials have the fractions 1, 0.1 and 0.01; a logarithm whose full step
     leaves its domain; an unknown that starts at 0. Equations without a root end
     with an error: `x² + 1`, and `1/x`, whose full step from `10⁻⁹` is short
     (6.5). `ln(x/10⁻¹²)` from `10⁻⁹`, where the step is as short, must still
@@ -924,8 +930,8 @@ The test uses hydrogen as a perfect gas with `γ = 1.4`, `R = 8.314462618/0.0020
 J/(kg K), `p₁ = 300` kPa, `T₁ = 500` K, `M₁ = 0.2` and `q = 1.5 × 10⁷` J/kg. The
 scales are `(p₁, T₁, v₁)` for the unknowns and `(G, p₁, q)` for the residuals.
 
-**How much the tests see.** Of 73 single errors planted in a copy of the Rust
-module, one at a time, the tests caught 71. The other two do not change a result
+**How much the tests see.** Of 74 single errors planted in a copy of the Rust
+module, one at a time, the tests caught 72. The other two do not change a result
 beyond round-off: dropping `|e| < δ` in 5.4 costs only evaluations, and
 `1 − x²` in place of `(1 − x)(1 + x)` in the weight changes only the constant in
 its error.
@@ -936,8 +942,14 @@ The C++ program prints them with 17 significant digits. The inputs are those of
 the tests above, so nothing has to be copied from the code. Both languages use
 the same correctly rounded operations `+ − × ÷ √`; only `cos`, `exp`, `ln` and
 `tanh` come from a library. With contraction switched off, equal operations in
-equal order therefore give equal numbers. The tolerances allow for another order.
-A difference in a count of evaluations, iterations or sweeps has to be explained.
+equal order therefore give equal numbers. The tolerances allow for another
+order. A difference in a count of evaluations, iterations or sweeps has to be
+explained.
+
+This was tried: the algorithms of sections 3 to 8, written a second time in
+Python, reproduce the 2326 numbers of these cases bit for bit on the machine that
+ran the Rust module. The same author wrote both, so this shows that the order of
+operations given here is enough, and not that the physics is right.
 
 | Table | Rows | Columns | Tolerance |
 |---|---|---|---|
@@ -945,7 +957,7 @@ A difference in a count of evaluations, iterations or sweeps has to be explained
 | `lu` | the same two, `[[0,1],[1,1]]`, the 6 × 6 Hilbert matrix | row, column, `lower`, `upper`, `permutation`; `determinant` | `4nε` of the largest entry; the solution of the Hilbert system `4nεκ` |
 | `symmetric_eigen` | tests 4 (`n = 7`), 6 (node), 7 (`n = 5`, both masses), 8 (1 and 8 elements); Wie's inertia matrix | problem, index, `value`, components, `sweeps` | values `4nε λ_max`; vectors that `/ gap`; for a repeated value the projector |
 | `brent` | `x³ − 2` on `[0, 2]`, `cos x` on `[0, 3]`, `e^{x−1} − 1` on `[−4, 1.5]`, `(x + 3)(x − 1)²` on `[−4, 4/3]`, the three functions of test 12 on `[−1, 4]`; tolerance 10⁻⁸ | case, root, number of evaluations | twice the tolerance |
-| `newton` | differences, working precision, unit scales: `x² − 2` from 1, `arctan x` from 1.5, 10, −10³ and 10⁶, `ln x` from 10, `cos x − x` from 0; the heated duct from the inlet state | case, unknown, value, `iterations`, `evaluations` | 10⁻¹³ relative; `4ε` absolute where the root is 0 |
+| `newton` | differences, working precision, unit scales: `x² − 2` from 1, `arctan x` from 1.5, 10, −10³ and 10⁶, `x³ − 1` from 0.1, `ln x` from 10, `cos x − x` from 0; the heated duct from the inlet state | case, unknown, value, `iterations`, `evaluations` | 10⁻¹³ relative; `4ε` absolute where the root is 0 |
 | `interpolation` | knots `(0, 1, 1.1, 3, 3.5, 9)`, values `(0, 0.1, 5.1, 5.2, 80, 80.1)`, `x` from −1 to 10 in steps of 0.05; the map `sin 3x + y³` on `(0.1, 0.4, 0.9) × (−0.7, 0.2, 1)` | `x`, linear, fixed, cubic, its derivative; `x`, `y`, bilinear | `8ε` of the largest value |
 | `gauss_legendre` | `n` = 1, 2, 3, 5, 16, 33, 64 | `n`, index, node, weight | `4ε` absolute |
 
@@ -995,7 +1007,7 @@ Web, all accessed 2026-12-25:
   <https://dlmf.nist.gov/10.21>, <https://dlmf.nist.gov/18.9>,
   <https://dlmf.nist.gov/18.16>.
 - LAPACK Users' Guide, <https://www.netlib.org/lapack/lug/node54.html>
-  (reduction), `node90.html` and `node99.html` (error bounds).
+  (reduction), `node81.html`, `node90.html` and `node99.html` (error bounds).
 - SUNDIALS, KINSOL, "Mathematical Considerations",
   <https://sundials.readthedocs.io/en/latest/kinsol/Mathematics_link.html>.
 - <https://en.wikipedia.org/wiki/Brent%27s_method>,

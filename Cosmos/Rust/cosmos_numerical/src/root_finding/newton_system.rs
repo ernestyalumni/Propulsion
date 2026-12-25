@@ -592,6 +592,25 @@ mod tests
   }
 
   #[test]
+  fn a_trial_that_is_far_off_is_shortened_tenfold()
+  {
+    // x^3 = 1 from 0.1: the full step is 33.3. After it, and again after a
+    // tenth of it, the parabola asks for less than the limit of note 6.4.
+    let mut called = Vec::new();
+    let solution = solve_system_with_jacobian(
+      |x: &[f64]| { called.push(x[0]); vec![x[0] * x[0] * x[0] - 1.0] },
+      |x| one_by_one(3.0 * x[0] * x[0]),
+      &[0.1], &unit_scales(1), &settings()).unwrap();
+    let step = (1.0 - 0.001) / 0.03;
+    for (trial, fraction) in [(1, 1.0), (2, 0.1), (3, 0.01)]
+    {
+      let expected = 0.1 + fraction * step;
+      assert!((called[trial] / expected - 1.0).abs() <= 1.0e-14, "{trial}");
+    }
+    assert!((solution.unknowns[0] - 1.0).abs() <= 2.0 * EPSILON);
+  }
+
+  #[test]
   fn an_unknown_may_start_at_zero()
   {
     // The increment of the difference quotient then comes from the scale.
