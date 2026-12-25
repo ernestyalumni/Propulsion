@@ -170,7 +170,7 @@ For the particle system these are exact at finite `eta`, so with no load, no
 damping and no mass flow they conserve linear momentum, angular momentum and
 energy. That is the module's main test.
 
-Three choices follow:
+Four choices follow:
 
 - **Assumed shapes are a basis, not the modes of the moment.** The mode shapes
   come from one reference loading. As propellant drains, `M` and the coupling
@@ -184,6 +184,18 @@ Three choices follow:
   alone, the drain adds `-2 w x (s'_m + mdot r_e)` to the force and
   `-(J'_m w + mdot r_e x (w x r_e))` to the torque. The thrust is an external
   force `F_e` at `r_e`.
+
+- **Thrust follows the structure and softens it.** The engine mount turns with
+  the bent structure, so the direction of thrust is the gimbal angles plus the
+  slope of the shapes at the mount. The axial load that thrust and inertia put
+  in the structure lowers its bending stiffness through the foreshortening
+  `(1/2) int v'^2 dx`, which linear shapes leave out. The two effects have
+  opposite signs: with the first alone, thrust would raise the bending
+  frequency. They are therefore applied together. `structural_modes` supplies
+  the geometric stiffness as a matrix linear in the axial load, and
+  `cosmos_flight::simulation`, which knows the load, forms both the total
+  stiffness given to `flexible_body` and the total deflection given to
+  `gimbal`.
 
 ## Rules every module meets
 
