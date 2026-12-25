@@ -14,6 +14,9 @@ pub mod divergence;
 pub mod performance;
 pub mod separation;
 
+#[cfg(test)]
+mod golden_tests;
+
 /// A nozzle parameter outside its physical or mathematical domain.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NozzleError
