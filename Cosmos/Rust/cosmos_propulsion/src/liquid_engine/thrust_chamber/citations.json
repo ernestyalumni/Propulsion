@@ -1,0 +1,220 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::thrust_chamber",
+  "derivation": "documents/derivations/ThrustChamberAndInjector.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": [
+        "8-1",
+        "8-2",
+        "8-5"
+      ],
+      "printed_pages": "279-282",
+      "supports": "orifice: flow and jet speed with a discharge coefficient; Table 8-2 (p. 279) for its values, which are inputs"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": [
+        "8-6",
+        "8-7"
+      ],
+      "printed_pages": "283",
+      "supports": "impinging_jets: direction of the resultant of two jets"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": [
+        "8-8",
+        "8-9",
+        "8-10"
+      ],
+      "printed_pages": "285-287",
+      "supports": "chamber_geometry: chamber volume, L* and stay time; 8-8 as scanned omits the factor 1/3 of the cone and is not used as it stands"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": [
+        "8-12"
+      ],
+      "printed_pages": "296-299",
+      "supports": "wall_stress: thermal stress across a wall, as scanned four times the value derived and used; load factors are left to the caller"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "printed_pages": "328-338",
+      "supports": "tests only: the sample design of section 8.9 (chamber length, injector areas and holes, reinforcing band) and problem 8"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-14",
+        "3-31",
+        "3-32"
+      ],
+      "printed_pages": "50-64",
+      "supports": "finite_contraction and chamber_geometry: area ratio, thrust coefficient, characteristic velocity"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "printed_pages": "73",
+      "supports": "test only: Table 3-2, losses of chambers with small contraction ratio"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0252.md",
+      "equations": [
+        "5.45",
+        "5.46",
+        "5.47"
+      ],
+      "printed_pages": "232",
+      "supports": "orifice: loss coefficient K = 1/C_d^2; practice for the pressure drop"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0229.md",
+      "equations": [
+        "5.20",
+        "5.21"
+      ],
+      "printed_pages": "209",
+      "supports": "stiffness ratios of unthrottled and throttled engines, quoted as practice"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0238.md",
+      "equations": [
+        "5.33"
+      ],
+      "printed_pages": "218",
+      "supports": "chamber_geometry: throat area from flow and c*"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0239.md",
+      "equations": [
+        "5.34",
+        "5.35"
+      ],
+      "printed_pages": "219",
+      "supports": "chamber_geometry: characteristic length"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0240.md",
+      "equations": [
+        "5.36"
+      ],
+      "printed_pages": "220",
+      "supports": "note only: Table 5.6, L* by propellant; 5.36 as scanned divides by the length instead of multiplying"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0241.md",
+      "equations": [
+        "5.37"
+      ],
+      "printed_pages": "221",
+      "supports": "finite_contraction: Mach number against contraction ratio"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0247.md",
+      "equations": [
+        "5.42"
+      ],
+      "printed_pages": "227",
+      "supports": "wall_stress: hoop stress"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0249.md",
+      "equations": [
+        "5.43",
+        "5.44"
+      ],
+      "printed_pages": "229",
+      "supports": "wall_stress: shell thickness from an allowable stress"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0144.md",
+      "equations": [
+        "3.169"
+      ],
+      "printed_pages": "124",
+      "supports": "finite_contraction: momentum balance of a heated duct"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0145.md",
+      "equations": [
+        "3.174",
+        "3.175"
+      ],
+      "printed_pages": "125",
+      "supports": "note only: total temperature along the Rayleigh line; 3.175 as scanned lacks a square"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19880011868",
+      "title": "S. Gordon and B. J. McBride, Finite Area Combustor Theoretical Rocket Performance, NASA TM-100785 (1988)",
+      "accessed": "2026-12-25",
+      "supports": "finite_contraction test: Table III, O2/H2 at a contraction ratio of 1.58"
+    },
+    {
+      "url": "https://www.shepherd.caltech.edu/EDL/PublicResources/sdt/refs/NASA-RP-1311-1.pdf",
+      "title": "S. Gordon and B. J. McBride, Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications, I. Analysis, NASA RP-1311 (1994)",
+      "accessed": "2026-12-25",
+      "supports": "finite_contraction: momentum equation of the finite-area combustor, Eqs. 6.26-6.28"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19760023196",
+      "title": "Liquid Rocket Engine Injectors, NASA SP-8089 (1976)",
+      "accessed": "2026-12-25",
+      "supports": "orifice: element count of the F-1 (Table I) behind MAXIMUM_ORIFICE_COUNT, hydraulic flip (p. 84), C_d against L/d (Fig. 15); impinging_jets: 60 degrees for unlike jets (p. 78)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19730022965",
+      "title": "Liquid Rocket Engine Fluid-Cooled Combustion Chambers, NASA SP-8087 (1972)",
+      "accessed": "2026-12-25",
+      "supports": "wall_stress: effective stress and treatment of thermal loads, pp. 71-74"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19820013379",
+      "title": "J. S. Porowski et al., Development of a Simplified Procedure for Thrust Chamber Life Prediction, NASA CR-165585 (1981)",
+      "accessed": "2026-12-25",
+      "supports": "wall_stress: ligament as a clamped strip and thermal bending, Eqs. 19 and 25; test against Appendix A"
+    },
+    {
+      "url": "https://www.abcm.org.br/anais/encit/2010/PDF/ENC10-0560.pdf",
+      "title": "B. B. Vasques, W. M. C. Dourado and M. T. de Mendonca, Study of Swirl Atomizers for Liquid Propellant Rocket Engines Using an Open Source CFD Code, ENCIT 2010",
+      "accessed": "2026-12-25",
+      "supports": "swirl_element: maximum-flow closure, Eqs. 9-13; measured flow and spray angle of two elements, Tables 1 and 2"
+    },
+    {
+      "url": "https://www.yang.gatech.edu/publications/Journal/PoF%20(2014,%20Chen).pdf",
+      "title": "X. Chen and V. Yang, Effect of ambient pressure on liquid swirl injector flow dynamics, Physics of Fluids 26, 102104 (2014)",
+      "accessed": "2026-12-25",
+      "supports": "swirl_element: speed of long centrifugal waves and the critical condition, Eqs. 6, 7, 31, 32"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20120008551",
+      "title": "D. L. Ellis, W. S. Loewenthal and H. M. Yun, Tensile Properties of GRCop-84, NASA/TM-2012-217108",
+      "accessed": "2026-12-25",
+      "supports": "wall_stress tests: yield strength of HIPed and brazed GRCop-84 against temperature, Eq. 6b"
+    },
+    {
+      "url": "https://arxiv.org/pdf/astro-ph/0210605",
+      "title": "D. Fabricant et al., A Detailed Thermal Analysis of the Binospec Spectrograph",
+      "accessed": "2026-12-25",
+      "supports": "wall_stress: second source for the thermal stress of a flat body held flat, Eq. 9, after Roark and Young"
+    }
+  ]
+}
