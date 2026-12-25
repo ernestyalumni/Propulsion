@@ -33,7 +33,10 @@ types and the rules every module meets. The physics is derived in
 | gimbal and attitude control | `cosmos_dynamics/src/{gimbal,attitude_control}` | `Dynamics/{Gimbal,AttitudeControl}` | `ThrustVectorControl.md` |
 | aerodynamics | `cosmos_aerodynamics` | `Aerodynamics/` | `StripAerodynamics.md` |
 | Starship configuration | `cosmos_flight/src/starship` | `Flight/Starship` | `StarshipConfiguration.md` |
-| flight simulation | `cosmos_flight/src/{simulation,guidance}` | `Flight/{Simulation,Guidance}` | `SixDegreeOfFreedomFlight.md` |
+| guidance: shared types and attitude constructions | `cosmos_flight/src/guidance/*.rs` | `Flight/Guidance/*.h` | `AscentGuidance.md` |
+| ascent guidance | `cosmos_flight/src/guidance/ascent` | `Flight/Guidance/Ascent` | `AscentGuidance.md` |
+| entry and landing guidance | `cosmos_flight/src/guidance/descent` | `Flight/Guidance/Descent` | `EntryAndLandingGuidance.md` |
+| flight simulation | `cosmos_flight/src/simulation` | `Flight/Simulation` | `SixDegreeOfFreedomFlight.md` |
 | scenarios | `cosmos_flight/src/scenarios` | `Flight/Scenarios` | same note |
 | CUDA batch kernels | none | `Cosmos/SourceCUDA` | `CudaBatchKernels.md` |
 
@@ -65,6 +68,8 @@ value and unit in the comment.
   `beta = asin(v / V)` for the velocity `(u, v, w)` of the vehicle relative to
   the air, in body components. Positive `alpha` puts the wind on the heat
   shield.
+- **Bank angle** turns the lift about the air-relative velocity, from the
+  vertical plane toward the right of an observer looking along the velocity.
 - **Attitude** is a unit quaternion in SU(2), scalar first, Hamilton, active,
   body to inertial, `q2 q1` applying `q1` first (story 08). Wie is scalar-last:
   convert through a named adapter, never in passing.
@@ -139,6 +144,13 @@ pub struct FlightEngine<T>
 }
 pub struct EngineOutput<T> { pub thrust: T, pub mass_flow: T, pub exit_pressure: T, pub separated: bool }
 pub fn engine_output(engine: &FlightEngine<T>, chamber_pressure: T, ambient_pressure: T) -> EngineOutput<T>;
+
+// cosmos_flight::guidance. A law is a pure function of these; memory it needs
+// is a small plain state that goes in and comes out.
+pub struct NavigationState<T> { /* time, position, velocity, air_relative_velocity, quaternion, angular_velocity, mass, altitude, ambient_pressure, dynamic_pressure, mach */ }
+pub struct EngineCapability<T> { pub vacuum_thrust: T, pub exit_area: T, pub mass_flow: T, pub minimum_throttle: T, pub maximum_throttle: T }
+pub fn attitude_from_nose(nose: &Vector3<T>, shield: &Vector3<T>) -> Quaternion<T>;
+pub fn attitude_from_wind_angles(air_relative_velocity: &Vector3<T>, up: &Vector3<T>, angle_of_attack: T, bank_angle: T) -> Quaternion<T>;
 
 // cosmos_dynamics::flexible_body, N generalized coordinates
 pub struct MassParticle<T, const N: usize> { pub mass: T, pub position: Vector3<T>, pub mode_shapes: [Vector3<T>; N] }
@@ -242,7 +254,7 @@ C arrays of fixed capacity, and does not throw, allocate or recurse in a marked
 function. Validation that throws lives in an unmarked factory. The modules this
 covers: fixed-size algebra, Cholesky, RK4, planet, atmosphere, wind, flight
 condition, aerodynamics, flight engine, slosh, flexible body, gimbal, attitude
-control, chemical equilibrium, and the flight step.
+control, chemical equilibrium, guidance, and the flight step.
 
 ## Build and test
 

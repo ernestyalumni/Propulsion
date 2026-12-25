@@ -77,6 +77,9 @@ ADD_EXECUTABLE(CheckVehicle
   Dynamics/PropellantSlosh_tests.cpp
   Dynamics/FlexibleBody_tests.cpp
   Dynamics/ThrustVectorControl_tests.cpp
+  Flight/AttitudeReference_tests.cpp
+  Flight/AscentGuidance_tests.cpp
+  Flight/DescentGuidance_tests.cpp
   Flight/Starship_tests.cpp
   Flight/Simulation_tests.cpp
   Flight/Scenarios_tests.cpp
