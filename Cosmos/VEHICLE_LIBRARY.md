@@ -57,6 +57,10 @@ value and unit in the comment.
   points to the windward side that carries the heat shield, and `y = z × x`
   completes a right-handed set. A *station* is a value of `x`, so stations grow
   from the engines toward the nose.
+- **Altitude** is height above the ellipsoid. An atmosphere is layered on level
+  surfaces, and the IAU ellipsoid of Mars is not one: read there, the air is up
+  to 18 percent too thin near the poles. Whatever feeds `state_at_altitude`
+  takes its altitude from `Planet::mars().with_level_flattening()`.
 - **Angle of attack** `alpha = atan2(w, u)` and **sideslip**
   `beta = asin(v / V)` for the velocity `(u, v, w)` of the vehicle relative to
   the air, in body components. Positive `alpha` puts the wind on the heat
