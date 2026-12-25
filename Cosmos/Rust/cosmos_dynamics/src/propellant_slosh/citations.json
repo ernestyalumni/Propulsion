@@ -1,0 +1,55 @@
+{
+  "module": "cosmos_dynamics::propellant_slosh",
+  "derivation": "documents/derivations/PropellantSlosh.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": ["9.1a", "9.1b", "9.1c", "9.1d", "9.2", "9.3a", "9.3b", "9.4"],
+      "printed_pages": "534-536",
+      "supports": "a thrusting vehicle with one slosh pendulum: the pole and the zero that the equivalent system reproduces"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/006-6-liquid-propellant-rocket-engine-fundamentals.md",
+      "printed_pages": "197-199",
+      "supports": "qualitative only: sloshing moves the centre of gravity and can uncover the outlet; baffles reduce it"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19670006555/downloads/19670006555.pdf",
+      "title": "NASA SP-106, The Dynamic Behavior of Liquids in Moving Containers, H. N. Abramson (ed.), 1966",
+      "accessed": "2026-12-25",
+      "supports": "roots of J1' (Table 2.2, p. 31); viscous damping (Eqs. 4.8a, 4.9, 4.10b, Figs. 4.5, 4.6, pp. 109-111); ring baffle damping and its range (Eqs. 4.14-4.16, pp. 122-124); 45 degree cone (Table 6.3, p. 206); equivalent system of the cylinder (Eqs. 6.27-6.33, Table 6.4, Fig. 6.14, pp. 209-211). Table 6.1 (p. 204) is wrong, see the note"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19690005221/downloads/19690005221.pdf",
+      "title": "NASA SP-8009, Propellant Slosh Loads, August 1968",
+      "accessed": "2026-12-25",
+      "supports": "equal-volume cylinder for other tanks (p. 3); Bond numbers at which surface tension matters (section 2.3, p. 6); wave breaking (p. 9); model parameters (Table I, p. 12); adding the damping of several rings (section 4.5)"
+    },
+    {
+      "url": "https://www2.swri.org/www2/fluid-slosh/dodge-sp-106-update.pdf",
+      "title": "The New Dynamic Behavior of Liquids in Moving Containers, F. T. Dodge, Southwest Research Institute, 2000",
+      "accessed": "2026-12-25",
+      "supports": "ring baffles (Eqs. 2.12-2.16, pp. 30-34); pendulum hinge (Table 3.2, p. 48); slosh mass in a sphere (Fig. 3.4, p. 49); higher modes not measured (p. 50); low gravity (section 4.5, p. 90)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/20220011709/downloads/TB_22-06_SloshDynamics_080522.pdf",
+      "title": "NESC Technical Bulletin 22-06, Treatment of Slosh Stability Margin Reductions for Human-Rated Launch Vehicles, 2022",
+      "accessed": "2026-12-25",
+      "supports": "present practice: a spring, mass and damper or a pendulum for each mode"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/20220013819/downloads/VanZwieten_Nonlinear_Slosh_Damping_2022_09_15_version%203.pdf",
+      "title": "Nonlinear Propellant Slosh Damping Testing, Analysis, and Implementation for Launch Vehicle Flight Controls, T. VanZwieten et al., 2022",
+      "accessed": "2026-12-25",
+      "supports": "Miles' formula over-predicts the damping of rigid rings (slide 8); the frequency falls by more than 5 % at wave heights of a quarter radius (slide 11), the source of SURFACE_TILT_LIMIT"
+    },
+    {
+      "url": "https://arxiv.org/abs/2111.10727",
+      "title": "High spots for the ice-fishing problem with surface tension, N. Willis, C. H. Tan, C. Hohenegger, B. Osting, 2021",
+      "accessed": "2026-12-25",
+      "supports": "frequencies of a small circular opening in a rigid lid (Table 2), the narrow end of the constriction factor"
+    }
+  ]
+}
