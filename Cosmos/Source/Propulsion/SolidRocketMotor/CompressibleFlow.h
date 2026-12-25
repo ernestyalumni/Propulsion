@@ -13,6 +13,7 @@
 #define PROPULSION_SOLID_ROCKET_MOTOR_COMPRESSIBLE_FLOW_H
 
 #include "Propulsion/SolidRocketMotor/CombustionProducts.h"
+#include "Utilities/HostDevice.h"
 
 #include <cassert>
 #include <cmath>
@@ -88,7 +89,9 @@ Field restriction_mass_flow(
 /// A / A* = (1 / M) [ (2 / (gamma + 1)) (1 + (gamma - 1) M^2 / 2) ]^((gamma +
 /// 1) / (2 (gamma - 1))).
 template <std::floating_point Field = double>
-Field area_ratio_at_mach(const Field mach, const Field heat_capacity_ratio)
+COSMOS_HOST_DEVICE Field area_ratio_at_mach(
+  const Field mach,
+  const Field heat_capacity_ratio)
 {
   const Field gamma {heat_capacity_ratio};
   const Field one {static_cast<Field>(1)};
@@ -140,7 +143,7 @@ Field supersonic_exit_mach(
 
 /// p / p_0 = (1 + (gamma - 1) M^2 / 2)^(-gamma / (gamma - 1)).
 template <std::floating_point Field = double>
-Field static_to_stagnation_pressure_ratio(
+COSMOS_HOST_DEVICE Field static_to_stagnation_pressure_ratio(
   const Field mach,
   const Field heat_capacity_ratio)
 {

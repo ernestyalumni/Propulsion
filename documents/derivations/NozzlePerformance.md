@@ -71,9 +71,11 @@ Assumptions, each used where it is named:
 - **N3.** Quasi-one-dimensional: one state per cross-section. §3 replaces it by
   a spherical source flow to find the divergence loss.
 - **N4.** Isentropic from the chamber to the exit or to the separation station.
-- **N5.** The chamber velocity is negligible, so p_c is the stagnation pressure
-  at the nozzle inlet. For a narrow chamber that is less than the pressure at
-  the injector face (Sutton pp. 57–58).
+- **N5.** p_c is the stagnation pressure at the nozzle entrance. The pressure at
+  the injector face is a different number, above or below p_c: the gas gains
+  speed in a chamber of finite width, which costs stagnation pressure (Sutton
+  pp. 57–58), and brings momentum of its own through the injector. The contract
+  leaves that difference to the thrust chamber.
 - **N6.** Beyond a separation station the wall carries the ambient pressure.
 - **N7.** When the throat is not choked, the jet leaves the wall at the throat,
   so nothing is recovered in the bell.
@@ -147,7 +149,8 @@ So
 C_F is stationary where p_e = p_a. By (2.2) π falls with ε on the supersonic
 branch, so the second derivative is negative and the point is a maximum. This is
 the optimum expansion of Sutton (pp. 62–63) and Humble (p. 113), and it needs no
-root: put π = r in (2.1).
+root: put π = r in (2.1). At r = π* this is M = 1 and ε = 1, and rounding can
+give a little less for either; the code holds both at 1.
 
 ### 2.5 Limits
 
@@ -319,7 +322,9 @@ Largest relative error in M_s against bisection, for Stark's law over
 The code takes **eight** steps, always. A fixed count is deterministic, needs no
 tolerance and lets every lane of a GPU kernel do the same work. The plateau is
 conditioning: at the throat f′ = m − 2γ/(γ+1), which for m = 1 is
-−(γ−1)/(γ+1) and vanishes as γ → 1.
+−(γ−1)/(γ+1) and vanishes as γ → 1. Below the table the error of eight steps for
+Stark's law is 3e−12 at γ = 1.01, 8e−12 at 1.005 and 9e−10 at 1.001, against a
+60-digit root. No rocket gas is there.
 
 ### 4.3 When the nozzle flows full
 
@@ -341,18 +346,34 @@ Humble's effective exit area (p. 115), whose exit pressure is p_s, not p_a:
 - **Continuity.** At r = r_on < π* the root is M_s = M_e and (4.4) is the
   attached coefficient. The thrust is continuous with a kink, because the model
   lets the wall pressure jump from p_s to p_a.
-- **Separation helps.** For λ = 1, (2.7) gives
+- **Separation helps.** Let G(ε; r) = ε[π(1 + λγM²) − r], the coefficient of a
+  nozzle cut at ε, with λ held fixed. Since G = λC_v + (1−λ)πε − rε, (2.7) and
+  (2.2) give
 
-      C_F,separated − C_F,attached = ∫_{ε_s}^{ε_e} (r − π) dε > 0,       (4.5)
+      ∂G/∂ε = π − r − (1−λ) π γM²/(M² − 1),
+      C_F,separated − C_F,attached
+          = ∫_{ε_s}^{ε_e} [r − π + (1−λ) π γM²/(M² − 1)] dε > 0,         (4.5)
 
-  since π < π_s < r there. The wall beyond the station would have pulled
-  backwards; separation removes that part. Both books say so in words.
+  since π < π_s ≤ r there and λ ≤ 1. The wall beyond the station would have
+  pulled backwards; separation removes that part. Both books say so in words.
 - **At the choking boundary r = π*.** Stark's law gives π(M_s) M_s = π*, whose
   root is M_s = 1. Then (4.4) is λγπ*, the value of (2.11) times λ, so the
   thrust is continuous there too. A constant ratio puts M_s > 1 there and leaves
   a jump: with κ = 0.4, λ = 1 and γ = 1.2, C_F rises from 0.585 to 0.677 as r
   passes π*. In force that is 0.16 p_a A_t, at p_c = 1.8 p_a: a few parts in 10⁴
   of the design thrust of a high-pressure engine.
+- **More chamber pressure, more thrust.** Hold p_a and let p_c rise. In the
+  unchoked and the full regime F rises: (2.11) over r is r^(1/γ−1) X, two
+  factors that grow as r falls, and dF/dp_c = ηC_v A_t. In the separated one, with
+  π_s/r = κM_s^(−m),
+
+      F/(p_a A_t) = ε_s [κ M_s^(−m) (1 + λγM_s²) − 1],
+
+  where M_s rises with p_c. The bracket has the derivative
+  κM_s^(−m−1) [λγ(2−m)M_s² − m], positive for every law (4.1) if λγ ≥ 1. So for
+  λγ ≥ 1 the thrust can fall only at the choking boundary, by the jump above,
+  and with Stark's law never. If λγ < 1, which no real nozzle has, Stark's
+  thrust dips a little just after choking.
 
 ### 4.5 A law may not ask for more than a normal shock
 
@@ -377,19 +398,24 @@ every operating point:
     κ M₂^(−m) Ψ(M₂) ≥ 1,    M₂ = root of (4.2) at r = π*.                (4.7)
 
 Stark's law meets it with equality, at M₂ = 1. The code therefore compares with
-1 − √(machine epsilon). For a constant ratio (4.7) is a lower bound on κ: 0.284
-as γ → 1, 0.232 for γ = 1.2, 0.191 for γ = 1.4, 0.149 for γ = 5/3. Sutton's
+1 − √(machine epsilon), and holds M₂ at 1 or above, where the root is: near
+γ = 1 rounding can put it below. For a constant ratio (4.7) is a lower bound on
+κ: 0.285 as γ → 1, 0.232 for γ = 1.2, 0.191 for γ = 1.4, 0.149 for γ = 5/3. Sutton's
 lower figure of 0.1 is a value at high Mach number. As a constant at every
 pressure ratio it is impossible, and the constructor refuses it.
 
-**The separated thrust is positive.** Let h(M) = 1 + λγM² − M^m/κ, the sign of
-(4.4). With λ ≥ ½ and (4.7),
+**The thrust is positive.** Let h(M) = 1 + λγM² − M^m/κ, the sign of (4.4). With
+λ ≥ ½ and (4.7),
 
     M h′ = 2λγM² − m M^m/κ ≥ γM² − Ψ(M) = ((γ−1)/(γ+1)) (γM² + 1) > 0,
 
-so h increases from M₂. The constructor requires λ ≥ ½ and h(M₂) > 0, hence
-every engine it accepts gives a non-negative thrust at every pressure. No real
-nozzle is near λ = ½.
+so h increases from M₂, and the separated thrust is positive if h(M₂) > 0. The
+full nozzle then follows. Its coefficient G(ε_e; r) falls with r, so its least
+value is at r_on. If r_on < π* the exit is the station there and G is the
+separated value. If r_on = π* then M_e ≤ M₂; since π ≤ π* on the whole branch,
+(4.5) has ∂G/∂ε < 0 at r = π*, so G(ε_e; π*) ≥ G(ε(M₂); π*) > 0. The
+constructor requires λ ≥ ½ and h(M₂) > 0, hence every engine it accepts gives a
+non-negative thrust at every pressure. No real nozzle is near λ = ½.
 
 ### 4.6 What the model gets wrong, and which way
 
@@ -638,9 +664,10 @@ following is an **estimate** and is marked so wherever it is used.
   (CH₄) and −12.979 kJ/mol (O₂): T_0 = 3766 K, c* = 1851.5 m/s, C_v = 1.9494 and
   π_e = 3.164e−3 at ε = 34.34, C_v = 2.0317 and π_e = 1.084e−3 at ε = 80.
 - **γ = 1.135** reproduces both C_v to 0.3 % and both π_e to 8 %. The customary
-  1.2 is the *frozen* value (Cantera: 1.204). It reads C_v 4 to 5 % low and the
-  exit pressure 20 % low, which moves separation. This is the cost of N2 and the
-  reason γ is called effective.
+  1.2 belongs to a *frozen* expansion: 1.204 fits its C_v (same Cantera state;
+  c_p/c_v of the frozen gas in the chamber is 1.189). It reads C_v 4 to 5 % low
+  and the exit pressure 20 % low, which moves separation. This is the cost of N2
+  and the reason γ is called effective.
 - c* = 0.986 × 1851.5 = 1825.6 m/s with the efficiency of [G, p. 4]; then
   η = 0.9662 reproduces its 349.6 s at ε = 34.34.
 
@@ -679,9 +706,9 @@ The thrust does not feel it: dC_v/dM = π dε/dM = 0 at M = 1.
 One spelling in both languages. Angles in rad, pressures in Pa absolute, lengths
 in m. "Ratio" arguments are dimensionless. Functions marked (d) run inside
 `engine_output` and the flight step, so the C++ twin marks them
-`COSMOS_HOST_DEVICE`. They call π(M), ε(M) and Γ(γ), whose existing C++ versions
-in `SolidRocketMotor/CompressibleFlow.h` and `CombustionProducts.h` are not
-marked. A constructor returns an error in Rust and throws in C++.
+`COSMOS_HOST_DEVICE`, as it does π(M), ε(M) and Γ(γ) in
+`SolidRocketMotor/CompressibleFlow.h` and `CombustionProducts.h`, which they
+call. A constructor returns an error in Rust and throws in C++.
 
 ```text
 nozzle

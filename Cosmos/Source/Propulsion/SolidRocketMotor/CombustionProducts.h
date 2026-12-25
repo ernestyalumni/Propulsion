@@ -12,6 +12,8 @@
 #ifndef PROPULSION_SOLID_ROCKET_MOTOR_COMBUSTION_PRODUCTS_H
 #define PROPULSION_SOLID_ROCKET_MOTOR_COMBUSTION_PRODUCTS_H
 
+#include "Utilities/HostDevice.h"
+
 #include <cassert>
 #include <cmath>
 #include <concepts>
@@ -28,7 +30,7 @@ inline constexpr double universal_gas_constant_si {8.314462618};
 /// Gamma(gamma) = sqrt(gamma) (2 / (gamma + 1))^((gamma + 1) / (2 (gamma - 1))),
 /// Hill & Peterson Eq. 3.14. Choked mass flux is Gamma p_0 / sqrt(R T_0).
 template <std::floating_point Field = double>
-Field flow_function(const Field heat_capacity_ratio)
+COSMOS_HOST_DEVICE Field flow_function(const Field heat_capacity_ratio)
 {
   assert(heat_capacity_ratio > static_cast<Field>(1));
   const Field gamma {heat_capacity_ratio};
