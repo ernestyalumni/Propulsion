@@ -1,0 +1,621 @@
+# Bending, axial and torsional modes of a free vehicle
+
+**Serves:** the elastic motion of a launch vehicle in flight: a thin-walled
+cylinder, mostly liquid by mass, with nothing holding its ends. The module turns
+stations, stiffnesses and masses into a few shapes, their frequencies, and the
+loss of bending stiffness under axial load.
+**Used by:** `cosmos_dynamics::flexible_body`, which takes the shapes as assumed
+shapes, and `cosmos_flight::simulation`, which knows the axial load.
+**Modules:** Rust `Cosmos/Rust/cosmos_dynamics/src/structural_modes/`, C++
+`Cosmos/Source/Dynamics/StructuralModes/`.
+**Frames and units:** `Cosmos/VEHICLE_LIBRARY.md`. SI throughout. Page numbers
+are printed folios. Web sources were read on 2026-12-25.
+
+## 0. Sources, and where they disagree
+
+| Source | Used for |
+|---|---|
+| Wie, *Space Vehicle Dynamics and Control*, 2e, ch. 8 (pp. 491–517) | Free bar (8.1)–(8.5), lumped and consistent bar matrices (8.19), (8.21), free beam (8.32)–(8.38), one-element beam (8.45), damping (8.57)–(8.64), beam-column (8.85)–(8.88) |
+| Wie, §1.3.9 (pp. 111–114) | Modal analysis (1.219)–(1.235) |
+| Sutton & Biblarz, 9e, ch. 15 (pp. 557–558) and ch. 9 (pp. 351–353) | Membrane stresses (15-1)–(15-3); pogo, in words |
+| `documents/notes/topics/oscillator.tex` | The damped oscillator that each mode is |
+| Beal, *Dynamic Stability of a Uniform Free-Free Beam Under a Gimbaled Thrust*, Stanford SUDAER 161, 1963, NTRS 19660023496 | Critical thrust of the uniform beam |
+| Staley, NASA CR-936, NTRS 19680000812 | Two-coordinate model of a tank with liquid, eq. (51) |
+| Pinson, NASA TN D-2220, 1964, NTRS 19650001031 | Spring constants of a tank with liquid, a worked example |
+| Pinson & Leonard, NASA TN D-5159, 1969, NTRS 19690013567 | Measured axial modes of a 1/10-scale Saturn V |
+
+Humble and Zipfel do not treat structural vibration beyond remarks. The
+derivation below is independent of all of these. Compared with it:
+
+- **D1. Wie's buckling load.** Eq. (8.88c) and the text at (8.105) print the
+  pinned column's critical load as EI/(π²ℓ²). It is π²EI/ℓ², as the middle term of
+  (8.88c) itself says. In the scan of (8.87), y″ has lost a prime: (8.91) shows
+  that it is y‴.
+- **D2. Wie's damping signs.** With all coefficients positive, as the text wants,
+  the term D₂ẏ″ of (8.57) feeds energy into the beam. Its sign must be minus.
+- **D3. Wie's unit of frequency.** Under (8.4), √(σℓ²/EA) is called the unit of
+  frequency. It is the unit of time.
+- **D4. Sutton (15-3)** prints ΔD = pD²(1 − ν/2)/(4Ed) for the growth of a closed
+  cylinder. From his (15-1) and Hooke's law, ΔD = pD²(1 − ν/2)/(2Ed): the printed
+  value is the growth of the radius.
+- **D5. Beal's critical loads.** He prints 25.67 EI/ℓ² for (2√T/3) at the first
+  zero of J_{2/3}. That zero is 3.375611, which gives 25.638. He prints 109.9 for
+  the load at which the first two frequencies meet, from a truncated series; the
+  characteristic equation gives 109.689.
+- **D6. Which displacement stands for the liquid.** CR-936 and Pinson replace a
+  column by one mass. CR-936 uses the mean displacement and Pinson that of the
+  middle of the column, so the coefficients 4/3 and 3/2 appear at the same place
+  (section 5.4). Here the column stays a continuum and the question does not arise.
+
+## 1. System, assumptions, symbols
+
+The vehicle is a slender axisymmetric body along x, from its aft end x_a to its
+fore end x_f = x_a + ℓ. Stations grow from the engines to the nose. The shapes in
+the two lateral planes are the same.
+
+- **A1.** Cross-sections stay plane and keep their size: the vehicle is a beam.
+  Local modes of the shell are outside the model.
+- **A2.** The material is linear, and deflections are small.
+- **A3.** The liquid is inviscid and moves sideways with its tank as a rigid slice
+  that does not turn with it. The motion of the free surface relative to the tank
+  is the subject of `PropellantSlosh.md`.
+- **A4.** Properties vary linearly between stations. A repeated station is a jump.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| v, ψ, γ | lateral displacement; rotation of the section; shear strain v′ − ψ | m, 1, 1 |
+| u, w, ϑ | axial displacement of the wall, of the liquid; twist | m, m, 1 |
+| EI, κGA, EA, GJ | bending, shear, axial and torsional stiffness | N m², N, N, N m² |
+| m_w, m_l, m | mass per length of the structure, of the liquid, and their sum | kg/m |
+| J | rotary inertia per length about a transverse axis, structure only | kg m |
+| M_p, I_p, C_p | point mass, its transverse and axial moment of inertia | kg, kg m², kg m² |
+| R, t, E, G, ν, ρ_w | radius and thickness of a shell, moduli, Poisson's ratio, density | m, m, Pa, Pa, 1, kg/m³ |
+| A, ρ, h | cross-section, density and height of a column of liquid | m², kg/m³, m |
+| K_l, K_e | bulk modulus of the liquid, and that of liquid plus hoop flexibility | Pa |
+| k_b | stiffness of a tank bottom, force per mean displacement | N/m |
+| N(x) | compression in the vehicle, liquid included; positive when compressed | N |
+| a | axial acceleration that an accelerometer reads, positive toward the nose | m/s² |
+| l, ξ | length of an element, (x − x_e)/l | m, 1 |
+| ω, λ, k | angular frequency, ω², wave number | rad/s, 1/s², 1/m |
+| φ_i, η_i | shape and coordinate of mode i | 1/√kg, m √kg |
+
+A prime is d/dx, a dot d/dt.
+
+## 2. The wall as a beam
+
+For a thin circular shell, t ≪ R, the area is 2πRt and ∮ y² t ds = πR³t, so
+
+- (1) EA = 2πRtE, EI = πR³tE, GJ = 2πR³tG, G = E/(2(1 + ν)),
+- (2) m_w = 2πRtρ_w, J = πR³tρ_w = m_w R²/2.
+
+GJ follows from Bredt: a uniform shear stress τ at radius R carries the torque
+2πR²tτ and the strain Rϑ′.
+
+**Shear.** The shear stiffness needs more care, because the section does not stay
+circular: the hoop contracts where the wall is stretched. Take the membrane shell
+with
+
+- (3) axial −Rψ cos θ, tangential −V sin θ, radial (V + W) cos θ.
+
+Its strains are ε_x = −Rψ′ cos θ, ε_θ = (W/R) cos θ and γ_xθ = −(V′ − ψ) sin θ. With
+C = Et/(1 − ν²), the strain energy per length is
+
+- (4) U = ½πR{C[R²ψ′² + W²/R² − 2νψ′W] + Gt(V′ − ψ)²}.
+
+W follows the bending without inertia of its own at this order: ∂U/∂W = 0 gives
+W = νR²ψ′. Then the first bracket becomes EtR²ψ′², which is ½EIψ′² with (1), and the
+second is ½(GA_w/2)(V′ − ψ)² with A_w = 2πRt. This is the classical factor ½, but for
+the *tangential* displacement V. What the beam calls v is the displacement that
+carries the inertia. Half of the wall's inertia goes with V and half with V + W, and
+all of the liquid's goes with V + W, so to first order in W
+
+- (5) v = V + cW, c = (m_w/2 + m_l)/m.
+
+Replace V′ by v′ − cνR²ψ″ in (4) and vary ψ. With Q = (GA_w/2)(V′ − ψ) the shear force,
+
+- (6) EIψ″ + Q + cνR²Q″ = 0 (rotary inertia aside), v′ − ψ − cνR²ψ″ = 2Q/(GA_w).
+
+The two corrections are equal: for a wave, Q″ = −k²Q and ψ″ = −k²ψ, and eliminating ψ
+to first order in (kR)² gives v′ = Q[1/(EIk²) + 2/(GA_w) − 2cνR²/(EI)]. A Timoshenko
+beam has v′ = Q[1/(EIk²) + 1/(κGA_w)]. With R²/(EI) = 2/(EA_w),
+
+- (7) 1/κ = 2 − 2cν/(1 + ν).
+
+A dry shell has c = ½, so κ = (1 + ν)/(2 + ν) and
+
+- (8) κGA_w = πRtE/(2 + ν).
+
+This is what the helper returns. It is exact to order (kR)² for a free wave in a dry
+shell. The liquid has one more effect: its apparent mass against a wall that moves as
+cos θ cos kx is I₁(kR)/(kR I₁′(kR)) = 1 − (kR)²/4 + … times its mass. Altogether the
+exact wave has
+
+- (9) ω² = (EIk⁴/m)[1 − c₂(kR)² + …], c₂ = 2(1 + ν) − ν(1 + m_l/m) + m_w/(2m) − m_l/(4m).
+
+Checked by solving the 3×3 membrane-shell problem with the liquid in 60 digits
+(mpmath 1.3.0): c₂ = 2.8 dry and 1.8454545 with m_l = 10 m_w at ν = 0.3, as (9) says.
+A beam with (8) and with J of the wall has c₂ = 2 + ν + m_w/(2m), so for a full tank it
+is slightly too soft: its frequency is 0.24 % low at kR = 0.1, 0.70 % at 0.176 (the first
+mode of a 120 m vehicle of radius 4.5 m) and 3.0 % at 0.5. That error is accepted: the
+stiffness of the vehicle must not depend on how full the tanks are, because the contract
+keeps K while propellant drains.
+
+Stringers, joints and domes are not in (1). A caller adds them to the station table.
+
+## 3. Bending
+
+### 3.1 Equations
+
+The energies of a beam whose sections turn by ψ are
+
+- (10) U = ½∫[EIψ′² + κGA(v′ − ψ)²]dx,
+- (11) T = ½∫[m v̇² + Jψ̇²]dx + ½Σ_p[M_p v̇² + I_pψ̇²] at x_p.
+
+Hamilton's principle gives, with M = EIψ′ and Q = κGA(v′ − ψ),
+
+- (12) Q′ = m v̈, M′ + Q = Jψ̈,
+
+and at a free end M = Q = 0 as natural conditions: they need not be imposed on a
+trial shape. With κGA → ∞ the strain vanishes, ψ = v′, and (EIv″)″ + m v̈ − (Jv̈′)′ = 0,
+which without J is Wie's (8.32). At a pinned end v = 0, at a clamped end v = ψ = 0.
+
+### 3.2 Exact solutions for tests
+
+Uniform, J = 0, κGA = ∞, with β = kℓ and ω = β²√(EI/mℓ⁴):
+
+- (13) free–free cosh β cos β = 1: β = 4.730040745, 7.853204624, 10.99560784, and
+  β = 0 twice;
+- (14) clamped–free cosh β cos β = −1: β = 1.875104069, 4.694091133, 7.854757438;
+- (15) pinned–pinned: β = nπ.
+
+(13) gives ω = 22.3733 and 61.6728; Wie (8.36) prints 22.373 and 61.672. At unit modal
+mass φ(0)² = 4/(mℓ) for every free–free mode.
+
+For uniform pieces of any beam (10)–(11), harmonic motion makes (12) a linear system
+for z = (v, ψ, M, Q):
+
+- (16) v′ = ψ + Q/κGA, ψ′ = M/EI, M′ = −Q − ω²Jψ, Q′ = −ω²m v,
+
+with the jumps ΔM = −ω²I_pψ and ΔQ = −ω²M_p v at a point mass. The product of the matrix
+exponentials carries z from end to end. Frequencies are the zeros of the 2×2 minor that
+the end conditions select. This transfer matrix shares nothing with the element below
+except (10) and (11); the tests use it.
+
+### 3.3 The element
+
+Nodes carry v and ψ. An element of length l has four nodal values and two internal
+ones, s₀ and s₁, the constant and linear part of its shear strain. With
+D = (v₂ − v₁)/l − (ψ₁ + ψ₂)/2,
+
+- (17) γ = s₀ + (1 − 2ξ)s₁,
+- (18) ψ = (1 − ξ)ψ₁ + ξψ₂ + 6ξ(1 − ξ)(D − s₀),
+- (19) v = v₁ + l[ξψ₁ + ½ξ²(ψ₂ − ψ₁) + (3ξ² − 2ξ³)(D − s₀) + ξs₀ + ξ(1 − ξ)s₁].
+
+Differentiating (19) returns ψ + γ, so (17) is the strain of (18) and (19) and not a
+second assumption. At ξ = 1 the bracket in (19) is (ψ₁ + ψ₂)/2 + D, hence v = v₂.
+As rows acting on q = (v₁, ψ₁, v₂, ψ₂, s₀, s₁), with d = (−1/l, −½, 1/l, −½, −1, 0):
+
+- (20) N_ψ = (0, 1 − ξ, 0, ξ, 0, 0) + 6ξ(1 − ξ)d, N_γ = (0, 0, 0, 0, 1, 1 − 2ξ),
+  N_v = (1, l(ξ − ξ²/2), 0, lξ²/2, lξ, lξ(1 − ξ)) + l(3ξ² − 2ξ³)d,
+  N_ψ′ = [(0, −1, 0, 1, 0, 0) + 6(1 − 2ξ)d]/l, N_v′ = N_ψ + N_γ;
+- (21) K_e = ∫(EI N_ψ′ᵀN_ψ′ + κGA N_γᵀN_γ)dx,
+  M_e = ∫(m N_vᵀN_v + J N_ψᵀN_ψ)dx + Σ_p(M_p N_vᵀN_v + I_p N_ψᵀN_ψ).
+
+**The option.** Without s₀ and s₁ the strain is zero, ψ = v′, and (19) is the Hermite
+cubic. This is the Euler–Bernoulli element, with rotary inertia if J > 0. With them it is
+the Timoshenko element. The mode functions of both are read off the same formulas.
+
+What the element has:
+
+- **No locking.** The spaces are ψ ∈ P₂ and v′ − ψ ∈ P₁ independently. As κGA → ∞ the
+  internal values go to zero and the Hermite element is left, not a stiffer one.
+- **Bounds.** v and ψ are continuous, (21) is exact (section 9.2), so this is
+  Rayleigh–Ritz on (10)–(11): every frequency is above the exact one. A bisected mesh
+  contains the shapes of the coarse one, so the frequencies fall when it is refined.
+- **Fourth order.** For constant coefficients the best approximation on an element has
+  exact v and ψ at the nodes, and its ψ′ and γ are the projections of the exact ones on
+  P₁. (∫ψ over the element is then exact too, because x ∈ P₁, so v closes.) The error of
+  projecting a function g on P₁ is, to leading order, g″l²/12 times the Legendre
+  polynomial P₂, whose mean square is 1/5. Hence for unit modal mass
+  - (22) λ_h − λ = (l⁴/720)∫[EIψ‴² + κGAγ″²]dx + higher order.
+
+  For a uniform Euler–Bernoulli beam ψ‴ = k⁴v and EIk⁴ = mλ, so λ_h/λ − 1 = (kl)⁴/720.
+  The order stays four where the stiffness is smooth in each element. A point mass
+  inside an element leaves a kink in ψ′ and the order drops to three, so important
+  masses belong on a station.
+- **Statics.** For a uniform element, eliminating s₀ from (21) divides the Hermite
+  entries by 1 + Φ, Φ = 12EI/(κGA l²), as far as they come from D. With
+  k = EI/(l³(1 + Φ)):
+  - (23) K = k [[12, 6l, −12, 6l], [6l, (4 + Φ)l², −6l, (2 − Φ)l²],
+    [−12, −6l, 12, −6l], [6l, (2 − Φ)l², −6l, (4 + Φ)l²]],
+
+  which is exact for loads at the nodes. The internal values are kept in the eigenproblem
+  because their inertia matters: with (23) and its shapes alone the error of the
+  frequencies is l²ω²m/(12κGA), only second order.
+
+Without J, the rotation of a shear-flexible beam has no inertia. The method of section 6
+allows this.
+
+**One element.** A free uniform beam as one Hermite element gives λ = 720 and 8400 in
+units of EI/(mℓ⁴), from Wie's matrices (8.45), against 500.564 and 3803.54.
+
+## 4. Torsion
+
+U = ½∫GJϑ′²dx, T = ½∫J_x ϑ̇²dx + ½ΣC_pϑ̇², and at a free end GJϑ′ = 0. For a thin slice
+of a body the moment of inertia about x is the sum of those about y and z, so
+
+- (24) J_x = 2J.
+
+An inviscid liquid does not turn with its tank and does not appear. A uniform shaft has
+ω_n = (nπ/ℓ)√(GJ/J_x).
+
+## 5. Axial motion
+
+### 5.1 What holds the liquid
+
+In bending the wall pushes the liquid sideways. Along the axis an inviscid liquid slides
+past the wall, and only the tank bottom and the pressure hold it. So the liquid has its
+own axial displacement w(x, t), averaged over the section, beside u of the wall. The
+coupling runs through the bottom and through the hoop strain of the wall.
+
+- **A5.** The pressure is uniform over a section and its hoop loads act without the
+  inertia of the wall's radial motion. The wall is a membrane.
+- **A6.** The column is a cylinder of area A = πR² from its bottom x_b to its free
+  surface x_b + h. A dome's volume is counted in an equivalent height.
+
+The stretching of the wall by ε_θ opens the section by 2ε_θ, so p = −K_l(w′ + 2ε_θ).
+The wall carries N_θ = C(ε_θ + νu′) = pR, hence ε_θ = pR(1 − ν²)/(Et) − νu′. Eliminating
+ε_θ,
+
+- (25) p = −K_e(w′ − 2νu′), 1/K_e = 1/K_l + 2R(1 − ν²)/(Et).
+
+The axial force in the wall is 2πR·C(u′ + νε_θ) = 2πR(Et u′ + νpR), so
+
+- (26) F = EA u′ + 2νAp.
+
+Both follow from one energy, which makes the coupled problem symmetric:
+
+- (27) U = ½∫EA u′²dx + Σ_c{½∫A K_e(w′ − 2νu′)²dx + ½k_b[w(x_b) − u(x_b)]²},
+- (28) T = ½∫m_w u̇²dx + ½ΣM_p u̇² + Σ_c ½∫ρA ẇ²dx.
+
+Check: ∂/∂u′ of the density in (27) is EA u′ − 2νAK_e(w′ − 2νu′), which is (26). The natural
+conditions are p = 0 at the free surface, pA = k_b[u(x_b) − w(x_b)] at the bottom, and a
+wall that takes up the load of the bottom there: F(x_b⁺) = F(x_b⁻) + pA.
+
+For a 9 m tank with a 4 mm steel wall 2R/(Et) is about 1/(9 × 10⁷ Pa), while K_l of
+liquid oxygen is about 10⁹ Pa. The wall, not the liquid, sets the wave speed
+c = √(K_e/ρ): about 270 m/s.
+
+### 5.2 The tank bottom
+
+- (29) k_b = pA²/ΔV,
+
+with ΔV the volume that the bottom gives under the uniform pressure p: the force is pA and
+the mean displacement ΔV/A. For a hemisphere of the cylinder's radius, thickness t_b, as a
+membrane: the stress is pR/(2t_b) in both directions, the radius grows by
+pR²(1 − ν)/(2Et_b), so ΔV = 2πR² times that and
+
+- (30) k_b = πEt_b/(1 − ν).
+
+The bending of the shell near the joint, where cylinder and dome want to grow by
+different amounts, is left out. For other shapes the caller supplies k_b.
+
+### 5.3 Exact solutions for tests
+
+A column on a rigid bottom in a wall that is fixed axially (u = 0): k = (2n − 1)π/(2h),
+
+- (31) ω_n = (2n − 1)(π/2)c/h, and the mass that mode n carries under a uniform
+  acceleration of the bottom is 8m/(π²(2n − 1)²).
+
+In general, for z = (u, F, w, P) with P = pA and harmonic motion,
+
+- (32) u′ = (F − 2νP)/EA, F′ = −ω²m_w u, w′ = 2νu′ − P/(AK_e), P′ = ω²ρA w,
+
+F jumps by −ω²M_p u at a point mass and by P at a bottom, where P = k_b(u − w). P = 0 at
+the surface and F = 0 at the ends.
+
+### 5.4 The one-mass models of the reports
+
+Let the liquid's weight in the apparent gravity be L = ρAha and let F pull at the top of
+the wall. Then P = L(1 − z/h) at the height z above the bottom. With an incompressible
+liquid 1/(AK_e) = 4(1 − ν²)/EA, the ν² of (32) and of K_e cancel, and
+
+- (33) u′ = (F − 2νP)/EA, w(z) − w(0) = [2νFz − 4L(z − z²/(2h))]/EA.
+
+The stretch e of the wall and the mean displacement w̄ of the liquid from a rigid bottom
+follow by integration,
+
+- (34) (e, w̄) = (h/EA)[[1, ν], [ν, 4/3]] (F, −L).
+
+This is CR-936's (51) for a flat rigid bottom. At mid-height (33) gives 3/2 instead of 4/3,
+and with 3/2 the inverse of the matrix gives Pinson's worked example (E = 10⁷ psi,
+t = 0.05 in, R = 60 in, ν = 1/3, h = 45 in): 2.0106, 1.0053 and 3.5186 million lb/in
+against his 2.011, 1.005 and 3.519. With F = 0 the shape (33) is a parabola. Relative to w̄ it
+has the static stiffness 3AK_e/h and the kinetic mass ∫w²dz/(h w̄²) = 1.2 times the
+liquid, the factor that TN D-5159 uses, and so ω = √2.5 c/h = 1.5811 c/h, 0.66 % above
+(31).
+
+### 5.5 The element
+
+Both u and w are quadratic between three equally spaced nodes,
+
+- (35) N = ((1 − ξ)(1 − 2ξ), 4ξ(1 − ξ), ξ(2ξ − 1)), N′ = (4ξ − 3, 4 − 8ξ, 4ξ − 1)/l,
+
+and (27), (28) give the matrices; with s = w′ − 2νu′ a row over the six values. The twist
+uses the same element with GJ and J_x. The derivation of (22) applies word for word:
+λ_h − λ = (l⁴/720)∫EA u‴²dx + …, and λ_h/λ − 1 = (kl)⁴/720 for a uniform bar. The
+wall's strain jumps at a tank bottom and at a point mass, and the pressure has a kink at
+the free surface, so all three are nodes here.
+
+## 6. Rigid motion and the eigenproblem
+
+Harmonic motion of the assembled values q solves Kq = λMq. K is singular: a free beam
+translates and turns without strain, v = 1 and v = x − x_c with ψ = v′, all other values
+zero. A bar has u = w = 1, a shaft ϑ = 1. With one pinned end only the rotation about the
+pin remains; a clamped end or two pins leave nothing.
+
+A solver that sees these modes returns them as λ = 0 ± ελ_max, and on a fine mesh
+ελ_max is not small against λ₁. The rigid modes are known, so they are taken out before.
+
+Let the columns of 𝓡 be the r rigid modes, made orthonormal by Gram–Schmidt with M, so
+𝓡ᵀM𝓡 = 1 and K𝓡 = 0. Choose r values whose suppression holds the beam and strains
+nothing: v and ψ at the aft node; ψ there if that end is pinned (if only the fore end is, ψ
+at that one); u or ϑ at the aft node. Every elastic mode is
+
+- (36) q = q_c + 𝓡α, α = −𝓡ᵀMq_c,
+
+with q_c zero in the suppressed values: the first equation takes away the rigid motion
+that those values describe, the second is orthogonality to 𝓡. Then
+
+- (37) qᵀKq = q_cᵀKq_c, qᵀMq = q_cᵀWq_c, W = M − (M𝓡)(M𝓡)ᵀ,
+
+and λ is stationary where, in the remaining values,
+
+- (38) W_c q_c = μK_c q_c, μ = 1/λ.
+
+K_c is positive definite, W_c is symmetric and need not be definite. So the generalized
+symmetric solver of `cosmos_numerical` takes W_c as its first matrix and K_c as its
+second, returns q_c with q_cᵀK_cq_c = 1, and the largest μ are the lowest frequencies.
+What this buys:
+
+- the rigid modes are not in the spectrum; nothing has to be recognized by its size;
+- the absolute error of the solver, about εμ_max, is a relative error ε of λ₁ and ελ_i/λ₁
+  of λ_i: the modes that are wanted are the accurate ones;
+- values without inertia (ψ when J = 0) give μ = 0 and stay out of the way.
+
+Afterwards q = (q_c + 𝓡α)/√μ has unit modal mass. One more projection on the complement of
+𝓡 removes the rounding of (36). The first value from the aft end that exceeds √ε times
+the largest is made positive: φ(x_a) > 0 at a free aft end.
+
+## 7. Axial load
+
+### 7.1 The work of compression
+
+A bent axis keeps its length, so a point at station x is drawn toward the origin by
+½∫₀ˣv′²dx. In axes that accelerate with the vehicle, a mass M_k feels M_k a aft, and an
+external axial force F_d (positive toward the nose, as in the contract) acts at x_d. Their
+potential energy is
+
+- (39) V = −½Σ_k a M_k∫₀^{x_k}v′²dx + ½Σ_d F_d∫₀^{x_d}v′²dx = −½∫N(x)v′²dx,
+- (40) N(x) = a·(mass ahead of x) − Σ(axial forces ahead of x).
+
+(The second form counts from the aft end; it equals the first because the axial forces,
+thrust included, add up to a times the mass.) Thrust at the aft end lies ahead of nothing
+and drops out. Drag D on the nose has F_d = −D and adds D everywhere. So the stiffness in
+any set of shapes is reduced by
+
+- (41) (K_N)_ij = ∫N v_i′v_j′dx = a Σ_k M_k S_ij(x_a, x_k) − Σ_d F_d S_ij(x_a, x_d),
+  S_ij(x₁, x₂) = ∫_{x₁}^{x₂}v_i′v_j′dx,
+
+which is linear in the load. The first sum is the contract's G: `K − aG`. The slope is
+that of the axis, v′, because the axis is what shortens; the section's rotation ψ differs
+from it by the shear strain.
+
+### 7.2 Liquid and pressure
+
+(40) counts the liquid at its own station although the wall does not carry its weight
+there. Reason: consider the slice of liquid between x and x + dx in a bent tank. The
+pressure on its ends acts along the axis, t = (1, v′), so the liquid pushes the wall with
+
+- (42) f = −(pA t)′ − ρAa e_x, lateral part f_y = −(pAv′)′,
+
+and the axial part −(pA)′ − ρAa is zero in a cylinder. A compression N_w of the wall
+itself loads the beam with −(N_wv′)′. The two add, and N_w + pA = N is the total axial force
+through the section. At a tank bottom N_w rises by exactly the pA that the liquid
+stops carrying, so N has no jump there.
+
+**Ullage pressure does not appear.** A uniform pressure p₀ in a closed tank adds p₀A to pA
+and, through the closed ends, the tension p₀A to the wall: N_w changes by −p₀A and N not at
+all. The same from energy: a tube whose axis keeps its length encloses the same volume
+when it bends, V = ∫A(1 − y_cv″)ds = Aℓ with the centroid y_c of the section on the
+axis, so the pressure does no work. A pressurized tank is not stiffer as a beam. What
+pressure raises is the *strength*: its axial tension and its hoop stress delay the local
+buckling of the wall. This module does not predict local buckling.
+
+### 7.3 The thrust turns with the structure
+
+The thrust T acts along the tangent at the mount, x_e. In body axes it has the lateral part
+Tψ(x_e), whose generalized force is Tφ_i(x_e)ψ_j(x_e)η_j. The stiffness of a flying
+vehicle in elastic shapes is therefore
+
+- (43) K_total = K − K_N − Tφ_i(x_e)ψ_j(x_e),
+
+and the last matrix is not symmetric. The contract applies both terms in
+`cosmos_flight::simulation`. This module supplies K, K_N, φ_i and ψ_i.
+
+Uniform free–free beam, first mode, unit end displacement (modal mass mℓ/4): the terms are
+−6.185T/ℓ and +4.647T/ℓ (`ThrustVectorControl.md`, section 9.3). The second alone would raise
+the frequency; together they lower it by 1.538T/ℓ. The exact values, from the power
+series of v⁗ + T[(1 − x)v′]′ = ω²v with v″(0) = v‴(0) = 0, v″(1) = v‴(1) = 0 in units
+of EI, m and ℓ (mpmath 1.3.0, 30 digits), are
+
+| Tℓ²/EI | ω₁² | ω₂² |
+|---|---|---|
+| 0 | 500.563901740 | 3803.53708050 |
+| 5 | 470.019327201 | 3688.12528414 |
+| 25 | 353.093719592 | 3219.72861255 |
+| 50 | 225.710497718 | 2612.03954697 |
+| 100 | 194.554351616 | 1160.20732957 |
+| 109.689192 | 532.3786 | 532.3786 |
+
+ω₁ does not reach zero. At the last line the two frequencies meet and the beam flutters.
+
+### 7.4 Buckling
+
+The load factor f at which a shape other than a rigid motion needs no force to stay bent
+solves Kq = fK_Nq. The rigid translation is in the null space of both matrices. The rigid
+rotation 𝓻 has K𝓻 = 0 and 𝓻ᵀK_N𝓻 = ∫N dx, so it is a solution with f = 0: a dead load tips a
+free beam over. Every other solution has 𝓻ᵀK_Nq = 0, and the steps of section 6 apply with
+K_N in place of M:
+
+- (44) q = q_c + α𝓻, W = K_N − (K_N𝓻)(K_N𝓻)ᵀ/(𝓻ᵀK_N𝓻), W_cq_c = νK_cq_c, f = 1/ν for the
+  largest ν > 0,
+
+with v and ψ suppressed at the aft node, and without the rotation if the ends hold it. If no ν is
+positive, the load never buckles the beam. Known cases, in units of EI/ℓ²:
+
+- (45) uniform P: pinned π², clamped–free π²/4; with shear P = P_E/(1 + P_E/κGA) for the
+  pinned beam. Proof: with v = sin kx, ψ = b cos kx, (12) without inertia gives
+  b = kκGA/(κGA + EIk²) and P = κGA(1 − b/k);
+- (46) uniform beam under its own weight, clamped below: θ = v′ obeys Airy's equation, and
+  J_{−1/3}(⅔√T) = 0 gives T = mgℓ = 7.83734744;
+- (47) free beam pushed at its end by a force of constant direction: θ″ + T(1 − x)θ = 0
+  with θ′ = 0 at both ends, so J_{2/3}(⅔√T) = 0 and T = 25.6381814;
+- (48) clamped–free beam of two parts, stiffness EI₁ over the length ℓ₁ at the clamp and EI₂
+  over ℓ₂, under P at the tip: tan k₁ℓ₁ tan k₂ℓ₂ = k₂/k₁, k_i = √(P/EI_i).
+
+For a rocket, (47) is the number that matters. Silverberg and Beal show that a vehicle whose
+gimbal follows its attitude diverges at the same thrust, whatever the gain: the
+controlled vehicle at rest is the buckled shape of (47), turned until the gimbal angle
+fits. Without control the limit is the flutter of section 7.3, four times higher.
+
+## 8. The modal basis
+
+**Normalization.** Unit modal mass: ∫m φ_iφ_j dx + ∫Jψ_iψ_j dx + points = δ_ij. A bending or
+axial shape has the unit 1/√kg, its slope 1/(m√kg), a twist 1/(m√kg), and η_i the unit
+m√kg. Stiffness: K = diag(ω_i²). For a coordinate that is the displacement at a station x_r,
+divide the shapes by φ_i(x_r); the modal mass is then 1/φ_i(x_r)².
+
+**Values at a station.** Displacement (19), rotation (18), and slope of the axis, the sum of
+(17) and (18). The strain jumps with κGA and at a point mass. At a node the slope is that of
+the element ahead of it, at the fore end that of the last one. Outside the beam the
+functions return an error: nothing is extrapolated.
+
+**For `flexible_body`.** Each of the N generalized coordinates is given a bending mode in y
+or z, an axial mode, a torsional mode, or nothing (a slosh coordinate). The section at x has
+
+| `BeamSection` | value |
+|---|---|
+| `lateral_y`, `lateral_z` | φ_i(x) |
+| `slope_y`, `slope_z` | ψ_i(x) |
+| `axial` | u_i(x) for the structure, w_i(x) for a slice of liquid |
+| `torsion` | ϑ_i(x) |
+
+The field `slope` receives ψ and not v′, because `flexible_body` uses it to turn the section
+and everything mounted on it: rings of wall, engines, gyroscopes. Without shear the two
+are equal. For the axial force that shortens the axis, (41) uses v′.
+
+For the reference loading, the particles built from these sections reproduce M = 1 and no
+coupling to translation and rotation. For any other loading `flexible_body` computes the
+coupling from its own particles, K stays, and K_N comes from (41) with the masses of the
+moment. `slope_products(x₁, x₂)` returns S, so that G = Σ_k M_kS(0, x_k) for any table of
+masses.
+
+**Damping.** Each mode is the damped oscillator η̈ + 2ζωη̇ + ω²η = φᵀF of `oscillator.tex` and
+of Wie (1.226). The ratio ζ is an input: neither these equations nor the books give it.
+Wie (8.57)–(8.64) shows what a material would do: ζ ∝ ω if the stress has a part
+proportional to the strain rate, constant ζ for a stress that lags by a fixed angle. Tests
+of joints and tanks decide.
+
+## 9. Numerical method
+
+**9.1 Mesh.** Every interval between distinct stations is cut into equal elements, as few as
+keep each at or below the length the caller gives. In bending the nodes are only there: the
+frequencies then vary smoothly while a surface passes through the elements, at third
+order for a point mass inside an element. In bars, liquid ends and point masses are nodes
+too. Break points closer than √ε ℓ are one node; the geometry moves by less than 2 µm in 100 m.
+
+**9.2 Quadrature.** The integrands are polynomials between the breaks of the integrand: the
+degree is 7 for m N_vᵀN_v with linear m, and 6 for N(x)N_v′ᵀN_v′ with quadratic N. Four Gauss
+points on each piece are exact to degree 7. Pieces end at nodes, at the ends of liquid
+columns, and for N(x) at point masses. The mass ahead of x is summed in closed form:
+trapezoids of the linear tables, ρA(x_b + h − x) for liquids, and whole point masses.
+
+**9.3 Round-off.** The entries 12EI/l³ of K hold a relative error ε. For a displacement φ they
+act as springs to ground of stiffness 12εEI/l³. On the first free mode, φ² ≤ 4/(mℓ), λ₁ =
+500.6EI/(mℓ⁴), one short element changes λ₁ by the fraction 0.1ε(ℓ/l)³, and near the tip of a
+cantilever by 4ε(ℓ/l)³. The mesh is refused if ε(ℓ/l)³ > 10⁻³ for the shortest element:
+ℓ/l ≤ 16 500 in double precision, 20 in single. Bars lose only ε(ℓ/l).
+
+**9.4 Cost.** Dense matrices of order n take n² storage and the cyclic Jacobi method about
+10n³ operations. n = 4N_e + 2 in bending. More than 500 elements are refused.
+
+**9.5 How many elements.** (22) with kl ≤ 1 for the highest mode wanted keeps every
+frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i + ½)π.
+
+## 10. What is refused
+
+Stations not ascending, more than two at one place, a jump at an end; stiffnesses and mass
+per length not positive, inertias negative; a point mass or a column of liquid outside the
+beam; a Poisson's ratio outside [0, ½]; anything not finite; a mesh beyond section 9.3 or 9.4;
+more modes than the mesh has with inertia; the same mode on two coordinates (the mass matrix
+of `flexible_body` would be singular).
+
+## 11. Tests
+
+| | Property | From |
+|---|---|---|
+| T1 | Uniform free–free, clamped–free, pinned beams against (13)–(15); halving the elements divides the error by 16, and the error is (kl)⁴/720 of λ | (13)–(15), (22) |
+| T2 | One free element gives 720 and 8400 | Wie (8.45) |
+| T3 | Modes are orthogonal to each other and to v = 1, v = x under an integration over the vehicle that uses only the public shapes | (36) |
+| T4 | Timoshenko tends to Euler–Bernoulli at order (R/ℓ)²; no locking at κGAℓ²/EI = 10⁸ with four elements; exact frequencies by (16) | 3.3 |
+| T5 | A stepped beam with engines, an interior mass, liquid and shear against (16) | (16) |
+| T6 | Frequencies lie above the exact ones and fall on bisection | 3.3 |
+| T7 | Rotary inertia alone: 18.275705881 and 42.592497149 for J/m = (ℓ/10)² | flexible-body note |
+| T8 | A very heavy mass at one end turns the free beam into a cantilever | (14) |
+| T9 | Shaft and bar: nπ; a shaft with end inertias against its transcendental equation | section 4 |
+| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; tank between dry walls and two tanks against (32) | (31), (32) |
+| T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
+| T12 | K_N equals the sum over masses in (41), integrated independently; a rigid rotation gives the first moment of the mass | (41) |
+| T13 | Buckling: (45), (46), (47), (48) | 7.4 |
+| T14 | Follower thrust: the table of section 7.3 from (43) in the first modes; the two frequencies meet between 109 and 110.5 | (43) |
+| T15 | The shell helper against numerical integration round the section, and (8) against the waves of the membrane shell | (1), (8), (9) |
+| T16 | The particles of `flexible_body` built from the sections have M = 1 and no coupling to rigid motion | section 8 |
+| T17 | Lengths, masses and times scaled by arbitrary factors scale the frequencies | units |
+| T18 | Every refusal of section 10 | section 10 |
+| T19 | Single precision; element lengths in the ratio 10⁴; stiffness jumps of 10⁶ | 9.3 |
+| T20 | The stack of section 13 | section 13 |
+
+## 12. Constants
+
+| Constant | Value | Source |
+|---|---|---|
+| Quadrature points | 4 | exact to degree 7, section 9.2 |
+| Limit on ε(ℓ/l)³ | 10⁻³ | choice, section 9.3 |
+| Largest number of elements | 500 | choice, section 9.4 |
+| Coefficients in (17)–(20), (35) | | derived |
+
+No material property is stored. Stiffnesses, masses and damping ratios are inputs.
+
+## 13. A stack like Starship
+
+To be filled in from the module.
+
+## 14. Not modelled
+
+- Local modes of the shell, ovalization, breathing, and the inertia of the radial motion
+  of the wall under pressure. The liquid's axial modes are therefore for wavelengths long
+  against R.
+- The liquid's effect (9) on shear flexibility and its apparent inertia: up to 0.7 % in the
+  first bending frequency of a 120 m vehicle, 3 % at kR = 0.5.
+- Bending of the shell at joints of domes and walls, stiffness of the gas in the ullage, and
+  the axial liquid motion in feed lines (pogo).
+- The change of the axial modes while a tank drains. In bending K stays; in axial motion the
+  stiffness of the column depends on its height, so a basis for a full tank fits an empty
+  one badly. Compute axial modes for each level that matters.
+- Slosh, which has its own coordinates, and the difference between the two lateral planes that
+  flaps and raceways make.
+- Friction in joints, plasticity, and temperature: the caller chooses E for the wall's
+  temperature.
+- Local buckling. A critical load of section 7.4 says nothing about wrinkling of the wall,
+  which comes first in a thin shell.
