@@ -531,7 +531,7 @@ mod tests
   {
     for (input, control, length, wall, area, volume, middle) in [
       (
-        parameters(25.0, 0.8, 30.0, 8.0, 0.382),
+        parameters(25.0, 0.8, 30.0, 8.0, RAO_DOWNSTREAM_ARC_RATIO),
         [5.45015217994007, 4.087551222551951],
         11.942562584220408,
         12.674758091826423,
@@ -583,13 +583,13 @@ mod tests
       let at = |x: f64| contour.wall_point(x).unwrap();
       let throat = at(0.0);
       assert_eq!((throat.radius, throat.slope), (1.0, 0.0));
-      let step = 1.0e-9;
-      for side in [-step, step]
+      // 1.5 is the radius of the arc upstream, and the curvature jumps
+      let step = 1.0e-6;
+      for (side, arc) in [(-step, 1.5), (step, input.downstream_arc_ratio)]
       {
         let near = at(side);
-        assert!((near.radius - 1.0).abs() < 1.0e-15);
-        assert!(near.slope.abs() < 3.0 * step);
-        assert!(near.slope * side > 0.0);
+        assert!((near.radius - 1.0 - 0.5 * step * step / arc).abs() < 1.0e-15);
+        assert_relative(near.slope / side, 1.0 / arc, 1.0e-10);
       }
       let [x, y] = contour.inflection_point();
       let slope = input.inflection_angle.tan();
@@ -746,19 +746,27 @@ mod tests
   fn measures_scale_with_the_throat_radius()
   {
     let unit = typical();
-    let factor = 0.037_f64;
     let mut input = parameters(25.0, 0.8, 30.0, 8.0, RAO_DOWNSTREAM_ARC_RATIO);
-    input.throat_radius = factor;
-    let scaled = BellContour::new(input).unwrap();
-    for (small, large, power) in [
-      (scaled.length(), unit.length(), 1),
-      (scaled.wall_length(), unit.wall_length(), 1),
-      (scaled.surface_area(), unit.surface_area(), 2),
-      (scaled.volume(), unit.volume(), 3),
-      (scaled.divergence_factor(), unit.divergence_factor(), 0),
-    ]
+    // from a thruster on a chip to a booster engine
+    for factor in [3.7e-5_f64, 0.037, 1.7]
     {
-      assert_relative(small, factor.powi(power) * large, 1.0e-13);
+      input.throat_radius = factor;
+      let scaled = BellContour::new(input).unwrap();
+      let (arc, unit_arc) = (scaled.upstream_arc(), unit.upstream_arc());
+      for (small, large, power) in [
+        (scaled.length(), unit.length(), 1),
+        (scaled.wall_length(), unit.wall_length(), 1),
+        (scaled.surface_area(), unit.surface_area(), 2),
+        (scaled.volume(), unit.volume(), 3),
+        (scaled.divergence_factor(), unit.divergence_factor(), 0),
+        (arc.radius(), unit_arc.radius(), 1),
+        (arc.end_radius(), unit_arc.end_radius(), 1),
+        (arc.surface_area(), unit_arc.surface_area(), 2),
+        (arc.volume(), unit_arc.volume(), 3),
+      ]
+      {
+        assert_relative(small, factor.powi(power) * large, 1.0e-13);
+      }
     }
   }
 
@@ -877,6 +885,11 @@ mod tests
     use NozzleError::*;
     let good = parameters(25.0, 0.8, 30.0, 8.0, 0.382);
     assert!(BellContour::new(good).is_ok());
+    // a throat fed straight from a cylinder has no arc upstream
+    let straight = BellContourParameters { convergence_angle: 0.0, ..good };
+    let straight = BellContour::new(straight).unwrap();
+    assert_eq!(straight.upstream_arc().axial_extent(), 0.0);
+    assert!(straight.wall_point(-1.0e-9).is_none());
     let check = |change: fn(&mut BellContourParameters<f64>), expected| {
       let mut input = good;
       change(&mut input);

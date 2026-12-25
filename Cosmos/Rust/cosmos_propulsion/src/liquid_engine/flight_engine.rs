@@ -458,6 +458,40 @@ mod tests
     assert_relative(trickle.mass_flow, flow, 2.0e-5);
     let jet = 2.0 * engine.momentum_factor * engine.throat_area;
     assert_relative(trickle.thrust, jet, 2.0e-5);
+    assert_eq!(trickle.exit_pressure, SEA_LEVEL);
+  }
+
+  /// With a chamber at one pascal the ambient pressure is the pressure ratio
+  /// itself, so the boundaries can be hit exactly. They belong to the choked
+  /// and to the full nozzle.
+  #[test]
+  fn boundaries_belong_to_the_full_and_to_the_choked_nozzle()
+  {
+    let next = |ratio: f64| ratio * (1.0 + f64::EPSILON);
+    let mut parameters = raptor_class(34.34);
+    parameters.separation_criterion = SeparationCriterion::summerfield();
+    let engine = FlightEngine::new(parameters).unwrap();
+    let onset = engine.separation_onset_pressure_ratio;
+    let full = engine_output(&engine, 1.0, onset);
+    assert!(!full.separated);
+    assert_eq!(full.exit_pressure, engine.exit_pressure_ratio);
+    assert!(engine_output(&engine, 1.0, next(onset)).separated);
+
+    // a constant ratio jumps up where the throat unchokes
+    let critical = engine.critical_pressure_ratio;
+    let choked = engine_output(&engine, 1.0, critical);
+    let unchoked = engine_output(&engine, 1.0, next(critical));
+    assert_eq!(
+      choked.mass_flow,
+      engine.throat_area / engine.characteristic_velocity
+    );
+    assert!(choked.separated && unchoked.separated);
+    let jump = (unchoked.thrust - choked.thrust) / engine.throat_area;
+    assert!((0.05..0.12).contains(&jump), "{jump}");
+
+    // even a bell a millionth wider than its throat is left behind by the jet
+    let slight = FlightEngine::new(raptor_class(1.0 + 1.0e-6)).unwrap();
+    assert!(engine_output(&slight, 1.5 * SEA_LEVEL, SEA_LEVEL).separated);
   }
 
   /// From shut to 120 % at sea level the thrust and the flow rise without a
@@ -621,6 +655,14 @@ mod tests
       let output = engine_output(&engine, chamber_pressure, ambient_pressure);
       assert!(output.thrust >= 0.0 && output.thrust.is_finite());
       assert!(output.mass_flow >= 0.0 && output.mass_flow.is_finite());
+    }
+    // in vacuum any pressure at all pushes
+    for chamber_pressure in [1.0e-300, 1.0e-9, 1.0e12]
+    {
+      let output = engine_output(&engine, chamber_pressure, 0.0);
+      let coefficient =
+        output.thrust / (chamber_pressure * engine.throat_area);
+      assert_relative(coefficient, engine.vacuum_thrust_coefficient, 1.0e-14);
     }
     // a pinhole, a bell that is almost a throat, and one of ten thousand
     for (throat_area, expansion_ratio, gamma) in
@@ -855,6 +897,65 @@ mod tests
       },
       SeparationCriterionExceedsNormalShock,
     );
+  }
+
+  /// What lies on the edge of the domain and is an engine all the same.
+  #[test]
+  fn construction_accepts_the_edges_of_the_domain()
+  {
+    let check = |change: fn(&mut FlightEngineParameters<f64>)| {
+      let mut parameters = raptor_class(34.34);
+      change(&mut parameters);
+      FlightEngine::new(parameters).unwrap()
+    };
+    // one propellant, a throttle down to nothing, a throttle that is fixed
+    check(|p| p.mixture_ratio = 0.0);
+    check(|p| p.minimum_throttle = 0.0);
+    let fixed = check(|p| p.minimum_throttle = 1.0);
+    assert_eq!(commanded_chamber_pressure(&fixed, 0.3), DESIGN);
+    // no loss, no bell, a gas with very many degrees of freedom
+    assert_relative(
+      check(|p| p.thrust_coefficient_efficiency = 1.0).momentum_factor,
+      1.0,
+      1.0e-14,
+    );
+    check(|p| p.exit_area = p.throat_area);
+    check(|p| p.heat_capacity_ratio = 1.0005);
+  }
+
+  /// The least momentum factor is one half, and for a law near the limit of the
+  /// normal shock it is the one at which the thrust at choking vanishes
+  /// (section 4.5 of the note).
+  #[test]
+  fn the_least_efficiency_is_where_the_note_puts_it()
+  {
+    let nozzle = NozzleExpansion::new(34.34, 1.135).unwrap();
+    let engine = |law: SeparationCriterion<f64>, factor: f64| {
+      let mut parameters = raptor_class(34.34);
+      parameters.separation_criterion = law;
+      parameters.thrust_coefficient_efficiency =
+        nozzle.efficiency_from_momentum_factor(factor);
+      FlightEngine::new(parameters)
+    };
+    let refusal = Err(FlightEngineError::InvalidThrustCoefficientEfficiency);
+    let stark = SeparationCriterion::stark();
+    assert!(engine(stark, 0.5 + 1.0e-9).is_ok());
+    assert_eq!(engine(stark, 0.5 - 1.0e-9), refusal);
+    assert_eq!(engine(stark, 1.0 + 1.0e-9), refusal);
+
+    let law = SeparationCriterion::constant_pressure_ratio(0.25).unwrap();
+    let (mut refused, mut accepted) = (0.5, 1.0);
+    assert_eq!(engine(law, refused + 1.0e-3), refusal);
+    for _ in 0..50
+    {
+      let middle = 0.5 * (refused + accepted);
+      if engine(law, middle).is_ok() { accepted = middle }
+      else { refused = middle }
+    }
+    let least = engine(law, accepted).unwrap();
+    let at_choking = engine_output(&least, 1.0, least.critical_pressure_ratio);
+    let coefficient = at_choking.thrust / least.throat_area;
+    assert!((0.0..1.0e-9).contains(&coefficient), "{coefficient:e}");
   }
 
   #[test]

@@ -266,13 +266,14 @@ mod tests
   #[test]
   fn construction_rejects_laws_outside_their_domain()
   {
+    let small = 1.0e-9;
     for (coefficient, exponent) in [
       (0.0, 0.0),
       (-0.4, 0.0),
-      (1.01, 0.0),
+      (1.0 + small, 0.0),
       (f64::NAN, 0.0),
-      (0.4, -0.1),
-      (0.4, 1.1),
+      (0.4, -small),
+      (0.4, 1.0 + small),
       (0.4, f64::NAN),
     ]
     {
@@ -281,6 +282,34 @@ mod tests
         Err(NozzleError::InvalidSeparationCriterion)
       );
     }
+    for (coefficient, exponent) in [(small, 0.0), (1.0, 0.0), (1.0, 1.0)]
+    {
+      assert!(SeparationCriterion::new(coefficient, exponent).is_ok());
+    }
+  }
+
+  /// The root of the law by bisection between Mach 1 and a million.
+  fn station_by_bisection(
+    law: &SeparationCriterion<f64>,
+    ambient: f64,
+    gamma: f64,
+  ) -> f64
+  {
+    let (mut lower, mut upper) = (1.0_f64, 1.0e6_f64);
+    for _ in 0..200
+    {
+      let middle = (lower * upper).sqrt();
+      let target = separation_pressure_ratio(law, middle) * ambient;
+      if pressure(middle, gamma).ln() > target.ln()
+      {
+        lower = middle;
+      }
+      else
+      {
+        upper = middle;
+      }
+    }
+    lower
   }
 
   /// The root satisfies the law, is not below Mach 1, and is the root an
@@ -298,19 +327,32 @@ mod tests
         {
           let ambient = critical * 10.0_f64.powf(-0.15 * index as f64);
           let mach = separation_mach_number(&law, ambient, gamma);
-          let excess = |candidate: f64| {
-            let target = separation_pressure_ratio(&law, candidate) * ambient;
-            pressure(candidate, gamma).ln() - target.ln()
-          };
-          let (mut lower, mut upper) = (1.0_f64, 1.0e6_f64);
-          for _ in 0..200
-          {
-            let middle = (lower * upper).sqrt();
-            if excess(middle) > 0.0 { lower = middle } else { upper = middle }
-          }
           assert!(mach > 1.0 - tolerance);
-          assert_relative(mach, lower, tolerance);
+          let expected = station_by_bisection(&law, ambient, gamma);
+          assert_relative(mach, expected, tolerance);
         }
+      }
+    }
+  }
+
+  /// Just below choking Newton starts farthest from the root of Stark's law, in
+  /// steps, and for gamma near one the slope there is small. Six steps leave
+  /// 5e-8 for gamma 1.02 and 2e-6 for 1.01. What eight leave is conditioning,
+  /// an error of the logarithms over the slope (gamma - 1) / (gamma + 1).
+  #[test]
+  fn eight_newton_steps_are_enough_just_below_choking()
+  {
+    let law = SeparationCriterion::stark();
+    for (gamma, tolerance) in
+      [(1.01, 2.0e-11), (1.02, 5.0e-12), (1.1, 2.0e-13), (1.4, 2.0e-14)]
+    {
+      let critical = critical_pressure_ratio(gamma);
+      for index in 1..60
+      {
+        let ambient = critical * (1.0 - 10.0_f64.powf(-0.1 * index as f64));
+        let mach = separation_mach_number(&law, ambient, gamma);
+        let expected = station_by_bisection(&law, ambient, gamma);
+        assert_relative(mach, expected, tolerance);
       }
     }
   }
@@ -481,7 +523,7 @@ mod tests
       assert!(admitted_by_normal_shock(&SeparationCriterion::stark(), gamma));
       assert!(admitted_by_normal_shock(&single, gamma as f32));
     }
-    // the root is nearly double as gamma tends to one, and loses half its digits
+    // the root is nearly double as gamma tends to one, and loses its digits
     assert!(admitted_by_normal_shock(&SeparationCriterion::stark(), 1.0001));
   }
 

@@ -563,6 +563,16 @@ mod tests
         (1.0 + gamma) * critical,
         1.0e-14,
       );
+      // c* is the stagnation pressure over the mass flux of the sonic throat
+      let gas_constant = 375.0;
+      let temperature = 3700.0 * 2.0 / (gamma + 1.0);
+      let speed_of_sound = (gamma * gas_constant * temperature).sqrt();
+      let mass_flux = critical / (gas_constant * temperature) * speed_of_sound;
+      assert_relative(
+        characteristic_velocity(gas_constant, 3700.0, gamma) * mass_flux,
+        1.0,
+        1.0e-14,
+      );
       // the velocity falls short of its limit by about 1 / ((gamma - 1) M^2)
       assert_relative(
         vacuum_thrust_coefficient(1.0e6, gamma),
@@ -596,8 +606,10 @@ mod tests
       for units in 1..200
       {
         let ratio = 1.0 - units as f64 * 0.5 * f64::EPSILON;
-        assert!(unchoked_mass_flow_fraction(ratio, gamma) >= 0.0);
-        assert!(unchoked_thrust_coefficient(ratio, gamma) >= 0.0);
+        let fraction = unchoked_mass_flow_fraction(ratio, gamma);
+        let coefficient = unchoked_thrust_coefficient(ratio, gamma);
+        assert!((0.0..1.0e-5).contains(&fraction));
+        assert!((0.0..1.0e-12).contains(&coefficient));
       }
     }
   }
