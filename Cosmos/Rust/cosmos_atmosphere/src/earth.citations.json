@@ -1,0 +1,45 @@
+{
+  "module": "cosmos_atmosphere::earth",
+  "derivation": "documents/derivations/PlanetaryAtmospheres.md",
+  "sources": [
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009539",
+      "title": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562)",
+      "accessed": "2026-12-25",
+      "supports": "every constant and table of the module: pp. 2, 3, 4, 9, 18 and 19, Table I pp. 51-73, Table II pp. 76-97, Table III pp. 99-115; temperature above 86 km, Eqs. (25)-(31), pp. 10-11, for a test"
+    },
+    {
+      "url": "https://github.com/david-rc-dayton/pious-squid",
+      "title": "pious-squid, commit 2e39c63, MIT licence",
+      "accessed": "2026-12-25",
+      "supports": "EXPONENTIAL_ATMOSPHERE, compared with the standard in a test"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "printed_pages": "265-266",
+      "supports": "two-layer atmosphere, compared with the standard in a test"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/book.md",
+      "equations": [
+        "3.134"
+      ],
+      "printed_pages": "117",
+      "supports": "exponential pressure, compared with the standard in a test"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "curated/table-2.5-atmosphere-data.csv",
+      "printed_pages": "46",
+      "supports": "mean densities at 1250, 1500 and 2000 km, against which the tail is measured"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/023-a2-appendix-2-properties-of-the-earths-standard-atmosphere.md",
+      "printed_pages": "747",
+      "supports": "rows of the standard atmosphere; three entries differ from the standard"
+    }
+  ]
+}

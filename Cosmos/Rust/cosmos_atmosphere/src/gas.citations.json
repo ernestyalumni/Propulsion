@@ -1,0 +1,48 @@
+{
+  "module": "cosmos_atmosphere::gas",
+  "derivation": "documents/derivations/PlanetaryAtmospheres.md",
+  "sources": [
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009539",
+      "title": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562)",
+      "accessed": "2026-12-25",
+      "supports": "speed of sound, Eq. (50), p. 18; Sutherland viscosity, Eq. (51), p. 19; mean free path, Eq. (47), p. 17; composition of dry air, Table 3, p. 3"
+    },
+    {
+      "url": "https://physics.nist.gov/cgi-bin/cuu/Value?r",
+      "title": "NIST CODATA: molar gas constant",
+      "accessed": "2026-12-25",
+      "supports": "molar gas constant"
+    },
+    {
+      "url": "https://physics.nist.gov/cgi-bin/cuu/Value?na",
+      "title": "NIST CODATA: Avogadro constant",
+      "accessed": "2026-12-25",
+      "supports": "Avogadro constant"
+    },
+    {
+      "url": "https://physics.nist.gov/cgi-bin/cuu/Value?c22ndrc",
+      "title": "NIST CODATA: second radiation constant",
+      "accessed": "2026-12-25",
+      "supports": "wavenumber to characteristic temperature"
+    },
+    {
+      "url": "https://cccbdb.nist.gov/exp2x.asp?casno=124389",
+      "title": "NIST CCCBDB: experimental data for CO2",
+      "accessed": "2026-12-25",
+      "supports": "vibrational fundamentals and heat capacity of CO2 at 298.15 K, for a test"
+    },
+    {
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C7727379&Mask=1000",
+      "title": "NIST Chemistry WebBook: nitrogen, constants of diatomic molecules",
+      "accessed": "2026-12-25",
+      "supports": "vibrational constants of N2, for a test"
+    },
+    {
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782447&Mask=1000",
+      "title": "NIST Chemistry WebBook: oxygen, constants of diatomic molecules",
+      "accessed": "2026-12-25",
+      "supports": "vibrational constants of O2, for a test"
+    }
+  ]
+}

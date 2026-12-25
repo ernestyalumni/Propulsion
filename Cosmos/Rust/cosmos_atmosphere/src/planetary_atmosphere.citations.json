@@ -1,0 +1,18 @@
+{
+  "module": "cosmos_atmosphere::planetary_atmosphere",
+  "derivation": "documents/derivations/PlanetaryAtmospheres.md",
+  "sources": [
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009539",
+      "title": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562)",
+      "accessed": "2026-12-25",
+      "supports": "molecular-scale temperature, Eq. (22); the two regions joined at 86 km; correction of the molar mass from 80 to 86 km, p. 9"
+    },
+    {
+      "url": "https://github.com/david-rc-dayton/pious-squid",
+      "title": "pious-squid, commit 2e39c63, MIT licence",
+      "accessed": "2026-12-25",
+      "supports": "the idea of piecewise-exponential density"
+    }
+  ]
+}

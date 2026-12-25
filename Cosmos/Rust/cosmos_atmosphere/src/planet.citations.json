@@ -1,0 +1,99 @@
+{
+  "module": "cosmos_atmosphere::planet",
+  "derivation": "documents/derivations/PlanetaryAtmospheres.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/003-3-orbital-dynamics.md",
+      "equations": [
+        "3.122",
+        "3.123",
+        "3.127",
+        "3.128",
+        "3.129"
+      ],
+      "supports": "potential with J2 and its gradient by components"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "8.3",
+        "10.45"
+      ],
+      "supports": "inertial velocity as the velocity over the turning planet plus Omega x r"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "10.41"
+      ],
+      "printed_pages": "390",
+      "supports": "gravity in geographic axes; the printed north component has the wrong sign, which the tests show"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/book.md",
+      "equations": [
+        "2.17"
+      ],
+      "printed_pages": "42",
+      "supports": "zonal potential, as a check; the transcription starts the sum at j = 1"
+    },
+    {
+      "url": "https://icgem.gfz.de/getmodel/gfc/971b0a3b49a497910aad23cd85e066d4cd9af0aeafe7ce6301a696bed8570be3/EGM96.gfc",
+      "title": "EGM96 spherical harmonic coefficients, ICGEM",
+      "accessed": "2026-12-25",
+      "supports": "GM, reference radius and tide-free C20 of the Earth; size of the (2, 2) term left out"
+    },
+    {
+      "url": "https://www.unoosa.org/pdf/icg/2012/template/WGS_84.pdf",
+      "title": "World Geodetic System 1984",
+      "accessed": "2026-12-25",
+      "supports": "semi-major axis and flattening of the Earth ellipsoid"
+    },
+    {
+      "url": "https://hpiers.obspm.fr/eop-pc/models/constants.html",
+      "title": "IERS Earth Orientation Center, useful constants",
+      "accessed": "2026-12-25",
+      "supports": "rotation rate of the Earth, 7.2921151467064e-5 rad/s; the module keeps the digits of cosmos_astrodynamics, 8e-14 away"
+    },
+    {
+      "url": "https://pds-geosciences.wustl.edu/mro/mro-m-rss-5-sdp-v1/mrors_1xxx/data/shadr/gmm3_120_sha.lbl",
+      "title": "Goddard Mars Model 3 (GMM-3), PDS label and coefficient file gmm3_120_sha.tab",
+      "accessed": "2026-12-25",
+      "supports": "GM, reference radius and C20 of Mars; size of the (2, 2) term left out"
+    },
+    {
+      "url": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+      "title": "NAIF kernel pck00011.tpc, after the IAU working group report for 2015 (doi 10.1007/s10569-017-9805-5)",
+      "accessed": "2026-12-25",
+      "supports": "radii and rotation of Mars"
+    },
+    {
+      "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html",
+      "title": "NASA Mars Fact Sheet",
+      "accessed": "2026-12-25",
+      "supports": "volumetric mean radius of Mars"
+    },
+    {
+      "url": "https://pubs.usgs.gov/of/2006/1204/Gravity/computations.pdf",
+      "title": "USGS Open-File Report 2006-1204, Gravity/computations.pdf",
+      "accessed": "2026-12-25",
+      "supports": "normal gravity of WGS 84 at the equator and the pole, for a test"
+    },
+    {
+      "url": "https://ddfe.curtin.edu.au/models/MGM2011/MGM2011_website_copy.pdf",
+      "title": "Mars Gravity Model 2011 (MGM2011)",
+      "accessed": "2026-12-25",
+      "supports": "Mars Geodetic Reference System: ellipsoid, J2 and normal gravity, for tests"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009539",
+      "title": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562)",
+      "accessed": "2026-12-25",
+      "supports": "standard gravity, p. 3; its effective radius and latitude, pp. 3, 4 and 8, for a test"
+    }
+  ]
+}

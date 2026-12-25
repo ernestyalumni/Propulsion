@@ -1,0 +1,18 @@
+{
+  "module": "cosmos_atmosphere::hydrostatic_layers",
+  "derivation": "documents/derivations/PlanetaryAtmospheres.md",
+  "sources": [
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009539",
+      "title": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562)",
+      "accessed": "2026-12-25",
+      "supports": "geopotential altitude, Eqs. (18) and (19), p. 8; pressure in a layer, Eqs. (33a) and (33b), p. 12, which the module replaces by one formula"
+    },
+    {
+      "url": "https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html",
+      "title": "Goldberg, What Every Computer Scientist Should Know About Floating-Point Arithmetic",
+      "accessed": "2026-12-25",
+      "supports": "Theorem 4, accurate ln(1 + x), the idea behind logarithm_quotient"
+    }
+  ]
+}
