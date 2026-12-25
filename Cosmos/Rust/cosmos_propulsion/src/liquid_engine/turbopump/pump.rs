@@ -120,8 +120,8 @@ impl<T: RealField> PumpCharacteristic<T>
 
   /// `GENERIC_CENTRIFUGAL`, an estimate for a pump without test data. Its
   /// efficiency curve follows that of the H-1 oxygen pump (NASA SP-8109 Fig.
-  /// 13) within 0.035. Its resistance at rest can be ten times too small for a
-  /// pump with an inducer.
+  /// 13) within 0.035. Its resistance at rest is a third of what NASA
+  /// TM-107318 uses for the first RL10 fuel stage, which has an inducer.
   pub fn generic_centrifugal() -> Self
   {
     let [shutoff_head_ratio, head_slope, shutoff_torque_ratio] =
@@ -446,7 +446,8 @@ mod tests
     Pump::new(design(), PumpCharacteristic::generic_centrifugal()).unwrap()
   }
 
-  /// Shapes that span the rocket pumps of NASA SP-8109 Fig. 13.
+  /// The generic shape, one like the H-1 oxygen pump, one like the first RL10
+  /// fuel stage, and one whose head rises with flow up to 0.75 of design flow.
   fn shapes() -> [PumpCharacteristic<f64>; 4]
   {
     [
