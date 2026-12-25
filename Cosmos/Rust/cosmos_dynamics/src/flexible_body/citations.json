@@ -1,0 +1,109 @@
+{
+  "module": "cosmos_dynamics::flexible_body",
+  "derivation": "documents/derivations/FlexibleBodySixDegreesOfFreedom.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/001-1-dynamic-systems-modeling-and-analysis.md",
+      "equations": ["1.68"],
+      "printed_pages": "28",
+      "supports": "transport theorem, from which the particle acceleration (3) of the note follows"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/001-1-dynamic-systems-modeling-and-analysis.md",
+      "equations": ["1.82", "1.85", "1.86", "1.87", "1.90"],
+      "printed_pages": "39-41",
+      "supports": "linear and angular momentum of a particle system about a moving point: equations (12) and (13) of the note"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/001-1-dynamic-systems-modeling-and-analysis.md",
+      "equations": ["1.107", "1.108"],
+      "printed_pages": "50",
+      "supports": "Lagrange's form of d'Alembert's principle, equation (4) of the note; with Problem 1.20(a), p. 58, it gives Kane's equations"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/006-6-rigid-body-dynamics.md",
+      "equations": ["6.42", "6.47"],
+      "printed_pages": "359-361",
+      "supports": "rotation of a rigid body about its centre of mass: the rigid limit of (8)"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.32", "8.36a", "8.37"],
+      "printed_pages": "499-500",
+      "supports": "frequencies 22.373 and 61.672 of a uniform free-free beam, a test"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.66a", "8.67", "8.69", "8.72"],
+      "printed_pages": "509-510",
+      "supports": "hub with a flexible appendage; (8.66a) leaves out the centrifugal force on the mode, note section 13"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": ["9.1a", "9.1b", "9.1c", "9.1d", "9.3a", "9.4"],
+      "printed_pages": "536-537",
+      "supports": "pendulum model of slosh in an accelerating rocket: the pole that the slosh spring (16) must reproduce, equation (17) of the note"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": ["9.23a", "9.24a", "9.25"],
+      "printed_pages": "557",
+      "supports": "hybrid coordinates of a hub with flexible appendages: the free frequency of a coupled mode, a test"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["5.26", "5.27", "6.45", "6.46"],
+      "printed_pages": "153, 188",
+      "supports": "Newton's and Euler's laws about a point that is not the centre of mass (Grubin's transformation): the rigid limit of (8)"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["6.41"],
+      "printed_pages": "186",
+      "supports": "Euler's equation with an inertia tensor that is constant in the body: the point where the variable-mass terms of note section 7 are missing"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["5.20", "5.21", "5.22"],
+      "printed_pages": "150",
+      "supports": "rocket equation, a test"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": ["4-6"],
+      "printed_pages": "101",
+      "supports": "rocket equation, a test"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/002-2-definitions-and-fundamentals.md",
+      "equations": ["2-13"],
+      "printed_pages": "32-33",
+      "supports": "thrust as momentum flux plus excess pressure at the exit, so that it is an external force on the vehicle"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19980210404",
+      "title": "F. O. Eke, Dynamics of Variable Mass Systems, NASA/CR-1998-208246",
+      "accessed": "2026-12-25",
+      "supports": "variable-mass terms from Kane's method, (3.6) p. 33 and (3.18) p. 37: equations (20) and (21) of the note; the uniformly burning cylinder (4.10)-(4.31) pp. 43-48, a test; the criterion for jet damping credited to Thomson, pp. 3-4"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19700010018",
+      "title": "L. Meirovitch, The General Motion of a Variable-Mass Flexible Rocket with Internal Flow, NASA CR-1528, 1970",
+      "accessed": "2026-12-25",
+      "supports": "momentum and angular-momentum balance of a moving control volume, (3)-(6) p. 6: equations (18) and (19) of the note; the flexible rocket (32)-(34) p. 15, which leaves out the flow terms in the elastic velocity"
+    }
+  ]
+}
