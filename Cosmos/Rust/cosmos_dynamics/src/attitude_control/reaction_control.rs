@@ -139,6 +139,7 @@ mod tests
 {
   use super::*;
 
+  /// The torques and times are chosen for the test.
   #[test]
   fn average_torque_is_odd_bounded_and_dead_near_zero()
   {
@@ -184,8 +185,9 @@ mod tests
   /// is a parabola, so each small step is exact and only the switching time is
   /// known to within a step.
   ///
-  /// The numbers make the pulse long against `tau`. The cycle is then reached
-  /// quickly, and the second term of the amplitude is 6 % of it.
+  /// The numbers are chosen for the test. They make the pulse, 0.8 s, about half
+  /// as long as `tau`. The cycle is then reached quickly, by a factor of 0.58 per
+  /// pulse (8.4), and the second term of the amplitude is 5 % of it.
   #[test]
   fn limit_cycle_has_the_derived_pulse_amplitude_and_period()
   {

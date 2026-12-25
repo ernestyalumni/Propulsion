@@ -215,6 +215,7 @@ mod tests
 {
   use super::*;
 
+  /// s, chosen for the tests.
   const SAMPLE_TIME: f64 = 0.02;
 
   fn response_from_samples(

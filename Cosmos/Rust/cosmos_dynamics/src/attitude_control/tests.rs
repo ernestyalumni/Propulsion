@@ -339,7 +339,7 @@ fn closed_loop_jacobian_has_the_designed_polynomial()
 }
 
 /// Section 5.5: a constant disturbance about a principal axis leaves the error
-/// `J k e = T_d`.
+/// `J k e = T_d`. The inertia is chosen for the test.
 #[test]
 fn constant_disturbance_leaves_the_predicted_error()
 {
@@ -518,6 +518,8 @@ fn slosh_and_bending_agree_with_the_contracts_particle_equations()
   }
 }
 
+/// The rigid bar of section 9.6 of the note with a slosh mass. Round numbers
+/// chosen for the test, not data of a vehicle.
 fn bar_with_slosh(
   slosh_mass: f64,
   station: f64,
