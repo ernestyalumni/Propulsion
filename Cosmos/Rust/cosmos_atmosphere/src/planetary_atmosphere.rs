@@ -310,6 +310,9 @@ impl<T: RealField> PlanetaryAtmosphere<T>
 }
 
 #[cfg(test)]
+mod golden_tests;
+
+#[cfg(test)]
 mod tests
 {
   use super::*;
