@@ -68,21 +68,38 @@ private:
   OrbitalMechanics::TwoBodyEOM eom_;
 };
 
-// Constant-mass translation: r_dot = v, v_dot = gravity(r) + thrust/mass.
+// Cannonball drag in a non-rotating atmosphere of constant density.
+// Acceleration is -1/2 rho Cd A / m |v| v, with v the inertial velocity.
+// Zero density, coefficient, or area contributes nothing. Mass stays constant.
+struct CannonballDrag
+{
+  double density_kg_m3{0.};
+  double coefficient{0.};
+  double area_m2{0.};
+};
+
+// Constant-mass translation:
+// r_dot = v, v_dot = gravity(r) + thrust/mass + drag(v).
 // Thrust is a CONSTANT VECTOR in the state frame, NOT body-frame thrust.
 // Mass is a model parameter, never an integrated state. No fuel consumption,
-// atmosphere, drag, rotating-frame terms, attitude, events, or guidance.
+// rotating-frame terms, attitude, events, or guidance.
 // Gravity is a value-type callable: Vector3 operator()(const State&) const.
 template<class Gravity>
 class PointMass
 {
 public:
-  PointMass(double mass_kg, Gravity gravity, Vector3 thrust_newtons = {})
-    : mass_kg_{mass_kg}, gravity_{std::move(gravity)}, thrust_newtons_{thrust_newtons}
+  PointMass(double mass_kg, Gravity gravity, Vector3 thrust_newtons = {},
+    CannonballDrag drag = {})
+    : mass_kg_{mass_kg}, gravity_{std::move(gravity)}, thrust_newtons_{thrust_newtons},
+      drag_{drag}
   {
     if (!std::isfinite(mass_kg_) || mass_kg_ <= 0.)
       throw std::invalid_argument("Vehicle mass must be finite and positive");
     detail::require_finite_vector(thrust_newtons_);
+    if (!std::isfinite(drag_.density_kg_m3) || drag_.density_kg_m3 < 0. ||
+        !std::isfinite(drag_.coefficient) || drag_.coefficient < 0. ||
+        !std::isfinite(drag_.area_m2) || drag_.area_m2 < 0.)
+      throw std::invalid_argument("Drag density, coefficient, and area must be finite and non-negative");
   }
 
   double mass_kg() const { return mass_kg_; }
@@ -91,9 +108,15 @@ public:
   {
     detail::require_finite_state(state);
     const Vector3 gravity = gravity_(state);
+    const double speed = std::sqrt(
+      state[3]*state[3] + state[4]*state[4] + state[5]*state[5]);
+    const double drag_scale = drag_.density_kg_m3 > 0. && drag_.coefficient > 0. &&
+        drag_.area_m2 > 0. && speed > 0.
+      ? -0.5*drag_.density_kg_m3*drag_.coefficient*drag_.area_m2/mass_kg_*speed
+      : 0.;
     State derivative{state[3], state[4], state[5], 0., 0., 0.};
     for (std::size_t i=0; i<3; ++i)
-      derivative[i+3] = gravity[i] + thrust_newtons_[i]/mass_kg_;
+      derivative[i+3] = gravity[i] + thrust_newtons_[i]/mass_kg_ + drag_scale*state[i+3];
     detail::require_finite_state(derivative);
     return derivative;
   }
@@ -102,6 +125,7 @@ private:
   double mass_kg_;
   Gravity gravity_;
   Vector3 thrust_newtons_;
+  CannonballDrag drag_;
 };
 
 } // namespace VehicleSimulation

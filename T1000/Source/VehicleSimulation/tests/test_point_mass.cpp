@@ -175,6 +175,48 @@ void mass()
   require(light.mass_kg() == 100., "Mass accessor");
 }
 
+const double not_a_number = std::numeric_limits<double>::quiet_NaN();
+const double infinity = std::numeric_limits<double>::infinity();
+
+void drag()
+{
+  // U.S. Standard Atmosphere 1976 sea-level density. The vehicle is a
+  // constant-mass cannonball in a non-rotating atmosphere.
+  const double density = 1.225;
+  const double coefficient = 1.;
+  const double area = 1.;
+  const double mass = 1000.;
+  const double k = 0.5*density*coefficient*area/mass;
+  const V::State initial{0., 0., 0., 100., 0., 0.};
+  const V::PointMass model{mass, V::UniformGravity{}, {},
+    V::CannonballDrag{density, coefficient, area}};
+  const auto derivative = model(0., initial);
+  near(derivative[3], -k*100.*100., 1e-12, "Hand drag acceleration");
+  near(derivative[0], 100., 0., "Drag does not change the velocity state");
+  const double end = 2.;
+  const auto actual = V::propagate(model, initial, 0., end,
+    V::IntegrationOptions{1e-12, 1e-12, 1e-3, 1000000});
+  const double factor = 1. + k*100.*end;
+  near(actual.states.back()[3], 100./factor, 1e-8, "Quadratic-drag speed");
+  near(actual.states.back()[0], std::log(factor)/k, 1e-6, "Quadratic-drag distance");
+  near(actual.states.back()[1], 0., 1e-9, "Drag stays on the velocity line");
+  const V::PointMass heavy{2.*mass, V::UniformGravity{}, {},
+    V::CannonballDrag{density, coefficient, area}};
+  near(heavy(0., initial)[3], 0.5*derivative[3], 1e-12, "Drag scales as 1/mass");
+  for (double value : {-1., not_a_number, infinity})
+  {
+    rejects<std::invalid_argument>([&]{
+      V::PointMass bad{mass, V::UniformGravity{}, {}, V::CannonballDrag{value, 1., 1.}};
+    });
+    rejects<std::invalid_argument>([&]{
+      V::PointMass bad{mass, V::UniformGravity{}, {}, V::CannonballDrag{1., value, 1.}};
+    });
+    rejects<std::invalid_argument>([&]{
+      V::PointMass bad{mass, V::UniformGravity{}, {}, V::CannonballDrag{1., 1., value}};
+    });
+  }
+}
+
 void time_interval()
 {
   const V::State initial{100., -200., 300., 7., -8., 9.};
@@ -189,9 +231,6 @@ void time_interval()
     require(reverse.times[n] < reverse.times[n-1], "Backward epochs decrease");
   check_closed_form(reverse, initial, 37., {1.5, -2., 2.69335});
 }
-
-const double not_a_number = std::numeric_limits<double>::quiet_NaN();
-const double infinity = std::numeric_limits<double>::infinity();
 
 void invalid_model()
 {
@@ -257,7 +296,7 @@ int main(int argc, char** argv)
 {
   const std::vector<std::pair<std::string, std::function<void()>>> cases{
     {"rhs", rhs}, {"coast", coast}, {"circular", circular}, {"thrust", thrust},
-    {"ballistic", ballistic}, {"mass", mass}, {"time", time_interval},
+    {"ballistic", ballistic}, {"mass", mass}, {"drag", drag}, {"time", time_interval},
     {"invalid_model", invalid_model}, {"invalid_run", invalid_run}, {"singularity", singularity}};
   try
   {
