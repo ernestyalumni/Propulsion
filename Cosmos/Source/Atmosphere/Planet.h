@@ -39,7 +39,7 @@ inline constexpr double earth_egm96_reference_radius {6378136.3};
 /// Fully normalized C20 of EGM96, tide free.
 inline constexpr double earth_egm96_normalized_c20 {-4.84165371736e-4};
 /// 2 pi 1.00273781191135448 / 86400 s, the rate of the Earth rotation angle,
-/// rad/s. Astrodynamics::earth_rotation_rate_iers holds the same number.
+/// rad/s. Astrodynamics::SatelliteModels has the same number.
 inline constexpr double earth_rotation_rate {7.292115146706979e-5};
 /// U.S. Standard Atmosphere 1976, p. 3, m/s^2.
 inline constexpr double earth_standard_gravity {9.80665};
