@@ -12,6 +12,9 @@ ADD_EXECUTABLE(Check
   Astrodynamics/Numerics_tests.cpp
   Astrodynamics/InitialOrbit_tests.cpp
   Astrodynamics/Sgp4_tests.cpp
+  Astrodynamics/RelativeMotion_tests.cpp
+  Astrodynamics/Ephemeris_tests.cpp
+  Astrodynamics/ForceModel_tests.cpp
   Numerical/ExponentiationBySquaring_tests.cpp
   Propulsion/SolidRocketMotor/Components_tests.cpp
   Propulsion/SolidRocketMotor/Systems_tests.cpp

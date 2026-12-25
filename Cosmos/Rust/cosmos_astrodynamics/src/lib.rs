@@ -2,12 +2,15 @@
 //! Positions are in the caller's length unit. Angles are radians.
 
 pub mod covariance;
+pub mod ephemeris;
 pub mod estimation;
+pub mod force;
 pub mod frames;
 pub mod geopotential;
 pub mod iod;
 pub mod numerics;
 pub mod propagation;
+pub mod relative;
 pub mod sgp4;
 
 use std::f64::consts::PI;
