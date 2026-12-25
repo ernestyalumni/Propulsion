@@ -1,0 +1,84 @@
+{
+  "module": "cosmos_dynamics::attitude_control",
+  "derivation": "documents/derivations/ThrustVectorControl.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/005-5-rotational-kinematics.md",
+      "equations": ["5.34", "5.38"],
+      "printed_pages": "335-338",
+      "supports": "the scalar-last quaternion and its rotation matrix, for the adapter to the scalar-first order of the library"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/007-7-rotational-maneuvers-and-attitude-control.md",
+      "equations": ["7.65", "7.69", "7.70", "7.72c", "7.72d", "7.73", "7.74", "7.75a", "7.78", "7.79", "7.98", "7.99", "7.100"],
+      "printed_pages": "426-433, 438-439",
+      "supports": "attitude error quaternion, quaternion feedback with gyroscopic decoupling, eigenaxis theorem, gains 2 omega_n^2 and 2 zeta omega_n, Lyapunov function; the sign function and the torque saturation that are replaced here; test data of Problem 7.14"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/007-7-rotational-maneuvers-and-attitude-control.md",
+      "equations": ["7.171", "7.172a", "7.172b", "7.172c"],
+      "printed_pages": "479, 482",
+      "supports": "relay with deadband and hysteresis and its limit cycle; (7.172b) and (7.172c) are dimensionally wrong as printed and are rederived in the note; pulse-width modulation of jets"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/002-2-dynamic-systems-control.md",
+      "equations": ["2.30", "2.33", "2.34", "2.53", "2.54", "2.59", "2.60"],
+      "printed_pages": "136-140, 156-157",
+      "supports": "generalized second-order filter, depth of a notch, frequencies of its largest phase; delay of sample and hold; bilinear map with and without prewarping"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": ["9.1a", "9.1d", "9.2", "9.3a", "9.3b", "9.4"],
+      "printed_pages": "536-537",
+      "supports": "planar vehicle with thrust-vector control and one slosh pendulum, the check of the planar model"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/018-18-thrust-vector-control.md",
+      "printed_pages": "683",
+      "supports": "roll control needs at least two vectorable nozzles; two nozzles turn in parallel for pitch and yaw and differentially for roll"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["10.74"],
+      "printed_pages": "415",
+      "supports": "attitude gains by pole placement from a natural frequency and a damping ratio"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20205010340",
+      "title": "Analytical Investigation of Propellant Slosh Stability Boundary on a Space Vehicle, J. Pei, NASA",
+      "accessed": "2026-12-25",
+      "supports": "the interval of slosh-mass stations that attitude control destabilizes, (38)-(39); independent check of (9.9) of the note"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20180001141",
+      "title": "Practical Methodology for the Inclusion of Nonlinear Slosh Damping in the Stability Analysis of Liquid-Propelled Space Vehicles, J. A. Ottander, R. A. Hall, J. F. Powers, NASA",
+      "accessed": "2026-12-25",
+      "supports": "the same interval, (22)-(23)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19700030458",
+      "title": "Effects of Structural Flexibility on Launch Vehicle Control Systems, NASA SP-8036, 1970",
+      "accessed": "2026-12-25",
+      "supports": "gain margin of 6 dB and phase margin of 40 degrees to begin a design with, p. 27"
+    },
+    {
+      "url": "https://ccrma.stanford.edu/~jos/svf/svf.html",
+      "title": "Digital State-Variable Filters, J. O. Smith III",
+      "accessed": "2026-12-25",
+      "supports": "state-variable filter with trapezoidal integrators, the form of the discrete second-order filter"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/SpaceX_Super_Heavy",
+      "title": "SpaceX Super Heavy, Wikipedia",
+      "accessed": "2026-12-25",
+      "supports": "33 engines, thirteen of them with gimbal actuators: the capacity of a cluster and the engine count of the tests"
+    }
+  ]
+}

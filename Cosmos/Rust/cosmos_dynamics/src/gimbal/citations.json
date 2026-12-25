@@ -1,0 +1,25 @@
+{
+  "module": "cosmos_dynamics::gimbal",
+  "derivation": "documents/derivations/ThrustVectorControl.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "printed_pages": "425-427",
+      "supports": "second-order actuator with a deflection and a rate limiter; direction, force and moment of the thrust of a gimbaled nozzle; typical limits of 10 deg and 100 deg/s"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/018-18-thrust-vector-control.md",
+      "printed_pages": "674, 679-680",
+      "supports": "gimbal range of liquid engines (Table 18-1); operational angle of 10.5 deg, largest angular velocity of 20 deg/s and angular acceleration of 30 rad/s^2 of the Space Shuttle main engine gimbal (Table 18-2), used in the tests"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": ["9.6"],
+      "printed_pages": "536, 539-540",
+      "supports": "the alternative servo model, a lag in series with a resonance, which is not used; the inertia of the engine is neglected"
+    }
+  ]
+}
