@@ -182,18 +182,21 @@ pub fn separated_thrust_coefficient<T: RealField>(
 /// Whether the law asks for no more than a normal shock at every station a
 /// choked nozzle can produce, Eq. (4.7). One check at the lowest separation
 /// Mach number covers all. Stark's law meets the bound with equality at Mach 1,
-/// so the comparison allows the square root of the machine epsilon.
+/// so the comparison allows the square root of the machine epsilon. The root is
+/// no less than one, but near gamma = 1 rounding can put it below.
 pub fn admitted_by_normal_shock<T: RealField>(
   criterion: &SeparationCriterion<T>,
   heat_capacity_ratio: T,
 ) -> bool
 {
   let gamma = heat_capacity_ratio;
+  let one = T::one();
   let mach =
-    separation_mach_number(criterion, critical_pressure_ratio(gamma), gamma);
+    separation_mach_number(criterion, critical_pressure_ratio(gamma), gamma)
+      .maximum(one);
   separation_pressure_ratio(criterion, mach)
     * normal_shock_pressure_ratio(mach, gamma)
-    >= T::one() - T::machine_epsilon().square_root()
+    >= one - T::machine_epsilon().square_root()
 }
 
 #[cfg(test)]
@@ -478,6 +481,8 @@ mod tests
       assert!(admitted_by_normal_shock(&SeparationCriterion::stark(), gamma));
       assert!(admitted_by_normal_shock(&single, gamma as f32));
     }
+    // the root is nearly double as gamma tends to one, and loses half its digits
+    assert!(admitted_by_normal_shock(&SeparationCriterion::stark(), 1.0001));
   }
 
   /// With an admissible law and lambda >= 1/2 the separated thrust stays

@@ -179,10 +179,12 @@ impl<T: RealField> NozzleExpansion<T>
     {
       return Err(NozzleError::PressureRatioNotSupersonic);
     }
+    // At r = pi* both are one, and rounding can give a little less.
+    let one = T::one();
     let exit_mach_number =
-      mach_number_at_pressure_ratio(ambient_pressure_ratio, gamma);
+      mach_number_at_pressure_ratio(ambient_pressure_ratio, gamma).maximum(one);
     Ok(Self {
-      expansion_ratio: area_ratio_at_mach(exit_mach_number, gamma),
+      expansion_ratio: area_ratio_at_mach(exit_mach_number, gamma).maximum(one),
       heat_capacity_ratio,
       exit_mach_number,
       exit_pressure_ratio: ambient_pressure_ratio,
@@ -522,6 +524,23 @@ mod tests
           assert!(at(factor) < optimum);
         }
       }
+    }
+  }
+
+  /// At the critical pressure ratio the matched nozzle is a bare throat, and
+  /// `new` accepts the area ratio it reports.
+  #[test]
+  fn an_expansion_matched_at_the_critical_ratio_is_a_bare_throat()
+  {
+    for index in 1..4000
+    {
+      let gamma = 1.0 + 1.0e-3 * index as f64;
+      let throat = matched(critical_pressure_ratio(gamma), gamma);
+      let (mach, area_ratio) =
+        (throat.exit_mach_number(), throat.expansion_ratio());
+      assert!((1.0..1.0 + 1.0e-6).contains(&mach));
+      assert!((1.0..1.0 + 1.0e-12).contains(&area_ratio));
+      assert!(NozzleExpansion::new(area_ratio, gamma).is_ok());
     }
   }
 
