@@ -1,0 +1,18 @@
+{
+  "module": "cosmos_numerical::random",
+  "derivation": "documents/derivations/WindAndFlightCondition.md",
+  "sources": [
+    {
+      "url": "https://www.thesalmons.org/john/random123/papers/random123sc11.pdf",
+      "title": "J. K. Salmon, M. A. Moraes, R. O. Dror and D. E. Shaw, Parallel random numbers: as easy as 1, 2, 3, SC 2011",
+      "accessed": "2026-12-25",
+      "supports": "sections 4.2 and 4.3: the S-box, the swap, the multipliers, the Weyl key schedule and its 64-bit constants, seven rounds against ten"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/DEShawResearch/random123/main/tests/kat_vectors",
+      "title": "Random123, tests/kat_vectors, lines philox4x32 7 and philox4x32 10",
+      "accessed": "2026-12-25",
+      "supports": "the six known answers of the tests, which settle the order of the words and the 32-bit key increments"
+    }
+  ]
+}

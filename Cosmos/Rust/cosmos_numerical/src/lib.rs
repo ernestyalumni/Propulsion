@@ -16,4 +16,5 @@ pub mod interpolation;
 pub mod linear_algebra;
 pub mod ode;
 pub mod quadrature;
+pub mod random;
 pub mod root_finding;
