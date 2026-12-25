@@ -205,7 +205,8 @@ lambda = atan2(y, x)
 
 The altitude formula is `|t|` times the length of `(Q_p/a², Q_z/b²)` with the
 sign of t, negative inside. At a pole `c = 0` and phi is exactly ±pi/2.
-Longitude is 0 on the axis.
+The axis has no longitude, and the code returns 0 there. It has to test for the
+axis, because `atan2(0, -0)` is pi.
 
 *The one degenerate set.* When `Z = 0` and `P <= e²` the start is not positive.
 The nearest points are two, mirror images across the equator. Take the northern
@@ -246,7 +247,7 @@ Earth and Mars. The code takes a fixed eight. To first order
 
 Earth's 9.6 m is the neglected J4. Mars is different in kind: the IAU spheroid
 fits the topography, not a level surface. At latitudes 30°, 45° and 90° the
-level surface lies 0.56, 1.11 and 2.21 km above that spheroid. With a scale
+level surface lies 0.57, 1.13 and 2.21 km above that spheroid. With a scale
 height near 11 km, reading an atmosphere at the IAU altitude makes the air 5, 10
 and 18 % too thin. `Planet::mars()` keeps the IAU shape, because map coordinates
 use it. `with_level_flattening()` returns the same planet with `f = f_level`,
@@ -279,16 +280,28 @@ neglected (2, 2) harmonic alone raises and lowers it by
 | Cbar20 | −8.7502113235452894e-4 at 3 396 000 m | GMM-3 |
 | J2 at a | 1.9563878149e-3 | section 2.1 |
 | Omega | 350.891982443297°/day = 7.088218070e-5 rad/s | IAU 2015, same file |
-| g0 | GM/R_m² = 3.727866 m/s², R_m = 3 389 500 m | R_m: NASA Mars fact sheet |
+| g0, r0 | 3.7187 m/s², 3 380 500 m | derived below |
+| mean radius | 3 389 500 m | NASA Mars fact sheet; no formula here uses it |
 
 The gravity and rotation constants of Earth equal those of
 `cosmos_astrodynamics`, which uses 6 378 136.3 m and 1/298.257 for its
 ellipsoid. `J2 a²` is the same in both, so the accelerations agree; altitudes
 differ by 0.7 m.
 
-Mars has no conventional standard gravity. The value above is the attraction at
-the volumetric mean radius. Used with `effective_radius = R_m` it makes
-`g0 (R_m/(R_m + z))²` equal to `GM/(R_m + z)²` exactly.
+**Standard gravity of Mars.** Mars has no conventional value, so one is made
+here in the way USSA76 made the Earth's: gravity *with rotation*, and
+`r0 = -2 g/(dg/dz)`, at one middle latitude of the level surface (assumptions P5
+and P6 below). At latitude 45° the field above gives 3.718704 m/s² and
+3 380 496 m. The Mars Geodetic Reference System, whose gravity formula is
+independent of this field, gives 3.72029 m/s² on its own ellipsoid. That is
+0.75 km lower at this latitude, and the gradient makes it 3.71865 at ours. Over
+the level surface g runs from 3.7070 at the equator to 3.7301 at the poles, so
+one g0 is good to 0.31 %.
+
+The attraction at the mean radius, `GM/R_m² = 3.72787 m/s²`, is not a
+substitute. It leaves out the centrifugal part and is 0.25 % too great, which
+lowers the pressure of a 200 K column by 0.5 % at 20 km, 1 % at 40 km and 2.8 %
+at 120 km.
 
 ## 3. The gas
 
@@ -386,7 +399,8 @@ the centrifugal part.
 **Assumption P6.** `g(z) = g0 (r0/(r0 + z))²`. The effective radius r0 is chosen
 to match g and its gradient, `r0 = -2 g/(dg/dz)`, so it is not a geometric
 radius. USSA76 takes g0 = 9.80665 m/s² and r0 = 6 356 766 m, for latitude
-45.5425°. `Planet::earth()` gives 9.80674 m/s² and 6 356 452 m there.
+45.5425°. `Planet::earth()` gives 9.80674 m/s² and 6 356 452 m there. Section
+2.6 makes the pair of Mars in the same way.
 
 Define `H = (1/g0) * integral of g dz` from 0 to z. Then `g0 dH = g dz` and
 
@@ -493,9 +507,10 @@ stay in balance, so the hook takes a constant.
 The gas, r0, kappa, and at most 16 layers, each with its base H_b, lapse rate
 L_b, base temperature T_b and base pressure p_b. The layer of an altitude is the
 last one whose base is not above it, found by bisection. Below the first base
-the first layer is extended downward. Where an extended layer would have a
-negative temperature the result is not a number. An altitude that is not a
-number selects the first layer and gives not a number.
+the first layer is extended downward. Where an extended layer is colder than
+absolute zero its temperature comes back negative and its pressure is not a
+number. An altitude that is not a number selects the first layer and gives not a
+number.
 
 `HydrostaticLayers::new` takes `(H_b, L_b)` pairs, as USSA76 gives them.
 `through_temperatures` takes points `(H_i, T_i)`, computes
@@ -561,7 +576,7 @@ written so that a not-a-number fails it.
 | `from_composition` | a negative fraction; a sum farther than 1e-3 from 1; a component's M or gamma as above |
 | `with_vibrational_modes` | more than 4 modes; theta or weight not positive |
 | `HydrostaticLayers::new`, `through_temperatures` | g0, r0 or p not positive; 0 or more than 16 layers; bases that do not increase; a temperature at a base or point not positive (a lapse rate in K/km); a lapse rate not finite |
-| `with_pressure_at` | a pressure not positive and finite |
+| `with_pressure_at` | a pressure not positive and finite; an altitude where the column has none |
 | `PlanetaryAtmosphere::new` | 0 or more than 47 nodes; more than 16 points of M; altitudes that do not increase from the joint (kilometres); T not positive; M outside (0, 1); a density not below the one beneath it; a joint where the layers have no positive temperature and density |
 | `with_density_multiplier` | negative or not finite |
 
@@ -603,8 +618,9 @@ The first layer extended downward is the standard's own rule to −5 km (p. 12).
 0.999971, 0.999941, 0.999909, 0.999870, 0.999829, 0.999786, 0.999741, 0.999694,
 0.999641, 0.999579. The standard's main tables leave this correction out below
 86 km and tell the reader to apply it (p. 9). It is applied here. So between 80
-and 86 km T and lambda are the printed values times M/M0, at most 4.2e-4 lower;
-p, rho and a are the printed ones.
+and 86 km T and lambda are the printed values times M/M0, at most 4.2e-4 lower.
+The viscosity follows T and is at most 3.7e-4 lower. p, rho and a are the
+printed ones.
 
 *Reading Table I.* Its temperatures and densities are rounded but its pressures
 in millibars are truncated: in 26 of 27 rows compared, the exact pressure lies 0
@@ -798,5 +814,6 @@ and node temperatures are kinetic.
   error of the planet model: 6e-4 of gravity, and 0.6 km in the zero of
   altitude.
 - A latitude-dependent geopotential altitude. H uses one g0 and one r0, so at
-  the equator and the poles it is off by up to 0.27 %.
+  the equator and the poles it is off by up to 0.27 % on Earth and 0.31 % on
+  Mars.
 - Dissociation in gamma, viscosity and speed of sound above 86 km.

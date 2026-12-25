@@ -48,6 +48,14 @@ pub const MARS_POLAR_RADIUS: f64 = 3_376_200.0;
 pub const MARS_ROTATION_DEGREES_PER_DAY: f64 = 350.891982443297;
 /// Volumetric mean radius of Mars, m. NASA Mars fact sheet.
 pub const MARS_MEAN_RADIUS: f64 = 3_389_500.0;
+/// Standard gravity of Mars, m/s^2: gravity with rotation at latitude 45
+/// degrees on the level surface of the field above. Mars has no conventional
+/// value; this one is made as the U.S. Standard Atmosphere made the Earth's.
+/// Derivation, section 2.6.
+pub const MARS_STANDARD_GRAVITY: f64 = 3.7187;
+/// The radius r0 = -2 g / (dg/dz) at the same place, m, the partner of
+/// `MARS_STANDARD_GRAVITY` in a geopotential altitude. Not a geometric radius.
+pub const MARS_EFFECTIVE_RADIUS: f64 = 3_380_500.0;
 
 const SECONDS_PER_DAY: f64 = 86_400.0;
 
@@ -99,7 +107,7 @@ pub struct GeodeticPosition<T: RealField>
   /// Angle of the ellipsoid's normal above the equatorial plane, rad.
   pub latitude: T,
   /// Angle about +Z from the x axis of the frame of the given components, rad,
-  /// in (-pi, pi]; 0 on the axis.
+  /// in [-pi, pi]; 0 on the axis.
   pub longitude: T,
   /// Distance to the ellipsoid, m, negative inside it.
   pub altitude: T,
@@ -186,8 +194,8 @@ impl<T: RealField> Planet<T>
   /// the poles. Use `Planet::mars().with_level_flattening()` when altitude
   /// feeds an atmosphere.
   ///
-  /// Mars has no conventional standard gravity: this is GM / R^2 at the mean
-  /// radius, so the matching effective radius is `MARS_MEAN_RADIUS`.
+  /// The effective radius that belongs to its standard gravity is
+  /// `MARS_EFFECTIVE_RADIUS`.
   pub fn mars() -> Self
   {
     let flattening =
@@ -205,8 +213,7 @@ impl<T: RealField> Planet<T>
       flattening: T::from_f64(flattening),
       second_zonal_harmonic: T::from_f64(second_zonal_harmonic),
       rotation_rate: T::from_f64(rotation_rate),
-      standard_gravity: T::from_f64(
-        MARS_GRAVITATIONAL_PARAMETER / (MARS_MEAN_RADIUS * MARS_MEAN_RADIUS)),
+      standard_gravity: T::from_f64(MARS_STANDARD_GRAVITY),
     }
   }
 
@@ -354,9 +361,18 @@ pub fn geodetic_position<T: RealField>(
 
   let normal_length = (normal_equatorial * normal_equatorial
     + normal_axial * normal_axial).square_root();
+  // The axis has no longitude. Zeros carry a sign, and atan2(0, -0) is pi.
+  let longitude = if equatorial == zero
+  {
+    zero
+  }
+  else
+  {
+    position[1].arctangent_2(position[0])
+  };
   GeodeticPosition {
     latitude: normal_axial.arctangent_2(normal_equatorial),
-    longitude: position[1].arctangent_2(position[0]),
+    longitude,
     altitude: a * (s - axis_ratio * axis_ratio) * normal_length,
   }
 }
@@ -603,23 +619,62 @@ mod tests
     }
   }
 
+  /// Gravity with rotation along the normal, and -2 g / (dg/dz), at a latitude
+  /// on the reference ellipsoid of a planet.
+  fn standard_gravity_and_effective_radius(
+    planet: &Planet<f64>, latitude: f64) -> (f64, f64)
+  {
+    let up = east_north_up(
+      &GeodeticPosition { latitude, longitude: 0.0, altitude: 0.0 })[2];
+    let gravity = |altitude: f64| {
+      -dot(&apparent_gravity(planet, &at(planet, latitude, 0.0, altitude)),
+        &up)
+    };
+    let gradient = (gravity(100.0) - gravity(-100.0)) / 200.0;
+    (gravity(0.0), -2.0 * gravity(0.0) / gradient)
+  }
+
   /// The standard atmosphere takes g0 and its effective radius at 45.5425
   /// degrees north. This planet has them there.
   #[test]
   fn standard_gravity_and_effective_radius_belong_to_45_5_degrees()
   {
     let planet = Planet::<f64>::earth();
-    let latitude = degrees(45.5425);
-    let up = east_north_up(
-      &GeodeticPosition { latitude, longitude: 0.0, altitude: 0.0 })[2];
-    let gravity = |altitude: f64| {
-      -dot(&apparent_gravity(&planet, &at(&planet, latitude, 0.0, altitude)),
-        &up)
-    };
-    let gradient = (gravity(100.0) - gravity(-100.0)) / 200.0;
-    let effective_radius = -2.0 * gravity(0.0) / gradient;
-    assert!((gravity(0.0) / 9.80665 - 1.0).abs() < 1.0e-5);
+    let (gravity, effective_radius) =
+      standard_gravity_and_effective_radius(&planet, degrees(45.5425));
+    assert!((gravity / planet.standard_gravity - 1.0).abs() < 1.0e-5);
     assert!((effective_radius / 6_356_766.0 - 1.0).abs() < 1.0e-4);
+  }
+
+  /// Those of Mars are made in the same way at 45 degrees. Leaving the rotation
+  /// out, as GM / R^2 does, makes the first 0.25 % too great and the air 1 %
+  /// too thin at 40 km.
+  #[test]
+  fn standard_gravity_of_mars_contains_the_rotation()
+  {
+    let level = Planet::<f64>::mars().with_level_flattening();
+    let (gravity, effective_radius) =
+      standard_gravity_and_effective_radius(&level, degrees(45.0));
+    // The constants are rounded to five digits.
+    assert!((gravity / level.standard_gravity - 1.0).abs() < 2.0e-6);
+    assert!((effective_radius - MARS_EFFECTIVE_RADIUS).abs() < 10.0);
+
+    let still = Planet { rotation_rate: 0.0, ..level };
+    let (attraction, _) =
+      standard_gravity_and_effective_radius(&still, degrees(45.0));
+    assert!((attraction / level.standard_gravity - 1.0023).abs() < 1.0e-4);
+
+    // Gravity of the Mars Geodetic Reference System at 45 degrees by
+    // Somigliana's formula, taken to the greater height of this surface with
+    // the gradient -2 g / r0.
+    let reference = mars_geodetic_reference_system();
+    let (a, b) = (reference.equatorial_radius, reference.polar_radius());
+    let normal_gravity = (a * MGRS_EQUATORIAL_GRAVITY
+      + b * MGRS_POLAR_GRAVITY) / (2.0 * (a * a + b * b)).sqrt();
+    let height = 0.5 * (level.equatorial_radius - a + level.polar_radius() - b);
+    let expected =
+      normal_gravity * (1.0 - 2.0 * height / MARS_EFFECTIVE_RADIUS);
+    assert!((expected / level.standard_gravity - 1.0).abs() < 2.0e-5);
   }
 
   #[test]
@@ -666,8 +721,12 @@ mod tests
       let r = [0.0, 0.0, sign * (planet.polar_radius() + 250.0)];
       let pole = geodetic_position(&planet, &r);
       assert_eq!(pole.latitude, sign * FRAC_PI_2);
-      assert_eq!(pole.longitude, 0.0);
       assert!((pole.altitude - 250.0).abs() < 2.0e-9);
+      // Whatever the signs of the zeros.
+      for (x, y) in [(0.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (-0.0, -0.0)]
+      {
+        assert_eq!(geodetic_position(&planet, &[x, y, r[2]]).longitude, 0.0);
+      }
     }
     let r = [0.0, -(planet.equatorial_radius - 40.0), 0.0];
     let equator = geodetic_position(&planet, &r);
@@ -869,7 +928,10 @@ mod tests
     assert!((1.0 / mars.flattening - 169.89444).abs() < 1.0e-5);
     assert!((mars.second_zonal_harmonic - 1.9563878149e-3).abs() < 1.0e-13);
     assert!((mars.rotation_rate - 7.088218070e-5).abs() < 1.0e-14);
-    assert!((mars.standard_gravity - 3.727866).abs() < 1.0e-6);
+    // The mean radius belongs to a sphere of the volume of the spheroid.
+    let volumetric =
+      (mars.equatorial_radius.powi(2) * mars.polar_radius()).cbrt();
+    assert!((volumetric - MARS_MEAN_RADIUS).abs() < 50.0);
   }
 
   #[test]

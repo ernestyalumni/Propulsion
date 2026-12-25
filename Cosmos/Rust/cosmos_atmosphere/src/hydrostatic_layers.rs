@@ -279,8 +279,9 @@ impl<T: RealField> HydrostaticLayers<T>
   /// r0 of the geopotential altitude, m.
   pub fn effective_radius(&self) -> T { self.effective_radius }
 
-  /// Temperature and pressure at a geopotential altitude in m. Not a number
-  /// where the first or the last layer extends to a negative temperature.
+  /// Temperature and pressure at a geopotential altitude in m. Where the first
+  /// or the last layer extends below absolute zero the temperature is negative
+  /// and the pressure is not a number.
   pub fn state(&self, geopotential_altitude: T) -> HydrostaticState<T>
   {
     let layer = last_not_above(
@@ -309,8 +310,7 @@ mod tests
 {
   use super::*;
   use crate::gas::{SutherlandViscosity, AVOGADRO_CONSTANT, MOLAR_GAS_CONSTANT};
-  use crate::planet::{
-    gravitational_acceleration, Planet, MARS_MEAN_RADIUS};
+  use crate::planet::{gravitational_acceleration, Planet};
   use cosmos_numerical::ode::runge_kutta::classical_4::runge_kutta_4_step;
 
   fn gas(molar_mass: f64) -> PerfectGas<f64>
@@ -446,16 +446,18 @@ mod tests
   fn geopotential_altitude_belongs_to_an_inverse_square_field()
   {
     let mars = Planet { second_zonal_harmonic: 0.0, ..Planet::<f64>::mars() };
+    let radius = mars.equatorial_radius;
+    let gravity_at = |z: f64|
+      -gravitational_acceleration(&mars, &[radius + z, 0.0, 0.0])[0];
     for z in [-7.0e3, 0.0, 3.0e4, 1.2e5]
     {
       let step = 10.0;
-      let slope = (geopotential_altitude(MARS_MEAN_RADIUS, z + step)
-        - geopotential_altitude(MARS_MEAN_RADIUS, z - step)) / (2.0 * step);
-      let position = [MARS_MEAN_RADIUS + z, 0.0, 0.0];
-      let gravity = -gravitational_acceleration(&mars, &position)[0];
-      assert!((mars.standard_gravity * slope / gravity - 1.0).abs() < 1.0e-10);
-      let there_and_back = geometric_altitude(
-        MARS_MEAN_RADIUS, geopotential_altitude(MARS_MEAN_RADIUS, z));
+      let slope = (geopotential_altitude(radius, z + step)
+        - geopotential_altitude(radius, z - step)) / (2.0 * step);
+      assert!(
+        (gravity_at(0.0) * slope / gravity_at(z) - 1.0).abs() < 1.0e-10);
+      let there_and_back =
+        geometric_altitude(radius, geopotential_altitude(radius, z));
       assert!((there_and_back - z).abs() < 1.0e-9);
     }
   }
