@@ -69,6 +69,13 @@ value and unit in the comment.
   body to inertial, `q2 q1` applying `q1` first (story 08). Wie is scalar-last:
   convert through a named adapter, never in passing.
 - **Angular velocity** is that of B relative to I, in body components.
+- **Chamber pressure** `p_c` is the stagnation pressure at the nozzle entrance,
+  absolute. The pressure at the injector face is a result and may lie on either
+  side of it: 3 percent above for injection at rest, 2 percent below in a
+  gas-gas injector whose jets carry momentum.
+- **Mixture ratio** is oxidizer over fuel by mass, of the whole engine. In a
+  full-flow engine the two streams that meet at the injector are themselves
+  mixtures, so their ratio is a different number with a different name.
 - **Gimbal.** Deflections `(pitch, yaw)` turn the thrust direction from `+x` by
   a right-handed rotation about `+y` and then about `+z`:
   `d = (cos p cos y, cos p sin y, -sin p)`.
