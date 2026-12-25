@@ -211,7 +211,9 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
   }
 
   // Velocities: (33). The arms are those of the actual particles, not of the
-  // fitted ones, which keeps the angular momentum exact.
+  // fitted ones, which keeps the angular momentum exact. The part can follow
+  // the velocity of the parent's O exactly, so only the rest is fitted: at
+  // orbital speed the rotation would lose four digits.
   let rotation = rotation_matrix(&quaternion);
   let deformed = integrals.at(&displacement);
   let mass_matrix = MassMatrixFactorization::factorize(&integrals, &deformed)
@@ -219,7 +221,9 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
   let momentum = weighted_moments(part_particles, |index| {
     let arm = transpose_vector_product(
       &rotation, &subtract(&actual_position(index), &origin));
-    let velocity = parent_particles[index].point().inertial_velocity(parent);
+    let velocity = matrix_vector_product(
+      &parent_rotation,
+      &parent_particles[index].point().relative_velocity(parent));
     (arm, transpose_vector_product(&rotation, &velocity))
   });
   let motion = mass_matrix.solve(&momentum)
@@ -228,7 +232,8 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
   Ok(FlexibleState
   {
     position: add(&parent.position, &origin),
-    velocity: matrix_vector_product(&rotation, &motion.linear),
+    velocity: add(
+      &parent.velocity, &matrix_vector_product(&rotation, &motion.linear)),
     quaternion,
     angular_velocity: motion.angular,
     generalized_displacement: displacement,

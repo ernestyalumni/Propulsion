@@ -571,11 +571,12 @@ J_c being the inertia about the centre of mass. (22) gives
 −(J'_m + ṁ⟨e, e⟩) ω + 2 c × (ω × q), with J'_m = −ṁ⟨a, a⟩, once a_O is eliminated from
 (8). The two agree if 2⟨c, q⟩ω = 2 c × (ω × q). The left side is
 2(c · q)ω − c (q · ω) − q (c · ω), the right side 2(c · q)ω − 2 q (c · ω), and c ∥ q
-makes them equal. For the velocity, V_b changes by ω × (c₃ − c₂) at the release,
-c₃ − c₂ = δm (c − e)/m, while c moves by δm (c − a)/m in the body. The difference is
-−ω × q/m. The turning of q/m with the hull in (26b) adds the same again: together
-−2 ω × q/m, the Coriolis force of (22). The rest of the change of V_b,
-−ω̇ × c − ω × (ω × c), is in (8) already.
+makes them equal. For the velocity, that of the centre of mass changes by
+ω × (c₃ − c₂) at the release, c₃ − c₂ = δm (c − e)/m, while in the whole cycle c
+moves by δm (c − a)/m in the body. V_b is the first less ω × c, so it changes by
+the difference, −ω × q/m. The turning of q/m with the hull in (26b) adds the same
+again: together −2 ω × q/m, the Coriolis force of (22). The rest of the change of
+V_b, −ω̇ × c − ω × (ω × c), is in (8) already.
 
 A script outside the repository (NumPy 2.5.5) confirms that one cycle approaches
 (8) with (22) at first order in δm, for ω and for V.
@@ -731,6 +732,14 @@ axes, solve
 
   𝓜_A(ξ) (V_A, ω_A, ξ̇) = (Σ m v, Σ m p^A × v, Σ m Ψᵀ v).   (33)
 
+Take ẋ_O of the parent out of the v_k first and add it to the V_A that results. A
+uniform velocity v₀ is the admissible motion (v₀, 0, 0), and the minimum over x_A
+makes Σ m e = 0, so the right side it adds, (m v₀, Σ m p^A × v₀, Σ m Ψᵀ v₀), is
+exactly 𝓜_A (v₀, 0, 0). In exact arithmetic nothing changes. In floating point the
+rotation is saved: with v₀ left in, ω_A has an error of about ε v₀/ℓ. For
+v₀ = 7.8 km/s and ℓ = 10 m that is 10⁻¹³ rad/s in double precision and 5 × 10⁻⁵ rad/s
+in single precision.
+
 **Theorem.** (a) The part has exactly the linear momentum and the angular momentum
 that its particles had, however bad the fit. (b) If the fit is exact (e = 0), (33)
 is the orthogonal projection of the actual velocities on the velocities the part
@@ -818,6 +827,14 @@ flight.
 
 Names are the same in Rust and C++. Everything takes and returns SI units and body
 components unless it says otherwise. N ≥ 1 in C++.
+
+The languages differ where they must. A checked constructor is `new` in Rust and
+returns a `Result`; in C++ it is `make`, host only, and throws
+`std::invalid_argument`. A function that can fail and runs inside a kernel returns an
+`Option` or a `Result` in Rust. In C++ it takes the place for its result as the last
+argument, returns `true` or `FlexibleBodyError::None`, and leaves that place alone when
+it fails: `factorize`, `solve`, `accelerations`, `runge_kutta_4_step`, `add_exhaust`,
+`separated_state`. Lists of particles are a pointer and a count in C++.
 
 **How the pieces fit.** Sum the particles of the empty and of the full vehicle into
 two sets of integrals, A and B, with the same origin, axes and shapes. At the fill
@@ -945,6 +962,16 @@ two change no legal result: another starting attitude for the fit (32), and writ
 unit shape of a slosh coordinate instead of adding it, where every other shape is zero.
 The upper triangle of A is not read by the factorization, so it has a test of its own.
 
-Golden vectors for the twin, emitted by C++: the integrals and `at(η)` for the
-particles of test 1, `accelerations`, a trajectory with every load, and
-`separated_state`.
+**Golden vectors.** `Cosmos/Rust/tools/emit_flexible_body_golden.cpp` writes them from
+the C++ twin, which was written from this note and not from the Rust. Each table holds
+random inputs with the results. Rust recomputes the results and compares every physical
+quantity on its own scale.
+
+| Table | Content | Tolerance |
+|---|---|---|
+| `sections` | `point`, `ring_of_particles`, `slosh_point` | 10⁻¹⁵ |
+| `integrals` | `from_particles`, `blend`, `at`: every field | 10⁻¹⁴ |
+| `loads` | every load of §6 and §7, the invariants of §5 | 10⁻¹⁴ |
+| `accelerations` | `inertial_force`, `accelerations`, `state_derivative`; singular systems, which both refuse | 10⁻¹² |
+| `trajectory` | a vehicle that bends, sloshes and burns under every load, with (22) and with (25) | 10⁻¹² |
+| `separation` | `separated_state`, near the origin and in orbit | 10⁻¹² |

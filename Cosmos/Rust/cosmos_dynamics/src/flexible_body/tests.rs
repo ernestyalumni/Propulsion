@@ -2651,7 +2651,8 @@ fn separation_loses_only_the_motion_the_part_cannot_carry()
 }
 
 /// At the distance of a low orbit from the origin and at orbital speed the part
-/// still turns as it should: the shape is fitted from the parent's O.
+/// still turns as it should: places and velocities are fitted relative to the
+/// parent's O.
 #[test]
 fn separation_far_from_the_inertial_origin_keeps_its_digits()
 {
@@ -2671,8 +2672,13 @@ fn separation_far_from_the_inertial_origin_keeps_its_digits()
   assert_vectors_close(
     &far_state.angular_velocity,
     &near_state.angular_velocity,
-    1.0e-10,
+    1.0e-14,
     "omega");
+  assert_vectors_close(
+    &far_state.generalized_velocity,
+    &near_state.generalized_velocity,
+    1.0e-14,
+    "eta'");
   assert_vectors_close(
     &far_state.quaternion, &near_state.quaternion, 1.0e-13, "attitude");
   assert_vectors_close(

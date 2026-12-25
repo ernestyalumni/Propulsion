@@ -39,6 +39,8 @@ pub mod state;
 pub mod structural_model;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod tests;
 
 pub use beam_section::BeamSection;
