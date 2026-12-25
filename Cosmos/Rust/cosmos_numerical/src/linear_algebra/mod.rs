@@ -2,4 +2,7 @@
 //! and Bau, and Higham). Each factorization is a type that owns its factors.
 
 pub mod cholesky;
+pub mod dense_matrix;
 pub mod fixed_size;
+pub mod lu;
+pub mod symmetric_eigen;

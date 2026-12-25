@@ -1,0 +1,73 @@
+{
+  "module": "cosmos_numerical::root_finding",
+  "derivation": "documents/derivations/NumericalFoundations.md",
+  "sources": [
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0144.md",
+      "equations": [
+        "3.169",
+        "3.170",
+        "3.171"
+      ],
+      "printed_pages": "124",
+      "supports": "balances of the heated duct, a test case; the sign of v1^2 in (3.171) is corrected in the note, section 11"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0145.md",
+      "equations": [
+        "3.174",
+        "3.175"
+      ],
+      "printed_pages": "125",
+      "supports": "closed form of the heated duct; the denominator of (3.175) is corrected in the note. Stops on the change of the iterates"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0189.md",
+      "equations": [
+        "4.54",
+        "4.55"
+      ],
+      "printed_pages": "168-169",
+      "supports": "available-heat method for the flame temperature, a test case. Stops on the residual"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0190.md",
+      "printed_pages": "170-171",
+      "supports": "Table 4.4, enthalpies of H2 and H2O for that test"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Brent%27s_method",
+      "title": "Brent's method",
+      "accessed": "2026-12-25",
+      "supports": "conditions under which a step is replaced by bisection, and the order N^2 of the worst case"
+    },
+    {
+      "url": "https://maths-people.anu.edu.au/~brent/pd/rpb005a.pdf",
+      "title": "R. P. Brent, An algorithm with guaranteed convergence for finding a zero of a function, Computer Journal 14 (1971) 422-425",
+      "accessed": "2026-12-25",
+      "supports": "origin of the method; only the abstract was read"
+    },
+    {
+      "url": "https://blogs.mathworks.com/cleve/2015/10/26/zeroin-part-2-brents-version/",
+      "title": "C. Moler, Zeroin, Part 2: Brent's Version",
+      "accessed": "2026-12-25",
+      "supports": "a claim about the worst case that the measurements in the note, section 5.2, contradict"
+    },
+    {
+      "url": "https://sundials.readthedocs.io/en/latest/kinsol/Mathematics_link.html",
+      "title": "KINSOL: Mathematical Considerations",
+      "accessed": "2026-12-25",
+      "supports": "scaled norms, the increment of the difference quotient, the sufficient-decrease constant 1e-4 and the stopping rules"
+    },
+    {
+      "url": "https://physics.nist.gov/cgi-bin/cuu/Value?r",
+      "title": "CODATA Value: molar gas constant",
+      "accessed": "2026-12-25",
+      "supports": "8.314462618 J/(mol K), exact, in the duct test"
+    }
+  ]
+}

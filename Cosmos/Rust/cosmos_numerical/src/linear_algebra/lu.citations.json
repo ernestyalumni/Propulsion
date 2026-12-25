@@ -1,0 +1,18 @@
+{
+  "module": "cosmos_numerical::linear_algebra::lu",
+  "derivation": "documents/derivations/NumericalFoundations.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "printed_pages": "513",
+      "supports": "inversion by adjoint and determinant (App. A.1), the alternative that is not used"
+    },
+    {
+      "url": "https://www.netlib.org/lapack/lug/node81.html",
+      "title": "LAPACK Users' Guide: Further Details: Error Bounds for Linear Equation Solving",
+      "accessed": "2026-12-25",
+      "supports": "size of the backward error and the role of the condition number; the bound used by the test is derived in the note"
+    }
+  ]
+}

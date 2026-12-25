@@ -1,0 +1,82 @@
+{
+  "module": "cosmos_numerical::linear_algebra::symmetric_eigen",
+  "derivation": "documents/derivations/NumericalFoundations.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/001-1-dynamic-systems-modeling-and-analysis.md",
+      "equations": [
+        "1.219",
+        "1.220",
+        "1.221",
+        "1.223",
+        "1.234",
+        "1.235"
+      ],
+      "printed_pages": "111-114",
+      "supports": "M x'' + K x = 0, the generalized eigenproblem, mass normalization, and three equal masses on two springs; two statements are corrected in the note, section 11"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/006-6-rigid-body-dynamics.md",
+      "equations": [
+        "6.31"
+      ],
+      "printed_pages": "355-358",
+      "supports": "principal axes as eigenvectors of the inertia matrix, and the worked example"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": [
+        "8.19",
+        "8.21"
+      ],
+      "printed_pages": "495-496",
+      "supports": "free bar of two elements with lumped and with consistent mass"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": [
+        "8.36b",
+        "8.36d",
+        "8.37",
+        "8.42",
+        "8.45"
+      ],
+      "printed_pages": "500-502",
+      "supports": "free beam: end amplitude 2, rigid-body response 4, element matrices; the sign in (8.42) is corrected in the note, section 11"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "printed_pages": "515-516",
+      "supports": "trace and determinant from eigenvalues, and problem A.6 with a repeated eigenvalue (App. A.3)"
+    },
+    {
+      "url": "https://www.doi.org/10.1090/S0002-9947-1960-0109825-2",
+      "title": "G. E. Forsythe and P. Henrici, The cyclic Jacobi method for computing the principal values of a complex matrix, Trans. AMS 94 (1960) 1-23",
+      "accessed": "2026-12-25",
+      "supports": "convergence of the row-cyclic order for angles bounded away from 90 degrees"
+    },
+    {
+      "url": "https://www.netlib.org/lapack/lug/node54.html",
+      "title": "LAPACK Users' Guide: Generalized Symmetric Definite Eigenproblems",
+      "accessed": "2026-12-25",
+      "supports": "reduction to a standard problem by the Cholesky factor of the mass matrix"
+    },
+    {
+      "url": "https://www.netlib.org/lapack/lug/node90.html",
+      "title": "LAPACK Users' Guide: Further Details: Error Bounds for the Symmetric Eigenproblem",
+      "accessed": "2026-12-25",
+      "supports": "absolute accuracy of eigenvalues and the role of the gap for vectors and for the subspace of a cluster"
+    },
+    {
+      "url": "https://www.netlib.org/lapack/lug/node99.html",
+      "title": "LAPACK Users' Guide: Further Details: Error Bounds for the Generalized Symmetric Definite Eigenproblem",
+      "accessed": "2026-12-25",
+      "supports": "accuracy after the reduction, and invariance under a diagonal change of units"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "module": "cosmos_numerical::interpolation",
+  "derivation": "documents/derivations/NumericalFoundations.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "printed_pages": "301-304",
+      "supports": "aerodynamic coefficients as tables over Mach number and angle of attack (section 9.2.1)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0190.md",
+      "printed_pages": "170-171",
+      "supports": "Table 4.4, enthalpy against temperature, and linear interpolation between its rows"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Monotone_cubic_interpolation",
+      "title": "Monotone cubic interpolation",
+      "accessed": "2026-12-25",
+      "supports": "the disc of radius 3 of Fritsch and Carlson (1980); that paper itself was not read. The condition is proved in the note and the limiter is a symmetric variant"
+    }
+  ]
+}

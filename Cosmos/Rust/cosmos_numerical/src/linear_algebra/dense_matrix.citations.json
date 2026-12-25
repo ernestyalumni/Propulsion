@@ -1,0 +1,12 @@
+{
+  "module": "cosmos_numerical::linear_algebra::dense_matrix",
+  "derivation": "documents/derivations/NumericalFoundations.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "printed_pages": "514-515",
+      "supports": "matrix product, conformability and the transpose of a product (App. A.2)"
+    }
+  ]
+}

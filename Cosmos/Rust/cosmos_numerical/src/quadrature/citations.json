@@ -1,0 +1,48 @@
+{
+  "module": "cosmos_numerical::quadrature",
+  "derivation": "documents/derivations/NumericalFoundations.md",
+  "sources": [
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0188.md",
+      "equations": [
+        "4.53"
+      ],
+      "printed_pages": "168",
+      "supports": "enthalpy as the integral of the heat capacity, a test case"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0189.md",
+      "equations": [
+        "4.54"
+      ],
+      "printed_pages": "169",
+      "supports": "a cubic heat capacity, which two nodes integrate exactly"
+    },
+    {
+      "url": "https://dlmf.nist.gov/3.5",
+      "title": "DLMF: 3.5 Quadrature",
+      "accessed": "2026-12-25",
+      "supports": "weights (3.5.18), error term (3.5.19) and its constant for Gauss-Legendre (3.5.21)"
+    },
+    {
+      "url": "https://dlmf.nist.gov/18.9",
+      "title": "DLMF: 18.9 Recurrence Relations and Derivatives",
+      "accessed": "2026-12-25",
+      "supports": "recurrence (18.9.1 with Table 18.9.1) and derivative (18.9.17) of the Legendre polynomials"
+    },
+    {
+      "url": "https://dlmf.nist.gov/18.16",
+      "title": "DLMF: 18.16 Zeros",
+      "accessed": "2026-12-25",
+      "supports": "bounds of the zeros (18.16.2, 18.16.5), from which Newton starts"
+    },
+    {
+      "url": "https://dlmf.nist.gov/10.21",
+      "title": "DLMF: 10.21 Zeros",
+      "accessed": "2026-12-25",
+      "supports": "McMahon expansion (10.21.19), which gives the error of the start next to the ends"
+    }
+  ]
+}
