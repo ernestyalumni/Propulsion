@@ -1,0 +1,146 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::turbopump",
+  "derivation": "documents/derivations/Turbopumps.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "equations": ["10-1", "10-2", "10-3", "10-4"],
+      "printed_pages": "376-378",
+      "supports": "speeds, torques and powers of pumps and turbine on one shaft or through gears (rotor)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "equations": ["10-8", "10-9", "10–10", "10-11", "10–14", "10-15", "10-16"],
+      "printed_pages": "378-387",
+      "supports": "affinity laws, specific speed, tip speed, suction specific speed, net positive suction head and pump efficiency (similarity, suction, pump); Eq. 10-10 gives its factor for the wrong unit of flow"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "equations": ["10-17", "10–18", "10-19"],
+      "printed_pages": "387-390",
+      "supports": "turbine power, isentropic enthalpy drop of a perfect gas and turbine efficiency (turbine)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "printed_pages": "Problem 4 of chapter 10",
+      "supports": "test: pressures and powers of five pumps with one head"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "printed_pages": "Table 11-3",
+      "supports": "test: pump powers against turbine power of the RD-120, RD-170 and RD-253"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": ["3-24"],
+      "supports": "choked mass flow of the first nozzle row, through the flow function of solid_rocket_motor::combustion_products (turbine)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0232.md",
+      "equations": ["5.26"],
+      "printed_pages": "212",
+      "supports": "shaft power of a pump and power of a turbine from its pressure ratio (pump, turbine)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0273.md",
+      "equations": ["5.59", "5.60", "5.61"],
+      "printed_pages": "253",
+      "supports": "head, net positive suction head and stage specific speed, the last without g0 (similarity, suction)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0274.md",
+      "printed_pages": "254, Table 5.13",
+      "supports": "number of stages from a largest stage pressure rise (similarity)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0275.md",
+      "printed_pages": "255",
+      "supports": "largest stage pressure rise quoted in the note: 16 MPa for hydrogen, 47 MPa for other liquids"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0276.md",
+      "equations": ["5.62", "5.63"],
+      "printed_pages": "256",
+      "supports": "tip speed from the head coefficient, recommended head coefficients, and the speed that cavitation allows (similarity, suction)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0277.md",
+      "equations": ["5.66", "5.67"],
+      "printed_pages": "257",
+      "supports": "impeller and inducer diameters; both equations are misprinted, see the note (similarity, suction)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0278.md",
+      "equations": ["5.68"],
+      "printed_pages": "258",
+      "supports": "spouting velocity (turbine)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0283.md",
+      "printed_pages": "263, Fig. 5.39",
+      "supports": "what turbine efficiency charts leave out, the reason for the shaft work fraction (turbine)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0522.md",
+      "printed_pages": "502",
+      "supports": "test: the fuel turbopump of section 8.7.2, head, power and turbine pressure ratio"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19710025474",
+      "title": "Liquid Rocket Engine Turbopump Inducers, NASA SP-8052",
+      "accessed": "2026-12-25",
+      "supports": "suction specific speed of an inducer from its flow coefficient and blade cavitation coefficient, Eqs. 2 to 8 and 62 to 67, and its range of blade cavitation coefficients (suction)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19740020848",
+      "title": "Liquid Rocket Engine Centrifugal Flow Turbopumps, NASA SP-8109",
+      "accessed": "2026-12-25",
+      "supports": "margin of 20 percent on the critical speed (rotor); tests: head, efficiency and geometry of rocket pumps, Figs. 5 and 13 read by eye (impeller, pump)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19740026132",
+      "title": "Liquid Rocket Engine Turbines, NASA SP-8110",
+      "accessed": "2026-12-25",
+      "supports": "total-to-static drop, velocity ratio of several stages, velocity coefficients and incidence loss (turbine, turbine_stage); test: gas path of Table VII"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19970010379",
+      "title": "RL10A-3-3A Rocket Engine Modeling Project, NASA TM-107318",
+      "accessed": "2026-12-25",
+      "supports": "estimate: the generic centrifugal characteristic, fitted to Fig. 4.1.9 read by eye (pump); tests: the steady state that its engine model predicts, Tables 2.2.1 and 6.1.1, and the manufacturer's turbine map of Fig. 4.1.17 (pump, turbine_stage, rotor)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19950013379",
+      "title": "Centrifugal and Axial Pump Design and Off-Design Performance Prediction, NASA TM-106745",
+      "accessed": "2026-12-25",
+      "supports": "hydraulic efficiency of a rotor against specific speed, Eqs. 24 and 25 and the range of Fig. 4 (impeller)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19740001912",
+      "title": "Fortran Program for Predicting Off-Design Performance of Centrifugal Compressors, NASA TN D-7487",
+      "accessed": "2026-12-25",
+      "supports": "Wiesner slip factor, Eq. B51 (impeller), and incidence loss, Eqs. B43 and B44 (turbine_stage)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19720020344",
+      "title": "Fortran Program for Calculating Total-Efficiency-Specific-Speed Characteristics of Centrifugal Compressors, NASA TM X-2594",
+      "accessed": "2026-12-25",
+      "supports": "limit of the slip factor for short blades, Eqs. B63 to B65, with one bracket of B65 moved (impeller)"
+    }
+  ]
+}
