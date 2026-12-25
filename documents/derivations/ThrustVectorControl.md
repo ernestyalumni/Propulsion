@@ -49,8 +49,9 @@ Where they differ, and what is done here:
    Zipfel's is used, since its limits matter more than the extra lag. A lag, if
    it matters, can be put in series.
 6. **Slosh.** Wie writes the equations about the centre of mass of the body
-   without the pendulum; the contract writes them about a fixed point with a
-   spring-mounted particle. Section 9.4 shows they are the same system.
+   without the pendulum; the contract writes them about the body-fixed origin O,
+   with the lateral displacement of the slosh mass as a coordinate. Sections 9.3
+   and 9.4 show they are the same system.
 
 Section 15 lists errors found in the sources.
 
@@ -106,7 +107,8 @@ negative pitch and yaw torques.*
 
 **On a flexible vehicle** the engine turns with the structure at its mount. To
 first order add the local rotation `(θ_y, θ_z)` of the structure to `(p, y)`.
-The flexible-body module owns that sum; `thrust_direction` takes the total.
+`thrust_direction` takes the total. The contract does not say which module forms
+the sum, so whoever couples this module to `flexible_body` has to.
 
 **Not modeled:** the inertia of the swinging engine ("tail wags dog"), as in Wie
 (p. 536). An engine of mass m_e whose centre of mass lies ℓ_e behind the gimbal
@@ -836,8 +838,10 @@ The sensor reads `θ_m = θ + φ_m' q`.
 **The contract's particle model** (`flexible_body`) displaces each particle by a
 linear function of the coordinates in body axes. So the slosh mass moves normal
 to the undeformed axis and bending does not shorten it: `φ_s' = 0` and
-`K_g = 0`. With these, (9.2) is the linearization of the contract's equations.
-This was checked numerically (section 13, T27).
+`K_g = 0`. The contract takes the thrust as an external load and does not fix its
+direction. With the follower thrust of section 9.2 as that load, (9.2) is the
+linearization of the contract's equations. This was checked numerically (section
+13, T27).
 
 **On K_g.** The follower term alone gives the wrong sign for the effect of
 thrust on the bending frequency. For a uniform free–free bar of length ℓ whose
@@ -1168,7 +1172,7 @@ Each follows from a statement above.
 | T24 | (9.7) | equals Wie's (9.2)–(9.4) under the map of section 9.4, at complex s, for 500 random vehicles |
 | T25 | (9.9) | scan of x_s: Routh's test agrees with the interval, for nine combinations of slosh mass, slosh frequency and gains; an unstable root from NumPy is a root; 0.26 % slosh damping is enough and 0.24 % is not |
 | T26 | 9.5, 9.6 | the table of section 9.6; the notch changes the margins by ζ_z/ζ_p and (6.3) |
-| T27 | (9.2) | response at complex s equals the linearized flexible-body equations of the contract (computed with NumPy from the particle sums) |
+| T27 | (9.2) | response at complex s equals the linearized flexible-body equations of the contract with a follower thrust as the load (computed with NumPy from the particle sums) |
 | T28 | 10 | a sampled autopilot with 33 engines, actuators and two engines that fail in flight: the attitude converges, the limits hold; the bar of section 9.6 in time, with the sampled notch, decays and without it grows, at the rates of the roots |
 
 **Golden vectors** (emitted by the C++ side): the actuator under a sequence of
@@ -1208,12 +1212,14 @@ demand.
 - **Wie p. 539**, the scan reads `D = √(1 − ζ_1²/ζ_1)`. It should be
   `√(1 − ζ_1²)/ζ_1`. **Wie p. 158**, the scan of the pole–zero mapping example has
   lost minus signs in `e^{−ζω_nT}` and the T in `cos ω_dT`. Neither is used.
-- **The contract** says "between the centre of percussion and the centre of
-  mass"; (9.9) is the precise statement. Its flexible-body equations contain the
-  follower thrust but not the geometric stiffness K_g, so thrust raises the
-  bending frequency there and lowers it in a real beam. For the uniform bar the
-  relative shift is `+9.3 a/(ℓω_q²)` instead of `−3.1 a/(ℓω_q²)`: +0.8 % instead
-  of −0.3 % in the example of section 9.6, and more for a softer vehicle.
+- **The contract's flexible-body equations** have a constant stiffness matrix and
+  no geometric stiffness K_g, which is proportional to the thrust. This is a limit
+  of the model, not an error in its algebra. If the caller lets the thrust follow
+  the structure, as a gimbaled engine does, the follower term acts alone: it
+  raises the first bending frequency, where a real beam under thrust gets softer.
+  For the uniform bar the relative shift is `+9.3 a/(ℓω_q²)` instead of
+  `−3.1 a/(ℓω_q²)`: +0.8 % instead of −0.3 % in the example of section 9.6, and
+  more for a softer vehicle.
 
 ## References on the web (accessed 2026-12-25)
 
