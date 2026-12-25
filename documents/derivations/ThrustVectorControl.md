@@ -181,7 +181,7 @@ quaternion.
   zero and the third starts from the old rate), which gives `Vh − ½wxh²`. The
   error is
 
-    −½ x(1 − x) w h²,  at most w h²/8 in size,                            (3.4)
+    −½ x(1 − x) w h²,  at most w h²/8 in size,                            (3.3)
 
   and for `x > ½` it is smaller. The next stored rate is V exactly (for
   `x ≤ 5/6`), so nothing accumulates. The size depends on where in the step the
@@ -197,7 +197,7 @@ Accuracy needs `ω_a h` well below one; the linear step is stable for
 **Closed form for tests.** From rest, for a command u small enough that no limit
 acts and `ζ_a < 1`, with `ω_d = ω_a √(1 − ζ_a²)`,
 
-  δ(t) = u [1 − e^{−ζ_a ω_a t}(cos ω_d t + (ζ_a ω_a/ω_d) sin ω_d t)].   (3.3)
+  δ(t) = u [1 − e^{−ζ_a ω_a t}(cos ω_d t + (ζ_a ω_a/ω_d) sin ω_d t)].   (3.4)
 
 On the rate limit the deflection grows linearly, and the actuator leaves it when
 `w = 0`, that is at `δ = u − 2 ζ_a V/ω_a`.
@@ -548,8 +548,8 @@ But its poles sit in the small number `1 + A_1 + A_2 = 4t_0²/A_0`, formed from
 coefficients near −2 and 1. At `ω_0T_s = 10⁻³` that number is 1.0 × 10⁻⁶, and
 single-precision numbers near 2 are 2.4 × 10⁻⁷ apart. In (6.8) the small number g
 is itself a coefficient. For the test signal of T17 the single-precision biquad is
-wrong by up to 0.023, (6.8) by 2 × 10⁻⁶. Pole–zero mapping (Wie p. 158) needs a separate
-gain correction and does not keep the centre gain.
+wrong by up to 0.023, (6.8) by 2 × 10⁻⁶. Pole–zero mapping (Wie p. 158) needs a
+separate gain correction and does not keep the centre gain.
 
 ## 7. Control allocation for a cluster
 
@@ -894,9 +894,10 @@ behind the centre of mass of the *main body* (mass m_0, inertia J_0, gimbal arm
 
 A pendulum in the acceleration a is a particle at its bob on a spring
 `m_s a/ℓ`; the bob is `ℓ = a/ω_s²` behind the pivot. With these, `D_0/D_2 = ω_p²`
-(9.3a), `N_0/N_2 = ω_z²` (9.3b) and `(TL/J) N_2/D_2 = Tℓ_0/J_0`. Checked
-numerically to round-off for 2000 random vehicles, together with the
-linearization of his nonlinear equations (9.1).
+(9.3a), `N_0/N_2 = ω_z²` (9.3b) and `(TL/J) N_2/D_2 = Tℓ_0/J_0`. Checked with
+NumPy for 2000 random vehicles: the largest relative difference was 2.6 × 10⁻¹⁴,
+and 2.3 × 10⁻¹⁰ against a numerical linearization of his nonlinear equations
+(9.1).
 
 **Closed loop with the law (9.6) and no slosh damping.** The characteristic
 polynomial is, with `A = TL/J`,
@@ -1143,9 +1144,9 @@ Each follows from a statement above.
 |---|---|---|
 | T1 | 2 | d(p, y) equals the quaternion rotation, has unit length, and gives Zipfel's moment on the axis |
 | T2 | (2.1) | the error of the small-angle torque falls by 4 when the angles are halved |
-| T3 | (3.3), P3 | the unlimited step response matches the closed form at fourth order |
+| T3 | (3.4), P3 | the unlimited step response matches the closed form at fourth order |
 | T4 | P1, P2 | random commands and step sizes from 10⁻⁴ to 10 s: the limits hold with `<=`, no tolerance |
-| T5 | P4, (3.4) | a rate-limited step against an event-located reference (SciPy): for 200 step sizes the error is below `w h²/8`, and comes within 10 % of it |
+| T5 | P4, (3.3) | a rate-limited step against an event-located reference (SciPy): for 200 step sizes the error is below `w h²/8`, and comes within 10 % of it |
 | T6 | 3.2 | the stop is reached, held, and left in the first step after the command reverses; the rate limit is left at `u − 2ζ_aV/ω_a` |
 | T7 | 4.3 | `q` and `−q`, `q_c` and `−q_c` give equal torque, compared with `==`, also at 180°, where it is not zero |
 | T8 | 4.4 | Wie's (7.69), written out in his order, through the adapter |

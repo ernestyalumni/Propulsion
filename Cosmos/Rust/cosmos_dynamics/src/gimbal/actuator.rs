@@ -230,7 +230,7 @@ mod tests
     GimbalAngles { pitch, yaw: 0.0 }
   }
 
-  /// Equation (3.3) of the note. The command is so small that no limit acts.
+  /// Equation (3.4) of the note. The command is so small that no limit acts.
   #[test]
   fn unlimited_step_follows_the_closed_form_at_fourth_order()
   {

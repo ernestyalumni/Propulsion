@@ -5,7 +5,7 @@
     {
       "slug": "Wie-SpaceVehicleDynamicsControl-2e",
       "artifact": "chapters/005-5-rotational-kinematics.md",
-      "equations": ["5.34", "5.38"],
+      "equations": ["5.33a", "5.33d", "5.34", "5.38"],
       "printed_pages": "335-338",
       "supports": "the scalar-last quaternion and its rotation matrix, for the adapter to the scalar-first order of the library"
     },
