@@ -235,8 +235,16 @@ struct Point<T>
 
 impl<T: RealField, F: FnMut(&[T]) -> Vec<T>> ScaledFunction<'_, T, F>
 {
+  /// The function at a point. A step may end beyond the largest number: the
+  /// function is not called there, and its value counts as NaN.
   fn evaluate(&mut self, unknowns: Vec<T>) -> Result<Point<T>, NewtonError<T>>
   {
+    if unknowns.iter().any(|x| !x.is_finite())
+    {
+      let nothing = vec![T::from_f64(f64::NAN); unknowns.len()];
+      return Ok(Point {
+        unknowns, residuals: nothing.clone(), scaled_residuals: nothing });
+    }
     self.evaluations += 1;
     let residuals = (self.f)(&unknowns);
     if residuals.len() != unknowns.len()
@@ -469,6 +477,7 @@ where
 mod tests
 {
   use super::*;
+  use crate::interpolation::piecewise_linear::PiecewiseLinear;
 
   const EPSILON: f64 = f64::EPSILON;
 
@@ -639,6 +648,25 @@ mod tests
       |x: &[f64]| vec![(1.0 - x[0]).sqrt() - 0.5],
       &[1.0 - 1.0e-9], &unit_scales(1), &settings()).unwrap();
     assert!((solution.unknowns[0] - 0.75).abs() <= 4.0 * EPSILON);
+  }
+
+  #[test]
+  fn a_step_beyond_the_largest_number_is_shortened()
+  {
+    // A table that starts flat and holds its last value, 1. From the flat part
+    // the full step is 1000 times the scale, 8e40, and infinite in single
+    // precision. The table is 1 there too, but infinity is not a solution.
+    let table = PiecewiseLinear::new(
+      vec![0.0_f32, 8.0e37, 8.5e37], vec![0.0, 1.0e-3, 1.0]).unwrap();
+    let mut called = Vec::new();
+    let solution = solve_system(
+      |x: &[f32]| { called.push(x[0]); vec![table.value(x[0]) - 1.0] },
+      &[1.0e37], &NewtonScales::new(vec![8.0e37], vec![1.0]).unwrap(),
+      &NewtonSettings::to_working_precision(50)).unwrap();
+    assert!(solution.unknowns[0].is_finite(), "{solution:?}");
+    assert_eq!(solution.residuals, vec![0.0]);
+    assert!(called.iter().all(|x| x.is_finite()), "{called:?}");
+    assert_eq!(solution.evaluations, called.len());
   }
 
   #[test]

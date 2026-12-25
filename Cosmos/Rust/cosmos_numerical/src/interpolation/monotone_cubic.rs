@@ -437,6 +437,11 @@ mod tests
     let close = MonotoneCubic::<f64>::new(
       vec![0.0, 1.0e-200, 2.0e-200], vec![0.0, 1.0, 4.0]).unwrap();
     assert!((close.value(1.5e-200) - 2.25).abs() <= 0.1);
+    // The sum of the two widths would overflow and the slope between them
+    // vanish.
+    assert_eq!(
+      MonotoneCubic::new(vec![-1.0e308, 0.0, 1.0e308], vec![0.0, 1.0, 2.0]),
+      Err(TableError::SpanTooLarge));
     // A slope of 1e400 is not a number of this precision.
     assert_eq!(
       MonotoneCubic::new(

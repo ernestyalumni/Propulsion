@@ -504,7 +504,9 @@ same solution.
 
 If the trial value or its `g` is not finite there is no parabola: `λ ← λ/2`. A
 function may therefore return NaN to forbid a point, such as a negative
-temperature.
+temperature. A trial point beyond the largest number is forbidden too, and `F`
+is not called there. A table that holds its last value has a finite residual at
+infinity, which could be the smaller one, and infinity would be the "solution".
 
 If after shortening `λ‖σ‖∞ ≤ ε`, the next trial would no longer move the
 unknowns on their own scale. It is not made; the search stops and says so. That
@@ -594,6 +596,11 @@ and every linear interpolation is `y_lower + t (y_upper − y_lower)`, in this
 form. A knot belongs to the interval on its right, where `t = 0`. So a tabulated
 value comes back exactly, and so does an end value beyond the end.
 
+**Span.** Twice the span of the knots must be a number, and twice the span of the
+values. Otherwise a difference may overflow and the table is wrong without a
+sign of it: between knots at `∓1.7 × 10³⁰⁸` the fraction at 0 would be
+`1.7 × 10³⁰⁸/∞ = 0` instead of ½. The factor 2 covers `2h₀ + h₁` in 7.4.
+
 ### 7.1 Piecewise linear
 
     p = y_i + t (y_{i+1} − y_i),    t from the search above.
@@ -656,8 +663,10 @@ None is negative, so **slopes with `0 ≤ a, b ≤ 3` give a monotone cubic.**
     m = (h₊ Δ₋ + h₋ Δ₊)/(h₋ + h₊),     m = 0 if Δ₋Δ₊ ≤ 0.
 
 It is the slope of the parabola through three knots, second-order accurate. The
-exception puts the only possible extrema at knots. End knots, with `h₀, Δ₀` next
-to the end and `h₁, Δ₁` beyond:
+exception puts the only possible extrema at knots. Test it by comparing signs:
+the product of two slopes of 10⁻¹⁷⁰, or 10⁻²³ in `f32`, underflows to 0 and would
+flatten a rising curve. End knots, with `h₀, Δ₀` next to the end and `h₁, Δ₁`
+beyond:
 
     m = ((2h₀ + h₁) Δ₀ − h₀ Δ₁)/(h₀ + h₁),   m = 0 if its sign is not that of Δ₀.
 
@@ -754,10 +763,16 @@ Form `1 − x²` as `(1 − x)(1 + x)`, which keeps its relative accuracy near t
 ends. Relative errors run 2 × 10⁻², 4 × 10⁻⁴, 2 × 10⁻⁷, 3 × 10⁻¹⁴ at the outermost
 zero, so four steps are enough, and four was the most needed for any node of the
 rules with `n = 2 … 200`, 500 and 1000. `MAXIMUM_NEWTON_STEPS = 10` guards
-against a defect. It also ends the search when a zero rounds to 1, where
-`1 − x² = 0`. That happens in `f32` for `n = 10 000`, whose largest zero is
-`1 − 2.9 × 10⁻⁸`. Such a rule does not exist in that precision, and it is an
-error to ask for it.
+against a defect.
+
+**Rules that a precision cannot hold.** The largest zero is about
+`1 − ½(j₀/n)² = 1 − 2.9/n²`, and the largest `f32` below 1 is `1 − 6 × 10⁻⁸`. For
+`n` of several thousand the search can therefore end on 1 itself, where the
+weight is `0/0`, or put two zeros on one number. So demand of each zero that it
+is positive and below the one before it, the first one below 1, and report a
+failure otherwise. Measured in `f32`, the first rule refused is `n = 7237` and the
+last one accepted `n = 9454` (tried up to 10 400). By the same estimate `f64`
+has every rule up to about 10⁸ nodes.
 
 Compute the positive half, mirror it, and set the middle node of an odd rule to
 exactly 0, with `w = 2/(n P_{n−1}(0))²`. Nodes ascend, and sums run in that

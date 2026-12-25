@@ -25,12 +25,16 @@ pub enum TableError<T>
   ValueNotFinite { index: usize },
   /// The abscissa with this index is not above the one before it.
   NotIncreasing { index: usize, previous: T, value: T },
+  /// The abscissae, or the values, spread over more than half the largest
+  /// number. A difference between them could overflow, and the interpolant
+  /// would then be wrong without a sign of it.
+  SpanTooLarge,
   /// Between this knot and the next the slope exceeds the largest number.
   TooSteep { index: usize },
 }
 
-/// Check that there are at least `required` knots, all finite, in strictly
-/// increasing order.
+/// Check that there are at least `required` knots, one or more, all finite, in
+/// strictly increasing order, and that no distance between them can overflow.
 pub(super) fn check_abscissae<T: RealField>(abscissae: &[T], required: usize)
   -> Result<(), TableError<T>>
 {
@@ -50,18 +54,33 @@ pub(super) fn check_abscissae<T: RealField>(abscissae: &[T], required: usize)
         index: index + 1, previous: pair[0], value: pair[1] });
     }
   }
-  Ok(())
+  check_span(abscissae[0], abscissae[abscissae.len() - 1])
 }
 
-/// Check that every value is finite.
-pub(super) fn check_values<T: RealField>(values: &[T])
+/// Check that every value is finite and that no change between two of them can
+/// overflow.
+pub(super) fn check_values<T: RealField>(values: impl Iterator<Item = T>)
   -> Result<(), TableError<T>>
 {
-  match values.iter().position(|y| !y.is_finite())
+  let mut range = None;
+  for (index, value) in values.enumerate()
   {
-    Some(index) => Err(TableError::ValueNotFinite { index }),
-    None => Ok(()),
+    if !value.is_finite()
+    {
+      return Err(TableError::ValueNotFinite { index });
+    }
+    let (lowest, highest) = range.unwrap_or((value, value));
+    range = Some((lowest.minimum(value), highest.maximum(value)));
   }
+  range.map_or(Ok(()), |(lowest, highest)| check_span(lowest, highest))
+}
+
+/// Twice the span has to be a number, because the slope at the end of a
+/// monotone cubic adds up to two widths and another one (note 7.4).
+fn check_span<T: RealField>(lowest: T, highest: T) -> Result<(), TableError<T>>
+{
+  let span = highest - lowest;
+  if (span + span).is_finite() { Ok(()) } else { Err(TableError::SpanTooLarge) }
 }
 
 /// Check the knots of a function of one variable.
@@ -75,7 +94,7 @@ pub(super) fn check_knots<T: RealField>(
       abscissae: abscissae.len(), ordinates: ordinates.len() });
   }
   check_abscissae(abscissae, required)?;
-  check_values(ordinates)
+  check_values(ordinates.iter().copied())
 }
 
 /// Where a point lies among the knots.

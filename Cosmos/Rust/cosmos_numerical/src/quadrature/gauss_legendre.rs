@@ -21,7 +21,8 @@ pub enum GaussLegendreError<T>
   NoNodes,
   /// The limits of integration are not both finite.
   LimitsNotFinite { lower: T, upper: T },
-  /// Newton's method did not settle on this zero, counted from the largest.
+  /// Newton's method did not settle on this zero, counted from the largest, or
+  /// settled on 1 or on the zero before it. This precision has no such rule.
   DidNotConverge { zero: usize },
 }
 
@@ -67,7 +68,8 @@ impl<T: RealField> GaussLegendreRule<T>
           (settled * distance).maximum(T::machine_epsilon());
         if step.absolute_value() <= enough
         {
-          converged = true;
+          let before = if k == 1 { one } else { nodes[count - k + 1] };
+          converged = zero < x && x < before;
           break;
         }
       }
@@ -107,6 +109,10 @@ impl<T: RealField> GaussLegendreRule<T>
   /// not finite give NaN.
   pub fn integrate<F: FnMut(T) -> T>(&self, mut f: F, lower: T, upper: T) -> T
   {
+    if !lower.is_finite() || !upper.is_finite()
+    {
+      return T::from_f64(f64::NAN);
+    }
     let half = T::from_f64(0.5);
     let middle = half * lower + half * upper;
     let half_length = half * upper - half * lower;
@@ -339,6 +345,7 @@ mod tests
       Err(GaussLegendreError::LimitsNotFinite {
         lower: 0.0, upper: f64::INFINITY }));
     assert!(rule(4).integrate(f64::cos, 0.0, f64::NAN).is_nan());
+    assert!(rule(4).integrate(|_| 1.0, 0.0, f64::INFINITY).is_nan());
   }
 
   #[test]
@@ -354,10 +361,29 @@ mod tests
       let integral = rule.integrate(|x| 3.0 * x * x, -1.0, 2.0);
       assert!((integral - 9.0).abs() <= 64.0 * f32::EPSILON, "{integral}");
     }
-    // The largest zero of P_10000 is 1 - 2.9e-8, which rounds to 1: such a
-    // rule does not exist in this precision, and is not made up.
-    assert_eq!(
-      GaussLegendreRule::<f32>::new(10_000),
-      Err(GaussLegendreError::DidNotConverge { zero: 1 }));
+  }
+
+  #[test]
+  fn a_rule_that_single_precision_cannot_hold_is_refused()
+  {
+    // The largest zero of P_n is about 1 - 2.9 / n^2 and the largest number
+    // below 1 is 1 - 6e-8, so for n above 7000 the search ends on 1 itself,
+    // where the weight is 0/0, or puts two zeros on one number.
+    let mut refused = 0;
+    for count in [3000, 7000, 7254, 7550, 8000, 9000, 9141, 9500, 10_000]
+    {
+      match GaussLegendreRule::<f32>::new(count)
+      {
+        Ok(rule) =>
+        {
+          assert!(rule.nodes()[count - 1] < 1.0, "n = {count}");
+          assert!(rule.nodes().windows(2).all(|pair| pair[0] < pair[1]));
+          assert!(rule.weights().iter().all(|&weight| weight > 0.0));
+        }
+        Err(GaussLegendreError::DidNotConverge { .. }) => refused += 1,
+        Err(other) => panic!("n = {count}: {other:?}"),
+      }
+    }
+    assert!((1..=7).contains(&refused), "{refused} refused");
   }
 }

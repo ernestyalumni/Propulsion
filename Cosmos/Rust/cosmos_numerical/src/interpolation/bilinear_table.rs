@@ -5,7 +5,8 @@
 //! `documents/derivations/NumericalFoundations.md` section 7.2. C++ twin:
 //! `Cosmos/Source/Numerical/Interpolation/BilinearTable.h`.
 
-use super::knots::{between, check_abscissae, locate, TableError};
+use super::knots::{
+  between, check_abscissae, check_values, locate, TableError};
 use crate::field::RealField;
 use crate::linear_algebra::dense_matrix::DenseMatrix;
 
@@ -35,10 +36,7 @@ impl<T: RealField> BilinearTable<T>
       return Err(TableError::ShapeMismatch {
         rows, columns, first: first.len(), second: second.len() });
     }
-    if let Some((row, column)) = values.first_not_finite()
-    {
-      return Err(TableError::ValueNotFinite { index: row * columns + column });
-    }
+    check_values((0..rows).flat_map(|i| values.row(i).iter().copied()))?;
     Ok(Self { first, second, values })
   }
 
@@ -172,7 +170,13 @@ mod tests
     let mut hole = square;
     hole.set(1, 0, f64::NAN);
     assert_eq!(
-      new(vec![0.0, 1.0], vec![0.0, 1.0], hole),
+      new(vec![0.0, 1.0], vec![0.0, 1.0], hole.clone()),
       Err(TableError::ValueNotFinite { index: 2 }));
+    // Between the rows the values differ by more than the largest number.
+    hole.set(1, 0, 1.7e308);
+    hole.set(0, 0, -1.7e308);
+    assert_eq!(
+      new(vec![0.0, 1.0], vec![0.0, 1.0], hole),
+      Err(TableError::SpanTooLarge));
   }
 }

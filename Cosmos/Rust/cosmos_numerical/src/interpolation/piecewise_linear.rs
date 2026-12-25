@@ -181,4 +181,20 @@ mod tests
       new(vec![0.0, 1.0], vec![f64::NAN, 0.0]),
       Err(TableError::ValueNotFinite { index: 0 }));
   }
+
+  #[test]
+  fn a_span_that_overflows_is_refused_and_a_wide_one_is_read_correctly()
+  {
+    // 3.4e308 is not a number of this precision. The fraction would be
+    // 1.7e308 / infinity = 0 and the value in the middle 0 instead of 1/2.
+    let new = PiecewiseLinear::<f64>::new;
+    let wide = vec![-1.7e308, 1.7e308];
+    assert_eq!(
+      new(wide.clone(), vec![0.0, 1.0]), Err(TableError::SpanTooLarge));
+    assert_eq!(new(vec![0.0, 1.0], wide), Err(TableError::SpanTooLarge));
+    let widest = vec![-4.0e307, 4.0e307];
+    assert_eq!(new(widest.clone(), vec![0.0, 1.0]).unwrap().value(0.0), 0.5);
+    let table = new(vec![0.0, 1.0], widest).unwrap();
+    assert_eq!((table.value(0.0), table.value(0.5)), (-4.0e307, 0.0));
+  }
 }
