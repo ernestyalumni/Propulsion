@@ -18,7 +18,6 @@
 
 #include <cmath>
 #include <concepts>
-#include <limits>
 #include <type_traits>
 
 namespace Dynamics
@@ -175,7 +174,7 @@ struct StructuralModel
   {
     const Field tolerance {
       static_cast<Field>(SYMMETRY_TOLERANCE_IN_EPSILONS) *
-        std::numeric_limits<Field>::epsilon()};
+        MACHINE_EPSILON<Field>};
     for (int i {0}; i < N; ++i)
     {
       for (int j {0}; j < i; ++j)

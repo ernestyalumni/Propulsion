@@ -27,7 +27,6 @@
 
 #include <cmath>
 #include <concepts>
-#include <limits>
 #include <type_traits>
 
 namespace Dynamics
@@ -49,7 +48,7 @@ template <std::floating_point Field, int N>
 COSMOS_HOST_DEVICE Field rounding_tolerance()
 {
   return static_cast<Field>(ROUNDING_SAFETY_FACTOR) *
-    static_cast<Field>(N + RIGID) * std::numeric_limits<Field>::epsilon();
+    static_cast<Field>(N + RIGID) * MACHINE_EPSILON<Field>;
 }
 
 /// The unknowns of the equations of motion, in body components.

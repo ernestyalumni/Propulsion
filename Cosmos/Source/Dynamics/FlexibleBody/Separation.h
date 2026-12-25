@@ -24,7 +24,6 @@
 
 #include <cmath>
 #include <concepts>
-#include <limits>
 
 namespace Dynamics
 {
@@ -143,8 +142,8 @@ template <std::floating_point Field, int N, int M>
   part.position = matrix_vector_product(
     parent_rotation, scale(offset, static_cast<Field>(1) / integrals.mass));
 
-  const Field tolerance {static_cast<Field>(FIT_TOLERANCE_IN_EPSILONS) *
-    std::numeric_limits<Field>::epsilon()};
+  const Field tolerance {
+    static_cast<Field>(FIT_TOLERANCE_IN_EPSILONS) * MACHINE_EPSILON<Field>};
   bool is_fitted {false};
   for (int iteration {0};
     iteration < MAXIMUM_FIT_ITERATIONS && !is_fitted;
