@@ -283,7 +283,9 @@ A strip has three parts:
 - (18) C_p = step(M_a; 0.8, 1.2) · min[4s²(2.5 + 8βs)/(1 + 16βs), C_s(max(M_a, 1.2))].
 
 The bracket is the pressure on a cone of the local slope (TN D-6996, eq. 10), held
-to the stagnation pressure. Below Mach 1 a closed forebody has almost no pressure
+to the stagnation pressure. Against exact conical flow (Taylor and Maccoll, solved
+with SciPy 1.18.1 for γ = 1.4) it is off by −6 to +3 % for half-angles of 5–20° and
+Mach 1.5–5, and by −16 % at 30° and Mach 1.5. Below Mach 1 a closed forebody has almost no pressure
 drag; cones of 15° and 20° climb to their supersonic value between Mach 0.9 and
 1.25 (Piland & Putland, NACA RM L54A27, Fig. 6, p. 13, NTRS 19930089303).
 
@@ -324,8 +326,8 @@ with a turbulent layer has T_w = T[1 + 0.88 · ½(γ−1)M²] (TN D-6945).
 
 To Mach 1.25 from Hart's body without fins, above from Fig. 8 of TN D-6996.
 
-**Trailing end**, area S_e: F = q_aC_bS_e along its outward normal, at all Mach
-numbers.
+**Trailing end**, area S_e: F = −q_aC_bS_e along its outward normal, a suction, at all
+Mach numbers.
 
 **Leading end**, area S_e, force against its outward normal, together with (14):
 
@@ -344,7 +346,8 @@ ambient pressure p_∞ on their exits already counted. C_T = thrust/(qS_e).
 **Exhaust leaves with the stream** (trailing end). The jets entrain the air of the
 base below Mach 1, and push it back up when the plumes grow and meet:
 
-- (22) F = q_aC_b[(1 − m)S_e + m R(M)(S_e − A_exit)], m = min(1, C_T).
+- (22) F = −q_aC_b[(1 − m)S_e + m R(M)(S_e − A_exit)] along the outward normal,
+  m = min(1, C_T).
 
 | M | .6 | .8 | .9 | .95 | 1.0 | 1.1 | 1.15 | 1.25 | 1.4 | 2.0 |
 |---|---|---|---|---|---|---|---|---|---|---|
