@@ -615,6 +615,24 @@ s, with H = ℓ/2, is
 
 zero at both ends because λ(ℓ²/12 + k²) = 2k².
 
+The C++ twin has tests of its own that take other routes: the actuator against small steps;
+free precession in closed form, in both precisions; the slosh period of two bodies from
+Newton's laws; the merge of T8 by determinants, where the shapes converge from above (eight
+per plane give 109.7270, nine 109.6903, twelve 109.68919); the bending moment against a sum
+over all particles ahead; the couples (6.8) against the integral of the slopes; the angular
+acceleration that the gimbals make against the demanded one; the same bits on threads.
+
+Golden vectors go from C++ to Rust, `simulation_<table>.tsv`: structure (1 row), tanks (12),
+mass (24), effectors (36), loads with accelerations and bending moments (60), control (48),
+steps (40) and whole flights of 200 steps (4). Both languages build the vehicle themselves.
+The worst relative difference is 1.2·10⁻¹², in the allocation to surfaces.
+
+Signs, factors and terms of the Rust module were changed one at a time, 80 in all, to see
+whether a test notices. All are noticed now. In Rust seven of them only by the golden vectors:
+the present deflection and the rates of the vehicle in (8.4), the factor on the wind, the
+start of the filters, the flow of the engines in the sampled loads, the distance flown
+through the turbulence, and the decision (6.11) kept over a step.
+
 ## 14. Disagreements and errors found
 
 - **Critical thrust of the uniform beam.** The number handed to this module, 109.73, comes
@@ -646,6 +664,9 @@ zero at both ends because λ(ℓ²/12 + k²) = 2k².
 | 40, 6, 12, 48, 4, 8, 32, 4, 4, 3 | capacities: engines (TV), tanks, knots, strips, faces, surfaces, load stations, engine sections, failures, filters per axis | choices |
 
 ## 16. Not modelled
+
+The particles that stand for liquid can lie outside the tank (4.2), and S (4.3) is taken
+there: shapes must be defined that far, or the builder refuses the vehicle.
 
 Ground contact and release; jet propellant; inertia of nozzles and flaps ("tail wags dog",
 TV section 9) and the loads of moving them; higher slosh modes as motion; sloshing of large
