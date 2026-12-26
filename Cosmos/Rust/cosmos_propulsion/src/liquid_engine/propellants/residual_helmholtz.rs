@@ -249,17 +249,26 @@ impl<T: RealField> MultiparameterResidual<T>
     positive_constant("critical pressure", critical_pressure)?;
     positive_constant("critical molar density", critical_molar_density)?;
     positive_constant("gas constant", gas_constant)?;
+    // A term with a negative density exponent is infinite in the ideal gas.
+    let not_negative = |name: &'static str, value: T|
+    {
+      if !(value >= T::zero()) || !value.is_finite()
+      {
+        return Err(PropellantError::InvalidConstant { name, value });
+      }
+      Ok(value)
+    };
     for term in &power_terms
     {
       finite_constant("term coefficient", term.coefficient)?;
-      finite_constant("density exponent", term.density_exponent)?;
+      not_negative("density exponent", term.density_exponent)?;
       finite_constant("temperature exponent", term.temperature_exponent)?;
     }
     for term in &gaussian_terms
     {
+      not_negative("density exponent", term.density_exponent)?;
       for value in [
         term.coefficient,
-        term.density_exponent,
         term.temperature_exponent,
         term.density_center,
         term.temperature_center,
@@ -269,11 +278,7 @@ impl<T: RealField> MultiparameterResidual<T>
       }
       for value in [term.density_narrowness, term.temperature_narrowness]
       {
-        if !(value >= T::zero()) || !value.is_finite()
-        {
-          return Err(PropellantError::InvalidConstant {
-            name: "Gaussian narrowness", value });
-        }
+        not_negative("Gaussian narrowness", value)?;
       }
     }
     for (coefficient, exponent) in guess.liquid.iter().chain(&guess.vapor)
@@ -568,6 +573,9 @@ mod tests
     };
     assert!(equation(vec![term], vec![]).is_ok());
     let bad = PowerTerm { coefficient: f64::NAN, ..term };
+    assert!(equation(vec![bad], vec![]).is_err());
+    // infinite in the ideal gas
+    let bad = PowerTerm { density_exponent: -1.0, ..term };
     assert!(equation(vec![bad], vec![]).is_err());
     let gaussian = GaussianTerm {
       coefficient: 1.0,

@@ -109,15 +109,18 @@ impl<T: RealField> CompressedLiquid<T>
           "heat capacity", liquid.reference_heat_capacity(temperature))?;
       }
     }
-    // a density equation stretched too far gives a liquid that is not stable
+    // a density equation stretched too far gives a negative volume or a liquid
+    // that is not stable
     for temperature in
       [c.limits.lowest_temperature, c.limits.highest_temperature]
     {
       for pressure in [c.reference_pressure, c.limits.highest_pressure]
       {
+        let corner = liquid.properties(temperature, pressure);
+        positive_constant("density at a corner of the range", corner.density)?;
         positive_constant(
           "isochoric heat capacity at a corner of the range",
-          liquid.properties(temperature, pressure).isochoric_heat_capacity)?;
+          corner.isochoric_heat_capacity)?;
       }
     }
     Ok(liquid)
@@ -561,6 +564,12 @@ mod tests
     // the heat capacity turns negative at 540 K and 74 MPa
     assert!(refused(|c| c.limits.highest_temperature = 550.0));
     assert!(refused(|c| c.tait_factor = -0.1));
+    // The volume v0 [1 - C ln(...)] turns negative, whatever the heat capacity.
+    assert!(refused(|c|
+    {
+      c.tait_factor = 4.0;
+      c.heat_capacity = [1.0e9, 0.0];
+    }));
     assert!(refused(|c| c.tait_pressure[0] = f64::NAN));
     // B(T) negative at the warm end
     assert!(refused(|c| c.tait_pressure[1] *= 1.2));

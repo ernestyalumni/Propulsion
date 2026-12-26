@@ -419,6 +419,43 @@ fn only_states_at_the_critical_point_are_left_open()
     Err(PropellantError::NearCriticalPoint { .. })));
 }
 
+/// The fitted equation of oxygen has its own critical point, a little above the
+/// published one. On an isobar between the two the enthalpy still jumps, and no
+/// state has a value inside the jump.
+#[test]
+fn an_enthalpy_inside_a_jump_is_refused()
+{
+  let fluid = oxygen::<f64>().unwrap();
+  let pressure = 5.0430e6 * (1.0 + 1.0e-6);
+  let below = fluid.state(154.58, pressure).unwrap();
+  let above = fluid.state(154.583, pressure).unwrap();
+  let unit = 259.84 * 154.58;
+  assert!(above.specific_enthalpy - below.specific_enthalpy > 0.15 * unit);
+  let mut refused = 0;
+  for step in 1..40
+  {
+    let share = step as f64 / 40.0;
+    let between = |low: f64, high: f64| low + share * (high - low);
+    let enthalpy = between(below.specific_enthalpy, above.specific_enthalpy);
+    let entropy = between(below.specific_entropy, above.specific_entropy);
+    match fluid.state_at_enthalpy(enthalpy, pressure)
+    {
+      Ok(found) => assert!((found.specific_enthalpy() - enthalpy).abs()
+        < 1.0e-4 * unit),
+      Err(PropellantError::NearCriticalPoint { .. }) => refused += 1,
+      Err(error) => panic!("{error:?}"),
+    }
+    match fluid.state_at_entropy(entropy, pressure)
+    {
+      Ok(found) => assert!((found.specific_entropy() - entropy).abs()
+        < 1.0e-4 * 259.84),
+      Err(PropellantError::NearCriticalPoint { .. }) => refused += 1,
+      Err(error) => panic!("{error:?}"),
+    }
+  }
+  assert!(refused > 40, "{refused}");
+}
+
 #[test]
 fn single_precision_keeps_five_digits()
 {

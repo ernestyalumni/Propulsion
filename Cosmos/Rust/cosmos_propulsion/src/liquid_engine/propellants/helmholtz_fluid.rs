@@ -40,6 +40,36 @@ struct WarmestSaturation<T>
   vapor_molar_density: T,
 }
 
+/// The property that a state is found from at a given pressure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CaloricProperty
+{
+  Enthalpy,
+  Entropy,
+}
+
+impl CaloricProperty
+{
+  fn of<T: RealField>(self, state: &FluidState<T>) -> T
+  {
+    match self
+    {
+      Self::Enthalpy => state.specific_enthalpy,
+      Self::Entropy => state.specific_entropy,
+    }
+  }
+
+  /// R T or R, given the specific gas constant.
+  fn unit<T: RealField>(self, gas_constant: T, temperature: T) -> T
+  {
+    match self
+    {
+      Self::Enthalpy => gas_constant * temperature,
+      Self::Entropy => gas_constant,
+    }
+  }
+}
+
 /// A pure fluid: an equation of state, the ideal gas, the melting line and the
 /// transport correlation.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +92,13 @@ const LIQUID_STEP: f64 = 1.1;
 
 /// Such steps that are taken at most. Chosen: 1.25^400 is 1e38.
 const MAXIMUM_DENSITY_STEPS: usize = 400;
+
+/// How far the enthalpy of a state that was found may be from the one asked
+/// for, over R T, and the entropy over R: the first number, or the second times
+/// the machine epsilon. Rounding stays below it even where c_p is 1e4 R. Only a
+/// jump between two phases exceeds it (note 9).
+const INVERSION_TOLERANCE: f64 = 1.0e-4;
+const INVERSION_ROUNDING: f64 = 1.0e4;
 
 impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
 {
@@ -376,12 +413,12 @@ impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
     Ok(())
   }
 
-  /// The state in which `property`, the enthalpy or the entropy, equals
-  /// `target` (note 9). The melting line is not looked at.
-  fn equilibrium(
-    &self, target: T, pressure: T, property: fn(&FluidState<T>) -> T)
+  /// The state in which the enthalpy or the entropy equals `target` (note 9).
+  /// The melting line is not looked at.
+  fn equilibrium(&self, caloric: CaloricProperty, target: T, pressure: T)
     -> Result<EquilibriumState<T>, PropellantError<T>>
   {
+    let property = |state: &FluidState<T>| caloric.of(state);
     check_pressure(pressure, self.limits.highest_pressure)?;
     let critical_temperature = self.residual.critical_temperature();
     // the phase is prescribed, so that rounding at the boiling point cannot
@@ -458,7 +495,19 @@ impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
     let temperature = temperature_of(
       target, lower, upper,
       |temperature| Ok(property(&state(phase, temperature)?)))?;
-    Ok(EquilibriumState::SinglePhase(state(phase, temperature)?))
+    let found = state(phase, temperature)?;
+    // Between the published critical point and the one of the equation the
+    // isobar still jumps, and the search ends at the jump.
+    let tolerance = T::from_f64(INVERSION_TOLERANCE)
+      .maximum(T::from_f64(INVERSION_ROUNDING) * T::machine_epsilon());
+    let gas_constant = self.residual.gas_constant() / self.molar_mass;
+    if !((property(&found) - target).absolute_value()
+      <= tolerance * caloric.unit(gas_constant, temperature))
+    {
+      return Err(PropellantError::NearCriticalPoint {
+        temperature, pressure });
+    }
+    Ok(EquilibriumState::SinglePhase(found))
   }
 }
 
@@ -481,7 +530,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> Propellant<T>
     -> Result<EquilibriumState<T>, PropellantError<T>>
   {
     let state = self.equilibrium(
-      specific_enthalpy, pressure, |state| state.specific_enthalpy)?;
+      CaloricProperty::Enthalpy, specific_enthalpy, pressure)?;
     self.check_not_solid(state.temperature(), pressure)?;
     Ok(state)
   }
@@ -490,7 +539,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> Propellant<T>
     -> Result<EquilibriumState<T>, PropellantError<T>>
   {
     let state = self.equilibrium(
-      specific_entropy, pressure, |state| state.specific_entropy)?;
+      CaloricProperty::Entropy, specific_entropy, pressure)?;
     self.check_not_solid(state.temperature(), pressure)?;
     Ok(state)
   }
@@ -499,7 +548,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> Propellant<T>
     -> Result<T, PropellantError<T>>
   {
     let state = self.equilibrium(
-      specific_entropy, pressure, |state| state.specific_entropy)?;
+      CaloricProperty::Entropy, specific_entropy, pressure)?;
     Ok(state.specific_enthalpy())
   }
 

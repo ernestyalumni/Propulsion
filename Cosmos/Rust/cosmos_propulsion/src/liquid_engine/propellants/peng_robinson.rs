@@ -130,8 +130,13 @@ impl<T: RealField> PengRobinson<T>
     positive_constant("molar density", molar_density)?;
     let plain = Self::new(
       critical_temperature, critical_pressure, acentric_factor, T::zero())?;
-    let volume = plain.compressibility_roots(temperature, pressure)[0]
-      * plain.gas_constant() * temperature / pressure;
+    let roots = plain.compressibility_roots(temperature, pressure);
+    let Some(&dense) = roots.first() else
+    {
+      return Err(PropellantError::InvalidConstant {
+        name: "pressure", value: pressure });
+    };
+    let volume = dense * plain.gas_constant() * temperature / pressure;
     Self::new(
       critical_temperature, critical_pressure, acentric_factor,
       volume - T::one() / molar_density)
@@ -184,7 +189,8 @@ impl<T: RealField> PengRobinson<T>
   /// All compressibility factors p v/(R T) at a temperature in K and a
   /// pressure in Pa, ascending: one, or three below the critical temperature.
   /// Of three the first is the liquid, the last the vapor, and the one between
-  /// them is unstable (note 4.4).
+  /// them is unstable (note 4.4). None if the pressure is so high that rounding
+  /// hides the volume beyond b.
   pub fn compressibility_roots(&self, temperature: T, pressure: T) -> Vec<T>
   {
     let one = T::one();
@@ -303,7 +309,8 @@ impl<T: RealField> PengRobinson<T>
       if roots.len() < 3
       {
         // rounding at a spinodal: the phase that is left decides
-        let volume = roots[0] * ideal_volume + self.translation;
+        let volume = roots.first().map_or(
+          covolume, |&root| root * ideal_volume + self.translation);
         return if volume > critical_volume { one } else { -one };
       }
       // with the root itself, which keeps the digits of a small Z
@@ -580,6 +587,28 @@ mod tests
           "{temperature} {} {expected}", constant * found);
       }
     }
+  }
+
+  #[test]
+  fn a_hard_compressed_fluid_has_the_volume_b_or_none()
+  {
+    let covolume = oxygen(0.0).covolume;
+    let mut refused = 0;
+    for decade in 16..40
+    {
+      let pressure = 10.0_f64.powi(decade);
+      let matched = PengRobinson::matching_liquid_density(
+        154.581, 5.043e6, 0.02218, 90.0, pressure, 3.5e4);
+      match matched
+      {
+        Ok(fluid) => assert!(
+          (fluid.translation() + 1.0 / 3.5e4 - covolume).abs()
+            < 1.0e-6 * covolume, "{pressure}"),
+        // the volume beyond b is lost in rounding
+        Err(_) => refused += 1,
+      }
+    }
+    assert!(refused > 0);
   }
 
   #[test]
