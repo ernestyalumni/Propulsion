@@ -12,7 +12,8 @@ local velocity and turns the result into a generalized force.
 **Frames and units:** `Cosmos/VEHICLE_LIBRARY.md`. SI throughout.
 
 Page numbers are printed folios unless marked PDF. All web sources were read on
-2026-12-25. NTRS numbers open as `https://ntrs.nasa.gov/citations/<number>`.
+2026-12-25, the NIST page a day later. NTRS numbers open as
+`https://ntrs.nasa.gov/citations/<number>`.
 
 No aerodynamic table of Starship is public. What follows is geometry, theory, and
 wind-tunnel data for generic bodies. Section 12 says how far it is from
@@ -65,11 +66,12 @@ and Humble (p. 68) says so outright. Where the sources conflict:
   TM X-3128, per planform area, is about 14 % above that of TM X-1658, which
   reports interference from its support. η C_dn of TR R-474 was reduced from
   TM X-3128, so only TM X-1658 is an independent check.
-- **D4. Drag crisis.** Smooth cylinders lose most of their drag above
-  Re_n ≈ 2·10⁵ (TR R-474, p. 15 and Fig. 2). The body of TM X-3128 at Mach 0.6 does
-  not: up to Re_n = 5.5·10⁵ it follows the subcritical curve. The crisis is
+- **D4. Drag crisis.** Smooth cylinders broadside lose most of their drag above
+  Re_n ≈ 2·10⁵ (TR R-474, p. 15 and Fig. 2). The inclined body of TM X-3128 at Mach
+  0.6 does not: up to Re_n = 5.5·10⁵ it follows the subcritical curve. The crisis is
   therefore placed between 5.5·10⁵ and 10⁷, where Fig. 3 has the supercritical
-  values. Full scale is above 10⁷ (5·10⁷ for 9 m at 80 m/s at sea level).
+  values. A vehicle of 9 m passes this range only below 17 m/s at sea level, and is
+  at 5·10⁷ when it falls at 80 m/s.
 - **D5. Misprints.** TM-82944 (12) prints 1.11 + 0.18 AR. At its own limit AR = 50
   that is 10, while 1.11 + 0.018 AR gives 2.0, about the value of an endless plate.
   The scan of TN D-6996 (10) reads 8/3 sin θ for 8β sin θ, which its Fig. 6
@@ -157,10 +159,12 @@ C_s is the pressure coefficient of the stagnation point. Behind a normal shock
 (TR 1135, eq. 100) for M ≥ 1, and isentropic for M < 1:
 
 - (5) C_s = (P − 1)/(½γM²), with
-  P = [½(γ+1)M²]^{γ/(γ−1)} [(γ+1)/(2γM² − γ + 1)]^{1/(γ−1)} for M ≥ 1,
+  P = m[(γ+1)m/(2γM² − γ + 1)]^{1/(γ−1)}, m = ½(γ+1)M², for M ≥ 1,
   P = [1 + ½(γ−1)M²]^{γ/(γ−1)} for M < 1.
 
-Both give the same P at M = 1. For M < 0.1 the difference P − 1 loses digits, so
+The first is the usual product of two powers, written so that the base of the power
+stays between ½(γ+1) and (γ+1)²/4γ and nothing overflows in single precision. Both
+give the same P at M = 1. For M < 0.1 the difference P − 1 loses digits, so
 there C_s = 1 + M²/4 + (2−γ)M⁴/24 + (2−γ)(3−2γ)M⁶/192, whose next term is below
 10⁻¹⁰. For γ = 1.4, C_s runs from 1 over 1.2756 at M = 1 to 1.83937 at M → ∞.
 
@@ -268,7 +272,8 @@ the ends of a short one:
 Tables are linear between knots and constant beyond them; η₀ is linear in ln(ℓ/D).
 C_sub is Fig. 1 of TR R-474 to M_n = 0.8 and above 1.6, and Fig. 5 between: the
 peak of 2.1 that Fig. 1 has at M_n = 1 does not appear on bodies, and η is 1 there.
-C_super is Fig. 3, η₀ is Fig. 4, h reproduces Fig. 6. For M_n > 5 the values stay
+C_super is Fig. 3, η₀ is Fig. 4, h reproduces Fig. 6. η₀ was measured at
+Re_n = 88 000, and nothing is known of it above the crisis. For M_n > 5 the values stay
 near ⅔C_s = 1.23 of section 3, so the two regimes agree broadside.
 
 ## 5. Subsonic to supersonic: the axial force
@@ -311,7 +316,7 @@ taken at a reference temperature T*:
   for R* ≤ 1000, and C_F = 0 for Re_a = 0.
 
 The first law is turbulent (Prandtl and Schlichting), the second laminar (Blasius);
-the larger is taken, so the boundary layer is turbulent above R* ≈ 10⁴. It is a mean
+the larger is taken, so the boundary layer is turbulent above R* = 1.3·10⁴. It is a mean
 over the length ℓ, applied evenly. The 120 K of Sutherland's formula is for air and
 is used for all gases: for CO₂ at 200 K it changes C_F by 3 %. A wall in balance
 with a turbulent layer has T_w = T[1 + 0.88 · ½(γ−1)M²] (TN D-6945).
@@ -382,10 +387,9 @@ the side wall and the fins behind the jet is not changed.
   leading end. The friction of (17) is added to both, and the trailing end keeps (20).
 
 The change-over is where the two agree: broadside ⅔C_s = 1.17 against C_dn = 1.32
-at Mach 3, and 1.21 against 1.27 at Mach 5. The task asked for blends "between 1 and
-2"; those numbers are the regimes of its list, slender-body and Newtonian, not Mach
-numbers. Between Mach 1 and 2 no blend is needed, since every law above covers it;
-the rise of the wave drag, step(M_a; 0.8, 1.2), is the only one there.
+at Mach 3, and 1.21 against 1.27 at Mach 5. Below Mach 3 one set of laws covers
+subsonic, transonic and supersonic flight, so it needs no other blend than the rise
+of the wave drag, step(M_a; 0.8, 1.2), and the tables.
 
 ## 7. Free-molecular flow and the bridge to it
 
@@ -564,7 +568,7 @@ at 7.5 km/s is an error below 1 %.
 **Wall temperature.** A wall that stores and conducts nothing radiates what it gets:
 
 - (40) εσT_w⁴ + aT_w = b, a = K√(p_s/r_n)c_p, b = K√(p_s/r_n)(½V² + c_pT),
-  σ = 5.670374419·10⁻⁸ W/(m² K⁴) (NIST).
+  σ = 2π⁵k⁴/(15h³c²) = 5.670374419·10⁻⁸ W/(m² K⁴) (NIST CODATA, exact).
 
 The left side f increases and is convex. At T₀ = min[b/a, (b/εσ)^{1/4}] each term is
 at most b, one of them is b, so f(T₀) ≥ b and f(T₀/2) < b: the root lies in
@@ -612,7 +616,8 @@ disagreement between the tunnels.
 
 - Axial force of the first body: rms 0.03–0.07 in C_A.
 - Centre of pressure of the first body: within 0.9 d at Mach 0.6; at Mach 2 within
-  0.15 d above 20°, 0.5 d at 10° and 1 d at 6°, the model being too far forward.
+  0.15 d above 20°, 0.5 d at 10° and 1 d at 6°. The model is too far aft at small
+  angles, where the flow has not yet separated along the whole body as (15) assumes.
 - Flat-faced cylinder of 6 d (TM X-1658, Fig. 3): C_A within 0.13 up to 50° and
   within 0.2 to 90° at both Mach numbers. C_N at 90°: 10.1 against 10.0 (Mach 2.86), 11.3 against 10.3
   (Mach 1.5). At Mach 1.5 and 20–30° it is 1.1 low (2.6 and 4.7 measured): the lift
@@ -621,13 +626,18 @@ disagreement between the tunnels.
   0.08–0.12 for 0.5.
 - Short plates at low speed (TM 798) reach up to 1.8 times (31) between 15° and 40°,
   from the vortices of their side edges.
+- **A vehicle that falls broadside at low speed is where the model is least
+  certain.** At Re_n = 10⁷ the cylinders in Fig. 2 of TR R-474 lie between 0.50 and
+  0.76, and the table has 0.53. η₀ takes off another 38 % for ℓ/D = 5, without any
+  measurement above the crisis. Together ηC_dn is 0.33 in the model and may be
+  anything from there to 0.76, before the roughness of a heat shield is counted.
 
 ## 13. What is left out, and its size
 
 - Side force from asymmetric vortices of a slender nose: at low speed and α > 25° up
   to 40 % of C_N, with a sign that is not predictable (TR R-474, pp. 53 and 57).
-- Lift that a nose or a blunt face induces on the cylinder behind it: moves the
-  centre of pressure back by up to 1 d at small α.
+- Lift that a nose or a blunt face induces on the cylinder behind it: 1.1 in C_N for
+  the flat face of section 12.
 - Inertia of the displaced air, ρS ∂W/∂t: at sea level 3.9 t for a body of 9 m × 50 m.
 - Variation of the velocity around the circumference, of relative size rω/V.
 - Pressure of the crossflow on a flat end: of order ±½q_nS_e axially. The moment of
@@ -655,6 +665,7 @@ Each is marked as an estimate where the code defines it.
 | C_Nα and C_A of grid fins beyond 15°, Mach 0.5–2.5, and for other cells, (37) | One tested design. |
 | P̄(M), (17) | Reduced here from one body; scatter ±1. |
 | D in Kn, (28) | The source used the mean chord of a winged body. |
+| η₀ and C_super together, (16) | Never measured together; section 12. |
 | Mach 3 to 5, (23), and 0.8 to 1.2, (18) | Chosen where the laws meet, and from the drag rise of cones. |
 | Air data for B, C_dn, F, P̄ and R in CO₂ | No data in CO₂. |
 

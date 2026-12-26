@@ -1,0 +1,204 @@
+{
+  "module": "cosmos_aerodynamics",
+  "derivation": "documents/derivations/StripAerodynamics.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [
+        "4-10",
+        "4-11"
+      ],
+      "printed_pages": "104-107",
+      "supports": "definitions of lift and drag coefficients; no method to compute them"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/020-20-rocket-exhaust-plumes.md",
+      "printed_pages": "716",
+      "supports": "the exhaust changes the pressure on the base of a vehicle"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": [
+        "4.11",
+        "4.12",
+        "4.13",
+        "4.14a",
+        "4.14b"
+      ],
+      "printed_pages": "280-281",
+      "supports": "normal force through a centre of pressure; its drag is the axial force (disagreement D1 of the note)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/book.md",
+      "equations": [
+        "2.20"
+      ],
+      "printed_pages": "44, 67-68",
+      "supports": "drag coefficient near 2.2 in orbit, compared with the free-molecular sphere; launch drag as one curve against Mach number"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "10.65",
+        "10.66"
+      ],
+      "printed_pages": "405-407",
+      "supports": "tabulated derivatives with damping terms, which the strips replace"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770026166",
+      "title": "Prediction of static aerodynamic characteristics for slender bodies alone and with lifting surfaces to very high angles of attack (NASA TR R-474)",
+      "accessed": "2026-12-25",
+      "supports": "slender-body and crossflow forces, eqs. 2.2-2.14; crossflow drag coefficient, finite-length factor and their product, Figs. 1-6, pp. 75-78"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19730006261",
+      "title": "Prediction of static aerodynamic characteristics for space-shuttle-like and other bodies at angles of attack from 0 deg to 180 deg (NASA TN D-6996)",
+      "accessed": "2026-12-25",
+      "supports": "pressure on a cone, eq. 10, p. 9; base pressure, Fig. 8, p. 11; axial force from axial components, eqs. 12-19, p. 12"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930090962",
+      "title": "A Study of Effects of Viscosity on Flow over Slender Inclined Bodies of Revolution (NACA TR 1048)",
+      "accessed": "2026-12-25",
+      "supports": "origin of the viscous crossflow method"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930091059",
+      "title": "Equations, tables, and charts for compressible flow (NACA TR 1135)",
+      "accessed": "2026-12-25",
+      "supports": "Rayleigh pitot formula, eq. 100, and table II at Mach 2 and 3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930084096",
+      "title": "Free-flight Measurements of Turbulent-boundary-layer Skin Friction in the Presence of Severe Aerodynamic Heating at Mach Numbers from 2.8 to 7.0 (NACA TN 3391)",
+      "accessed": "2026-12-25",
+      "supports": "reference temperature, eq. 2, p. 17; skin friction, eqs. C1-C6, pp. 28-29"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19730001588",
+      "title": "Charts for predicting turbulent skin friction from the Van Driest method (2) (NASA TN D-6945)",
+      "accessed": "2026-12-25",
+      "supports": "turbulent recovery factor 0.88"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930087048",
+      "title": "Effects of Stabilizing Fins and a Rear-support Sting on the Base Pressure of a Body of Revolution in Free Flight at Mach Numbers from 0.7 to 1.3 (NACA RM L52E06)",
+      "accessed": "2026-12-25",
+      "supports": "base pressure coefficient to Mach 1.25"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930084517",
+      "title": "Base Pressure at Supersonic Speeds on Two-dimensional Airfoils and on Bodies of Revolution with and Without Fins Having Turbulent Boundary Layers (NACA TN 3819)",
+      "accessed": "2026-12-25",
+      "supports": "source of the base pressure curve above Mach 1.25 in TN D-6996"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930089886",
+      "title": "Effect of Nose Shape on Subsonic Aerodynamic Characteristics of a Body of Revolution Having a Fineness Ratio of 10.94 (NACA RM L57F25)",
+      "accessed": "2026-12-25",
+      "supports": "pressure on a flat face at Mach 0.3 to 0.92"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930089303",
+      "title": "Zero-lift Drag of Several Conical and Blunt Nose Shapes Obtained in Free Flight at Mach Numbers of 0.7 to 1.3 (NACA RM L54A27)",
+      "accessed": "2026-12-25",
+      "supports": "transonic rise of the pressure drag of cones, Fig. 6, p. 13"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19680026721",
+      "title": "Aerodynamic characteristics of bodies of revolution at Mach numbers from 1.50 to 2.86 and angles of attack to 180 deg (NASA TM X-1658)",
+      "accessed": "2026-12-25",
+      "supports": "wind-tunnel data for an ogive-cylinder, Fig. 5, and a flat-faced cylinder, Fig. 3; share of the stagnation pressure on a blunt face"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19750004825",
+      "title": "Experimental aerodynamic characteristics for a cylindrical body of revolution with various noses at angles of attack from 0 deg to 58 deg and Mach numbers from 0.6 to 2.0 (NASA TM X-3128)",
+      "accessed": "2026-12-25",
+      "supports": "wind-tunnel data for body N3C1, Fig. 27, pp. 84 and 86; axial pressure of the crossflow"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19790007884",
+      "title": "Space shuttle plume simulation application. Results and math model (NASA CR-150889)",
+      "accessed": "2026-12-25",
+      "supports": "base pressure with engines on and off, Fig. 8-2, p. 8-8"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20240000053",
+      "title": "Base Aerodynamics Post-Flight Reconstruction for Artemis I",
+      "accessed": "2026-12-25",
+      "supports": "base suction ends in flight and turns into pressure, slides 12 and 13"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930090053",
+      "title": "Jet Effects on the Base Drag of a Cylindrical Afterbody with Extended Nozzles (NACA RM L58A27)",
+      "accessed": "2026-12-25",
+      "supports": "a jet deepens the base suction near Mach 1"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19720005324",
+      "title": "The aerodynamic characteristics of large angled cones with retrorockets (NASA CR-124720)",
+      "accessed": "2026-12-25",
+      "supports": "forebody drag left with exhaust against the stream, Figs. 32, 33 and 53-55"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930010787",
+      "title": "Rarefied-flow Shuttle aerodynamics model (NASA TM-107698)",
+      "accessed": "2026-12-25",
+      "supports": "bridging functions in Knudsen number, PDF p. 9"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20040095951",
+      "title": "Rarefied Transitional Bridging of Blunt Body Aerodynamics",
+      "accessed": "2026-12-25",
+      "supports": "other bridging functions, compared before the choice"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19890015753",
+      "title": "Free-molecule-flow force and moment coefficients of the aeroassist flight experiment vehicle (NASA TM-101600)",
+      "accessed": "2026-12-25",
+      "supports": "free-molecular pressure and shear, p. 5, with a misprint in the shear"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19810021549",
+      "title": "Wing-alone aerodynamic characteristics for high angles of attack of supersonic speeds (NASA TP-1889)",
+      "accessed": "2026-12-25",
+      "supports": "normal force and centre of pressure of plates at Mach 1.6 to 4.6 and angles to 60 deg, Fig. 14, pp. 173-185"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19820025954",
+      "title": "Theoretical and experimental power from large horizontal-axis wind turbines (NASA TM-82944)",
+      "accessed": "2026-12-25",
+      "supports": "largest force coefficient of a plate at low speed, eq. 12, with a misprint"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930094619",
+      "title": "Flow phenomena on plates and airfoils of short span (NACA TM 798)",
+      "accessed": "2026-12-25",
+      "supports": "normal force of short plates at low speed"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20110013520",
+      "title": "Grid Fin Stabilization of the Orion Launch Abort Vehicle",
+      "accessed": "2026-12-25",
+      "supports": "normal and axial force of grid fins at Mach 0.5 to 2.5, Figs. 12, 18 and 23"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19720003329",
+      "title": "A general stagnation-point convective heating equation for arbitrary gas mixtures (NASA TR R-376)",
+      "accessed": "2026-12-25",
+      "supports": "stagnation-point heating, eqs. 41-43, p. 15; constants of air, carbon dioxide and nitrogen, Table II, p. 39"
+    },
+    {
+      "url": "https://physics.nist.gov/cgi-bin/cuu/Value?sigma",
+      "title": "CODATA Value: Stefan-Boltzmann constant",
+      "accessed": "2026-12-26",
+      "supports": "Stefan-Boltzmann constant"
+    }
+  ]
+}

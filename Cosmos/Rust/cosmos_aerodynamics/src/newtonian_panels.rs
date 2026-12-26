@@ -1,5 +1,6 @@
 //! Newtonian load on a surface of triangles: the check on the closed forms, by
-//! a route that shares nothing with them but the pressure law. Note, section 11.
+//! a route that shares nothing with them but the pressure law. Note, section
+//! 11.
 //!
 //! The sum has no state that one triangle shares with the next, so it can run
 //! as a kernel. The generators allocate and are for the host.

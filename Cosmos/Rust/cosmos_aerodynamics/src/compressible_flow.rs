@@ -30,22 +30,23 @@ pub fn stagnation_pressure_coefficient<T: RealField>(
       + mach_squared * ((two - gamma) / T::from_f64(24.0)
         + mach_squared * cubic));
   }
-  let exponent = gamma / (gamma - one);
   let pressure_ratio = if mach < one
   {
-    (one + (gamma - one) / two * mach_squared).power(exponent)
+    (one + (gamma - one) / two * mach_squared).power(gamma / (gamma - one))
   }
   else
   {
-    let shock = (gamma + one) / (two * gamma * mach_squared - gamma + one);
-    ((gamma + one) / two * mach_squared).power(exponent)
-      * shock.power(one / (gamma - one))
+    // the base of the power stays below (gamma + 1) / 2, so nothing overflows
+    let strength = (gamma + one) / two * mach_squared;
+    let density_ratio = strength * (gamma + one)
+      / (two * gamma * mach_squared - gamma + one);
+    strength * density_ratio.power(one / (gamma - one))
   };
   (pressure_ratio - one) * two / (gamma * mach_squared)
 }
 
-/// `2 / (gamma M^2)`, how far below ambient a perfect vacuum is, in units of the
-/// dynamic pressure. Infinite at rest.
+/// `2 / (gamma M^2)`, how far below ambient a perfect vacuum is, in units of
+/// the dynamic pressure. Infinite at rest.
 pub fn vacuum_pressure_coefficient<T: RealField>(
   mach: T,
   heat_capacity_ratio: T,
@@ -112,8 +113,19 @@ mod tests
   {
     let c = stagnation_pressure_coefficient(1.0e-4_f64, 1.4);
     assert!((c - 1.0 - 2.5e-9).abs() < 1.0e-15);
+    let expected = stagnation_pressure_coefficient(0.05_f64, 1.4);
     let single = stagnation_pressure_coefficient(0.05_f32, 1.4_f32) as f64;
-    assert!((single - stagnation_pressure_coefficient(0.05, 1.4)).abs() < 2.0e-7);
+    assert!((single - expected).abs() < 2.0e-7);
+  }
+
+  /// Mach 300 in a gas with many degrees of freedom: the textbook form passes
+  /// 1e55 on the way.
+  #[test]
+  fn high_speed_does_not_overflow()
+  {
+    let expected = stagnation_pressure_coefficient(300.0_f64, 1.1);
+    let single = stagnation_pressure_coefficient(300.0_f32, 1.1_f32) as f64;
+    assert!((single / expected - 1.0).abs() < 2.0e-5, "{single} {expected}");
   }
 
   #[test]

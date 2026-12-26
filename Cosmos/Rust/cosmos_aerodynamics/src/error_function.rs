@@ -14,8 +14,8 @@ const SERIES_TERMS: usize = 80;
 /// Depth of the continued fraction: at `SERIES_LIMIT` its error is below 1e-17.
 const FRACTION_DEPTH: usize = 40;
 
-/// `erf x = (2/sqrt(pi)) int_0^x exp(-t^2) dt`, dimensionless, to a few units of
-/// rounding.
+/// `erf x = (2/sqrt(pi)) int_0^x exp(-t^2) dt`, dimensionless, to a few units
+/// of rounding.
 pub fn error_function<T: RealField>(x: T) -> T
 {
   let magnitude = x.absolute_value();
@@ -41,8 +41,8 @@ pub fn error_function<T: RealField>(x: T) -> T
   }
 }
 
-/// `(2/sqrt(pi)) exp(-x^2) sum 2^n x^(2n+1) / (2n+1)!!` for `x >= 0`. No term is
-/// negative, so nothing cancels.
+/// `(2/sqrt(pi)) exp(-x^2) sum 2^n x^(2n+1) / (2n+1)!!` for `x >= 0`. No term
+/// is negative, so nothing cancels.
 fn positive_series<T: RealField>(x: T) -> T
 {
   let two = T::from_f64(2.0);
@@ -64,7 +64,7 @@ fn positive_series<T: RealField>(x: T) -> T
   two / T::pi().square_root() * (-x * x).exponential() * sum
 }
 
-/// `erfc x = exp(-x^2)/sqrt(pi) / (x + (1/2)/(x + (2/2)/(x + (3/2)/(x + ...))))`.
+/// `erfc x = exp(-x^2) / (sqrt(pi) d_0)` with `d_k = x + (k + 1)/2 / d_(k+1)`.
 fn complement_by_continued_fraction<T: RealField>(x: T) -> T
 {
   let half = T::from_f64(0.5);

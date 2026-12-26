@@ -1,8 +1,8 @@
 //! The load on every part of a vehicle in every regime: strips, ends, flaps and
 //! grid fins. Note, sections 5 to 9.
 //!
-//! The caller gives each part the velocity of its own place relative to the air,
-//! so rotation, bending and wind shear need no other input.
+//! The caller gives each part the velocity of its own place relative to the
+//! air, so rotation, bending and wind shear need no other input.
 //! C++ twin: `Aerodynamics/BodyLoads.h`.
 
 // `!(x > 0)` also refuses a value that is not a number.
@@ -96,8 +96,8 @@ impl<T: RealField> StreamNumbers<T>
 impl<T: RealField> BodyAerodynamics<T>
 {
   /// From the reference diameter and the length of the body, m, and the
-  /// coefficients, `AerodynamicCoefficients::published()` unless better ones are
-  /// known.
+  /// coefficients, `AerodynamicCoefficients::published()` unless better ones
+  /// are known.
   pub fn new(
     diameter: T,
     length: T,
@@ -239,7 +239,8 @@ impl<T: RealField> BodyAerodynamics<T>
     let mut force = add(&potential, &separated);
     // r r' L, half the change of radius squared, m^2
     let frontal = strip.radius * strip.radius_slope * strip.length;
-    let slope_pressure = if stream.axial_velocity * strip.radius_slope < T::zero()
+    let windward = stream.axial_velocity * strip.radius_slope < T::zero();
+    let slope_pressure = if windward
     {
       windward_slope_pressure_coefficient(
         stream.axial_mach,
@@ -267,8 +268,8 @@ impl<T: RealField> BodyAerodynamics<T>
   }
 
   /// The load on a flat end about its centre, from the velocity there in m/s:
-  /// eqs. (14), (20), (21), (22), (23) and (25). `exhaust` is that of the engines
-  /// on this end; their thrust is not part of the load.
+  /// eqs. (14), (20), (21), (22), (23) and (25). `exhaust` is that of the
+  /// engines on this end; their thrust is not part of the load.
   pub fn end_face_load(
     &self,
     face: &EndFace<T>,

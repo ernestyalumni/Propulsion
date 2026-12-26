@@ -214,9 +214,9 @@ impl<T: RealField> LocalFlow<T>
   }
 }
 
-/// The flow at `station` m of a rigid vehicle, eq. (1), from the velocity of the
-/// origin of the body axes relative to the air in m/s and the angular velocity
-/// in rad/s, both in body components.
+/// The flow at `station` m of a rigid vehicle, eq. (1), from the velocity of
+/// the origin of the body axes relative to the air in m/s and the angular
+/// velocity in rad/s, both in body components.
 pub fn rigid_body_flow<T: RealField>(
   velocity: &Vector3<T>,
   angular_velocity: &Vector3<T>,

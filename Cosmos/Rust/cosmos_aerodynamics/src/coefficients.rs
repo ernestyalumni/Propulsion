@@ -32,8 +32,9 @@ const SUBCRITICAL_CROSSFLOW_DRAG: [(f64, f64); 26] = [
 ];
 
 /// The same above the critical Reynolds number: TR R-474, Fig. 3 (p. 77), for a
-/// smooth cylinder. From Mach 0.6 on it is the curve above, where the boundary
-/// layer no longer matters.
+/// smooth cylinder at 1e7. Other measurements at low speed reach 0.76 (Fig. 2).
+/// From Mach 0.6 on it is the curve above, where the boundary layer no longer
+/// matters.
 const SUPERCRITICAL_CROSSFLOW_DRAG: [(f64, f64); 28] = [
   (0.0, 0.53), (0.25, 0.53), (0.30, 0.54), (0.35, 0.57), (0.40, 0.61),
   (0.45, 0.76), (0.50, 1.10),
@@ -45,8 +46,10 @@ const SUPERCRITICAL_CROSSFLOW_DRAG: [(f64, f64); 28] = [
 ];
 
 /// Drag of a cylinder of finite length over that of a long one at low speed,
-/// against length over diameter: TR R-474, Fig. 4 (p. 77). Interpolated in the
-/// logarithm of the ratio.
+/// against length over diameter: TR R-474, Fig. 4 (p. 77), measured at a
+/// Reynolds number of 88 000. Interpolated in the logarithm of the ratio.
+///
+/// ESTIMATE above the critical Reynolds number, where it was not measured.
 const LOW_SPEED_END_FACTOR: [(f64, f64); 7] = [
   (1.0, 0.53), (2.0, 0.57), (3.0, 0.61), (5.0, 0.62), (10.0, 0.68),
   (20.0, 0.76), (40.0, 0.82),
@@ -58,17 +61,17 @@ const END_EFFECT_SHARE: [(f64, f64); 6] =
   [(0.0, 1.0), (0.4, 0.90), (0.5, 0.76), (0.6, 0.58), (0.7, 0.32), (0.8, 0.0)];
 
 /// Integral around the circle of the pressure coefficient that the crossflow
-/// makes, against Mach number, eq. (17). Reduced for this library from the axial
-/// force of body N3C1 in NASA TM X-3128, Figs. 27(a) and 27(c) (pp. 84, 86);
-/// scatter 1. The first value is potential flow, the last Newtonian.
+/// makes, against Mach number, eq. (17). Reduced for this library from the
+/// axial force of body N3C1 in NASA TM X-3128, Fig. 27(c) (p. 86); scatter 1.
+/// The first value is potential flow, the last Newtonian.
 const CROSSFLOW_AXIAL_PRESSURE: [(f64, f64); 8] = [
   (0.0, -2.0 * core::f64::consts::PI), (0.6, -6.2), (0.9, -4.9), (1.2, -1.0),
   (1.5, 0.7), (2.0, 2.3), (3.0, 2.76), (5.0, 2.84),
 ];
 
-/// Minus the pressure coefficient on a blunt base without exhaust, against axial
-/// Mach number. To 1.25: Hart, NACA RM L52E06, the body without fins. Above:
-/// NASA TN D-6996, Fig. 8 (p. 11), after Love.
+/// Minus the pressure coefficient on a blunt base without exhaust, against
+/// axial Mach number. To 1.25: Hart, NACA RM L52E06, the body without fins.
+/// Above: NASA TN D-6996, Fig. 8 (p. 11), after Love.
 const BASE_SUCTION: [(f64, f64); 16] = [
   (0.0, 0.156), (0.9, 0.156), (0.93, 0.16), (1.0, 0.215), (1.05, 0.24),
   (1.1, 0.226), (1.25, 0.224), (1.5, 0.17), (2.0, 0.148), (2.5, 0.12),
@@ -76,9 +79,9 @@ const BASE_SUCTION: [(f64, f64); 16] = [
   (8.0, 0.022),
 ];
 
-/// Base pressure coefficient with engines firing over that without, against Mach
-/// number: the external tank of the Space Shuttle, NASA CR-150889, Fig. 8-2
-/// (p. 8-8), to Mach 1.4.
+/// Base pressure coefficient with engines firing over that without, against
+/// Mach number: the external tank of the Space Shuttle, NASA CR-150889,
+/// Fig. 8-2 (p. 8-8), to Mach 1.4.
 ///
 /// ESTIMATE: the zero at Mach 2 and above. In flight the base pressure of that
 /// tank and of Artemis I crosses the ambient pressure and stays above it (NTRS
@@ -101,8 +104,8 @@ const RETAINED_FACE_SHARE: [(f64, f64); 5] =
 
 /// Normal-force coefficient of a plate broadside over the stagnation-pressure
 /// coefficient, against Mach number. At low speed `1.11 + 0.018 AR` of NASA
-/// TM-82944, eq. (12), for an aspect ratio of 1 to 2; from Mach 1.6 to 4.6 a fit
-/// to the rectangular wings of NASA TP-1889, Fig. 14; Newtonian at Mach 8.
+/// TM-82944, eq. (12), for an aspect ratio of 1 to 2; from Mach 1.6 to 4.6 a
+/// fit to the rectangular wings of NASA TP-1889, Fig. 14; Newtonian at Mach 8.
 ///
 /// ESTIMATE between Mach 0 and 1.6: no data for large angles were found.
 const PLATE_LEVEL: [(f64, f64); 8] = [
@@ -121,9 +124,9 @@ const GRID_FIN_AXIAL: [(f64, f64); 9] = [
 ];
 
 /// Slope of the normal-force coefficient of a grid fin on its frontal area, per
-/// rad: 0.060 at 14.7 degrees and Mach 0.9 on 30 800 in^2 in Fig. 23 (p. 14) of
-/// the same paper, times 30 800 / 3030. Fig. 12 shows no change from Mach 0.5 to
-/// 2.5.
+/// rad: 0.060 at 14.7 degrees and Mach 0.9 on 30 800 in^2 in Fig. 23 (p. 14)
+/// of the same paper, times 30 800 / 3030. Fig. 12 shows no change from Mach
+/// 0.5 to 2.5.
 ///
 /// ESTIMATE beyond 15 degrees and for any other lattice.
 const GRID_FIN_NORMAL_SLOPE: f64 = 2.4;
@@ -191,8 +194,8 @@ impl<T: RealField> AerodynamicCoefficients<T>
     laminar + supercritical * (turbulent - laminar)
   }
 
-  /// `eta` of eq. (16) from the crossflow Mach number and the factor of the body
-  /// at low speed.
+  /// `eta` of eq. (16) from the crossflow Mach number and the factor of the
+  /// body at low speed.
   pub fn end_factor(&self, crossflow_mach: T, low_speed_factor: T) -> T
   {
     T::one() - (T::one() - low_speed_factor)
@@ -246,8 +249,8 @@ mod tests
     assert!((table.crossflow_drag(0.1, middle) - 0.865).abs() < 1.0e-14);
   }
 
-  /// TR R-474, Fig. 5 (p. 78): `eta C_dn` of two bodies of fineness ratio 10 and
-  /// 12, read to 0.02.
+  /// TR R-474, Fig. 5 (p. 78): `eta C_dn` of two bodies of fineness ratio 10
+  /// and 12, read to 0.02.
   #[test]
   fn the_product_follows_the_curve_for_bodies()
   {

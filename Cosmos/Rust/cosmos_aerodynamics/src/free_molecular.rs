@@ -15,9 +15,9 @@ use crate::environment::AerodynamicEnvironment;
 use crate::error_function::error_function;
 use crate::strip::{AerodynamicLoad, AerodynamicStrip};
 
-/// Intervals of the trapezoidal rule on half the circumference. The integrand is
-/// even and periodic, so the rule is exact to 0.3 % of `rho V^2 r L / 2` at any
-/// speed ratio up to 35.
+/// Intervals of the trapezoidal rule on half the circumference. The integrand
+/// is even and periodic, so the rule is exact to 0.3 % of `rho V^2 r L / 2` at
+/// any speed ratio up to 35.
 pub const HALF_CIRCUMFERENCE_INTERVALS: usize = 24;
 
 /// Scale, offset and exponent of the two bridging functions, eq. (28):
@@ -167,8 +167,8 @@ pub struct BridgingWeights<T>
 /// The weights at a Knudsen number, the mean free path over the diameter of the
 /// body, eqs. (28) and (29). Infinity is allowed.
 ///
-/// ESTIMATE: the source formed the Knudsen number with the 12.06 m mean chord of
-/// a winged vehicle at 40 degrees angle of attack.
+/// ESTIMATE: the source formed the Knudsen number with the 12.06 m mean chord
+/// of a winged vehicle at 40 degrees angle of attack.
 pub fn bridging_weights<T: RealField>(knudsen: T) -> BridgingWeights<T>
 {
   let switch = logarithmic_smooth_step(
@@ -178,7 +178,8 @@ pub fn bridging_weights<T: RealField>(knudsen: T) -> BridgingWeights<T>
   {
     return BridgingWeights { axial: switch, normal: switch };
   }
-  let decades = knudsen.natural_logarithm() / T::from_f64(10.0).natural_logarithm();
+  let decades =
+    knudsen.natural_logarithm() / T::from_f64(10.0).natural_logarithm();
   let weight = |[factor, offset, exponent]: [f64; 3]|
   {
     let distance = T::from_f64(offset) - decades;
@@ -259,8 +260,8 @@ mod tests
   }
 
   /// Drag of a sphere and of a cylinder broadside on the projected area for
-  /// `T_w/T = 0.4`, at speed ratios 0.5, 3 and 10: the closed forms of the note,
-  /// evaluated with SciPy 1.18.1 (`erf`, `ive`).
+  /// `T_w/T = 0.4`, at speed ratios 0.5, 3 and 10: the closed forms of the
+  /// note, evaluated with SciPy 1.18.1 (`erf`, `ive`).
   const SPHERE: [(f64, f64); 3] =
     [(0.5, 7.8083595536), (3.0, 2.4651601463), (10.0, 2.0946832162)];
   const CYLINDER: [(f64, f64); 3] =
@@ -272,7 +273,8 @@ mod tests
     let strip = AerodynamicStrip::new(0.0, 2.0, 0.5, 0.0).unwrap();
     for (speed, expected) in CYLINDER
     {
-      let load = stream([0.0, 0.6 * speed, 0.8 * speed], 0.4).strip_load(&strip);
+      let load =
+        stream([0.0, 0.6 * speed, 0.8 * speed], 0.4).strip_load(&strip);
       // q is s^2 times the pressure; the projected area is 2
       let drag = norm(&load.force) / (2.0 * speed * speed);
       assert!((drag - expected).abs() < 3.0e-4 * expected, "{speed}: {drag}");
@@ -365,8 +367,10 @@ mod tests
       weights(f64::INFINITY), BridgingWeights { axial: 1.0, normal: 1.0 });
     // TM-107698 at Kn = 0.01
     let at = weights(0.01);
-    assert!((at.normal - (-0.2998 * 3.3849_f64.powf(1.7128)).exp()).abs() < 1e-15);
-    assert!((at.axial - (-0.2262 * 3.2042_f64.powf(1.841)).exp()).abs() < 1e-15);
+    let normal = (-0.2998 * 3.3849_f64.powf(1.7128)).exp();
+    let axial = (-0.2262 * 3.2042_f64.powf(1.8410)).exp();
+    assert!((at.normal - normal).abs() < 1.0e-15);
+    assert!((at.axial - axial).abs() < 1.0e-15);
     let mut previous = weights(1.0e-6);
     for i in 1..=900
     {

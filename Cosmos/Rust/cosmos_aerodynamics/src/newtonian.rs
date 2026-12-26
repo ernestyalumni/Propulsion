@@ -85,7 +85,7 @@ mod tests
   /// The integrals by quadrature over the lit arc.
   fn by_quadrature(c: f64, b: f64) -> (f64, f64)
   {
-    let edge = if c >= b { PI } else if c <= -b { 0.0 } else { (-c / b).acos() };
+    let edge = (-c / b.max(1.0e-300)).clamp(-1.0, 1.0).acos();
     let rule = GaussLegendreRule::new(40).unwrap();
     let square = |t: f64| (c + b * t.cos()).powi(2);
     (

@@ -12,9 +12,9 @@ use crate::blending::{smooth_step, WAVE_DRAG_END_MACH, WAVE_DRAG_START_MACH};
 use crate::compressible_flow::stagnation_pressure_coefficient;
 use crate::AerodynamicsError;
 
-/// Reference temperature of a turbulent boundary layer, eq. (19): the weights of
-/// the Mach number squared and of the wall temperature. Sommer & Short, NACA
-/// TN 3391, eq. (2), p. 17.
+/// Reference temperature of a turbulent boundary layer, eq. (19): the weights
+/// of the Mach number squared and of the wall temperature. Sommer & Short,
+/// NACA TN 3391, eq. (2), p. 17.
 pub const REFERENCE_TEMPERATURE_MACH_WEIGHT: f64 = 0.035;
 pub const REFERENCE_TEMPERATURE_WALL_WEIGHT: f64 = 0.45;
 /// Sutherland's temperature of air, K: 216 degrees Rankine in TN 3391, p. 29.
@@ -74,8 +74,8 @@ pub fn windward_slope_pressure_coefficient<T: RealField>(
 ///
 /// Mach and Reynolds number belong to the axial velocity, the latter to the
 /// length of the body. The temperature of the air is in K. The larger of the
-/// turbulent and the laminar law, so turbulent from a reduced Reynolds number of
-/// about 1.1e4.
+/// turbulent and the laminar law, so turbulent from a reduced Reynolds number
+/// of 1.3e4.
 pub fn skin_friction_coefficient<T: RealField>(
   mach: T,
   reynolds: T,
@@ -99,7 +99,8 @@ pub fn skin_friction_coefficient<T: RealField>(
   let laminar = T::from_f64(LAMINAR_FRICTION_FACTOR) / reduced.square_root();
   let friction = if reduced > T::from_f64(TURBULENT_LAW_START)
   {
-    let decades = reduced.natural_logarithm() / T::from_f64(10.0).natural_logarithm();
+    let decades =
+      reduced.natural_logarithm() / T::from_f64(10.0).natural_logarithm();
     laminar.maximum(T::from_f64(TURBULENT_FRICTION_FACTOR)
       / decades.power(T::from_f64(TURBULENT_FRICTION_EXPONENT)))
   }
@@ -119,9 +120,11 @@ pub fn leading_face_pressure_coefficient<T: RealField>(
 ) -> T
 {
   let subsonic = T::from_f64(SUBSONIC_FACE_SHARE);
-  let share = subsonic + (T::from_f64(SUPERSONIC_FACE_SHARE) - subsonic)
-    * smooth_step(
-      mach, T::from_f64(FACE_SHARE_START_MACH), T::from_f64(FACE_SHARE_END_MACH));
+  let supersonic = smooth_step(
+    mach, T::from_f64(FACE_SHARE_START_MACH),
+    T::from_f64(FACE_SHARE_END_MACH));
+  let share = subsonic
+    + supersonic * (T::from_f64(SUPERSONIC_FACE_SHARE) - subsonic);
   share * stagnation_pressure_coefficient(mach, heat_capacity_ratio)
     * (T::from_f64(FACE_INCIDENCE_FACTOR) * cosine).minimum(T::one())
 }
@@ -223,7 +226,9 @@ mod tests
     assert!((friction(1.0e7) - 0.46 / 7.0_f64.powf(2.6)).abs() < 1.0e-16);
     assert!((friction(100.0) - 0.132_822_9).abs() < 1.0e-15);
     assert_eq!(friction(0.0), 0.0);
-    // the laws cross near 1.1e4, and the pole at Re = 1 is out of reach
+    // the laws cross at 1.3e4, and the pole at Re = 1 is out of reach
+    assert!(friction(1.28e4) == 1.328_229 / 1.28e4_f64.sqrt());
+    assert!(friction(1.34e4) > 1.328_229 / 1.34e4_f64.sqrt());
     let mut previous = friction(1.0e-3);
     let mut re = 1.0e-3;
     while re < 1.0e10

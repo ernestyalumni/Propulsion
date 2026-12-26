@@ -108,8 +108,8 @@ impl<T: RealField> StagnationPoint<T>
   {
     let (conductance, heat_capacity) = self.conductance(air, airspeed);
     let convective = conductance * heat_capacity;
-    let received = conductance
-      * (T::from_f64(0.5) * airspeed * airspeed + heat_capacity * air.temperature);
+    let received = conductance * (T::from_f64(0.5) * airspeed * airspeed
+      + heat_capacity * air.temperature);
     let radiative = self.emissivity * T::from_f64(STEFAN_BOLTZMANN_CONSTANT);
     if !(received > T::zero())
     {
@@ -161,7 +161,8 @@ mod tests
     let flux = nose().heat_flux(&state, speed, wall);
     let coefficient = stagnation_pressure_coefficient(
       speed / state.speed_of_sound, state.heat_capacity_ratio);
-    let share = 1.0 + 2.0 * 1004.68 * (state.temperature - wall) / speed.powi(2);
+    let share =
+      1.0 + 2.0 * 1004.68 * (state.temperature - wall) / speed.powi(2);
     let expected = 1.7482e-4 * (0.5 * coefficient * state.density / 2.0).sqrt()
       * speed.powi(3) * share;
     // 8 Pa of ambient pressure against 3700 Pa
@@ -200,7 +201,8 @@ mod tests
       previous = temperature;
     }
     // a blunter nose is cooler: the flux falls as the root of the radius
-    let sharp = StagnationPoint::new(AIR_HEATING_COEFFICIENT, 0.5, 0.85).unwrap();
+    let sharp =
+      StagnationPoint::new(AIR_HEATING_COEFFICIENT, 0.5, 0.85).unwrap();
     assert!((sharp.heat_flux(&state, 7000.0, 300.0)
       / nose().heat_flux(&state, 7000.0, 300.0) - 2.0).abs() < 1.0e-14);
   }
@@ -216,7 +218,8 @@ mod tests
     let single = us_standard_atmosphere_1976::<f32>().state_at_altitude(70.0e3);
     let nose_in_single =
       StagnationPoint::new(0.1113_f32, 2.0, 0.85).unwrap();
-    let warm = nose_in_single.equilibrium_wall_temperature(&single, 7500.0) as f64;
+    let warm =
+      nose_in_single.equilibrium_wall_temperature(&single, 7500.0) as f64;
     let expected = nose().equilibrium_wall_temperature(&air(70.0e3), 7500.0);
     assert!((warm / expected - 1.0).abs() < 1.0e-5);
   }

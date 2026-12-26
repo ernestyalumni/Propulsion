@@ -8,7 +8,7 @@ use cosmos_atmosphere::gas::MOLAR_GAS_CONSTANT;
 use cosmos_atmosphere::planetary_atmosphere::AtmosphereState;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  add_scaled, cross, dot, norm, scale, subtract, Vector3};
+  add, add_scaled, cross, dot, norm, scale, subtract, Vector3};
 
 use crate::axial_force::EngineExhaust;
 use crate::body_loads::BodyAerodynamics;
@@ -337,7 +337,8 @@ fn no_load_jumps_where_a_law_begins_or_ends()
       close("Mach number", coefficients_at(below, degrees, 1.0e-8),
         coefficients_at(above, degrees, 1.0e-8));
     }
-    for knudsen in [1.0e-5, 1.0e-4, 10.0_f64.powf(1.2042), 10.0_f64.powf(1.3849)]
+    let full = [10.0_f64.powf(1.2042), 10.0_f64.powf(1.3849)];
+    for knudsen in [1.0e-5, 1.0e-4, full[0], full[1]]
     {
       for mach in [0.3, 2.0, 25.0]
       {
@@ -357,6 +358,46 @@ fn no_load_jumps_where_a_law_begins_or_ends()
         let (below, above) = sides(degrees);
         close("angle", coefficients_at(mach, below, knudsen),
           coefficients_at(mach, above, knudsen));
+      }
+    }
+  }
+}
+
+/// Drag costs energy: with no engine and no wind, the air does work on the
+/// vehicle in no attitude and no regime. A lumpy body, open at either end.
+#[test]
+fn still_air_gives_no_energy()
+{
+  let coefficients = AerodynamicCoefficients::published();
+  let body = BodyAerodynamics::new(9.0, 50.0, coefficients).unwrap();
+  let stations = [0.0, 5.0, 12.0, 30.0, 41.0, 50.0];
+  for radii in [[4.5, 3.0, 4.5, 2.0, 4.0, 0.0], [0.0, 4.5, 4.5, 3.0, 1.0, 2.5]]
+  {
+    let strips = strips_along_profile(&stations, &radii).unwrap();
+    for (mach, path) in REGIMES
+    {
+      let air = air(path);
+      for step in 0..=36
+      {
+        let velocity = scale(
+          &direction(5.0 * step as f64), mach * air.atmosphere.speed_of_sound);
+        let mut force = [0.0; 3];
+        for strip in &strips
+        {
+          let flow = LocalFlow::uniform(velocity);
+          force = add(&force, &body.strip_load(strip, &flow, &air).force);
+        }
+        for (station, radius, facing) in
+          [(0.0, radii[0], Facing::Aft), (50.0, radii[5], Facing::Forward)]
+        {
+          if radius > 0.0
+          {
+            let face = EndFace::new(station, radius, facing).unwrap();
+            force = add(&force, &body.end_face_load(
+              &face, &velocity, &EngineExhaust::none(), &air).force);
+          }
+        }
+        assert!(dot(&force, &velocity) < 0.0, "Mach {mach}, {step}");
       }
     }
   }
@@ -414,7 +455,8 @@ fn halving_the_strips_quarters_the_error()
   for (mach, path) in REGIMES
   {
     let air = air(path);
-    let velocity = scale(&direction(12.0), mach * air.atmosphere.speed_of_sound);
+    let velocity =
+      scale(&direction(12.0), mach * air.atmosphere.speed_of_sound);
     let load = |count| vehicle::<f64>(count).load(&velocity, &rate, &air);
     // a strip ends at 37 m, where the nose begins
     let exact = load(3200);
@@ -437,7 +479,8 @@ fn pitching_moment(
   let centre = [20.0, 0.0, 0.0];
   let turning = [0.0, rate, 0.0];
   // the origin moves because the centre of mass does not
-  let velocity = add_scaled(&[speed, 0.0, 0.0], -1.0, &cross(&turning, &centre));
+  let velocity =
+    add_scaled(&[speed, 0.0, 0.0], -1.0, &cross(&turning, &centre));
   vehicle.load(&velocity, &turning, air).about(&scale(&centre, -1.0)).moment[1]
 }
 
@@ -550,7 +593,8 @@ fn a_flap_is_pushed_from_its_windward_side()
   }
 }
 
-/// Far above Mach 8 a flap is a Newtonian plate, so the triangles know its load.
+/// Far above Mach 8 a flap is a Newtonian plate, and the triangles know its
+/// load.
 #[test]
 fn a_hypersonic_flap_agrees_with_triangles()
 {
@@ -573,7 +617,8 @@ fn a_hypersonic_flap_agrees_with_triangles()
         &[2.0, 4.5, 0.0], &[8.0, 0.0, 0.0], &scale(&chord, 4.0), 3, 3).unwrap();
       let expected = newtonian_surface_load(
         &plate, &velocity, air.atmosphere.density, stagnation);
-      let load = vehicle.body.flap_load(&flap, deflection, &velocity, &air).load;
+      let load =
+        vehicle.body.flap_load(&flap, deflection, &velocity, &air).load;
       for i in 0..3
       {
         // the remainder of the slope 4/M of linear theory is of order 1/M

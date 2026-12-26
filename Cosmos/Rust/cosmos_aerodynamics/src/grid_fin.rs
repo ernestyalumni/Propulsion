@@ -18,8 +18,8 @@ use crate::AerodynamicsError;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridFin<T>
 {
-  /// Area seen along the cells, m^2. The published coefficients belong to 0.9 of
-  /// width times height.
+  /// Area seen along the cells, m^2. The published coefficients belong to 0.9
+  /// of width times height.
   pub frontal_area: T,
   /// Where the force acts, m.
   pub position: Vector3<T>,

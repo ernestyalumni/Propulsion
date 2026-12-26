@@ -1,8 +1,8 @@
 //! The strip model against published wind-tunnel data. Note, section 12.
 //!
 //! All series were read off the plots of the reports, to about 0.1 in the
-//! normal-force and 0.01 in the axial-force coefficient. Coefficients are on the
-//! cross-section of the cylinder; lengths are in its diameter.
+//! normal-force and 0.01 in the axial-force coefficient. Coefficients are on
+//! the cross-section of the cylinder; lengths are in its diameter.
 
 use core::f64::consts::PI;
 
@@ -21,8 +21,8 @@ use crate::strip::{
 type Series = &'static [(f64, f64)];
 
 /// Jorgensen & Nelson, NASA TM X-3128, 1974: body N3C1, a tangent ogive of 5
-/// diameters on a cylinder of 7. Normal force, Fig. 27(a), p. 84, and axial force
-/// without the base, Fig. 27(c), p. 86, at each Mach number.
+/// diameters on a cylinder of 7. Normal force, Fig. 27(a), p. 84, and axial
+/// force without the base, Fig. 27(c), p. 86, at each Mach number.
 const TM_X_3128: [(f64, Series, Series); 5] = [
   (0.598,
     &[(20.0, 1.585), (24.2, 2.07), (28.0, 3.2), (30.0, 3.95), (32.0, 4.88),
@@ -62,7 +62,7 @@ const TM_X_3128: [(f64, Series, Series); 5] = [
 ];
 
 /// The same body: distance of the normal force from the base, in diameters.
-/// Fig. 27(b), p. 85.
+/// Fig. 27(a), p. 84.
 const TM_X_3128_CENTRE: [(f64, Series); 2] = [
   (0.598, &[(6.0, 8.3), (10.0, 7.6), (20.0, 6.95), (30.0, 6.1), (40.0, 6.7),
     (48.5, 6.6), (57.0, 6.3)]),

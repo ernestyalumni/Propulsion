@@ -126,7 +126,8 @@ mod tests
     {
       let flow = LocalFlow::uniform([50.0, 0.0, 3.0]);
       let force = potential_strip_force(&strip, &flow, 1.1, 1.0);
-      total = total.add(&strip.pressure_load(&force).about_origin(strip.station));
+      total =
+        total.add(&strip.pressure_load(&force).about_origin(strip.station));
       volume += PI * strip.mean_radius_squared() * strip.length;
     }
     assert!(total.force[2].abs() < 1.0e-12);
