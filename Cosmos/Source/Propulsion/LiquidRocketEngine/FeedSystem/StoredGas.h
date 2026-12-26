@@ -55,9 +55,9 @@ class GasBottle
       ):
       volume_{Details::positive("bottle volume", volume)},
       heat_conductance_{
-        Details::not_negative("bottle heat conductance", heat_conductance)},
+        Details::not_negative("heat conductance", heat_conductance)},
       surroundings_temperature_{Details::positive(
-        "temperature of the surroundings",
+        "surroundings temperature",
         surroundings_temperature)}
     {}
 

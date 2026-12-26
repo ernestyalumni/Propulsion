@@ -46,16 +46,28 @@ class Polynomial
       }
     }
 
+    static Polynomial zero()
+    {
+      return Polynomial {std::vector<Field> {}};
+    }
+
+    static Polynomial constant(const Field value)
+    {
+      return Polynomial {std::vector<Field> {value}};
+    }
+
     /// Ascending, the last one not zero.
     const std::vector<Field>& coefficients() const
     {
       return coefficients_;
     }
 
-    /// Zero also for the zero polynomial.
-    std::size_t degree() const
+    /// Empty for the zero polynomial.
+    std::optional<std::size_t> degree() const
     {
-      return coefficients_.empty() ? 0 : coefficients_.size() - 1;
+      return coefficients_.empty() ?
+        std::nullopt :
+        std::optional<std::size_t> {coefficients_.size() - 1};
     }
 
     Polynomial plus(const Polynomial& other) const
@@ -83,7 +95,7 @@ class Polynomial
     {
       if (coefficients_.empty() || other.coefficients_.empty())
       {
-        return Polynomial {{}};
+        return zero();
       }
       std::vector<Field> product(
         coefficients_.size() + other.coefficients_.size() - 1,
@@ -158,7 +170,7 @@ class Polynomial
         return std::nullopt;
       }
       const Field half {static_cast<Field>(1.0 / 2.0)};
-      const Field count {half * (static_cast<Field>(degree()) -
+      const Field count {half * (static_cast<Field>(*degree()) -
         (*inner + *outer) / (half * std::numbers::pi_v<Field>))};
       const Field nearest {std::round(count)};
       if (!(std::abs(count - nearest) <=
@@ -182,7 +194,7 @@ class Polynomial
       const Field one {static_cast<Field>(1)};
       const Field two {static_cast<Field>(2)};
       const Field rounding {
-        static_cast<Field>(4) * static_cast<Field>(f.degree() + 1) *
+        static_cast<Field>(4) * static_cast<Field>(f.coefficients_.size()) *
         std::numeric_limits<Field>::epsilon()};
       Field at {static_cast<Field>(0)};
       Field turn {static_cast<Field>(0)};

@@ -53,10 +53,14 @@ class UllageHeatTransfer
       const Field surface_to_liquid,
       const Field wall_heat_capacity
       ):
-      gas_to_wall_{Details::not_negative("gas to wall", gas_to_wall)},
-      gas_to_surface_{Details::not_negative("gas to surface", gas_to_surface)},
+      gas_to_wall_{
+        Details::not_negative("gas to wall coefficient", gas_to_wall)},
+      gas_to_surface_{
+        Details::not_negative("gas to surface coefficient", gas_to_surface)},
       surface_to_liquid_{
-        Details::not_negative("surface to liquid", surface_to_liquid)},
+        Details::not_negative(
+          "surface to liquid coefficient",
+          surface_to_liquid)},
       wall_heat_capacity_{
         Details::positive("wall heat capacity", wall_heat_capacity)}
     {}

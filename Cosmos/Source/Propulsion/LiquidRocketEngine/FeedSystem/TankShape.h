@@ -168,14 +168,19 @@ class TankShape
       return height() - upside_down.level_at_volume(gas_volume);
     }
 
-    /// Of the liquid at a level, m^2.
+    /// Of the liquid at a level, m^2. Zero outside the tank.
     Field free_surface_area(const Field level) const
     {
-      const Field total {height()};
-      const Field z {std::clamp(level, static_cast<Field>(0), total)};
+      const Field below_top {height() - level};
+      if (!(level >= static_cast<Field>(0)) ||
+        !(below_top >= static_cast<Field>(0)))
+      {
+        return static_cast<Field>(0);
+      }
+      // Beside one dome the other leaves all of the section open.
       return cross_section() *
-        open_fraction(z, lower_dome_height_) *
-        open_fraction(total - z, upper_dome_height_);
+        open_fraction(level, lower_dome_height_) *
+        open_fraction(below_top, upper_dome_height_);
     }
 
     /// Of the barrel and both domes, m^2.

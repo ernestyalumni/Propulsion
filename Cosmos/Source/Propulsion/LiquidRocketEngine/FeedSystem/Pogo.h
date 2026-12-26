@@ -156,9 +156,9 @@ class PogoLoop
       const EngineResponse<Field>& engine
       ):
       mode_{mode},
-      feed_{{}},
-      rest_{{}},
-      thrust_{{}}
+      feed_{Polynomial<Field>::zero()},
+      rest_{Polynomial<Field>::zero()},
+      thrust_{Polynomial<Field>::zero()}
     {
       check(mode, line, inlet, accumulator, engine);
       const Field zero {static_cast<Field>(0)};
@@ -189,7 +189,8 @@ class PogoLoop
       const Polynomial<Field> discharge {
         first(engine.resistance, engine.discharge_inertance)
           .times(chamber)
-          .plus(Polynomial<Field> {{engine.chamber_pressure_per_flow}})};
+          .plus(Polynomial<Field>::constant(
+            engine.chamber_pressure_per_flow))};
 
       // (8.5), per unit of the unknown.
       const Polynomial<Field> inlet_pressure {
@@ -209,10 +210,10 @@ class PogoLoop
           engine.chamber_pressure_per_flow * engine.pump_gain)};
 
       // From the lower end of the line to the tank, (8.6).
-      Polynomial<Field> a {{one}};
-      Polynomial<Field> b {{}};
-      Polynomial<Field> c {{}};
-      Polynomial<Field> d {{one}};
+      auto a = Polynomial<Field>::constant(one);
+      auto b = Polynomial<Field>::zero();
+      auto c = Polynomial<Field>::zero();
+      auto d = Polynomial<Field>::constant(one);
       const auto rise = [&](const Field inertance)
       {
         const Polynomial<Field> push {first(zero, inertance)};
@@ -281,11 +282,18 @@ class PogoLoop
 
     /// The root that belongs to the structure, followed from the mode alone
     /// while the coupling grows.
-    /// \throws FeedSystemError<Field>::DidNotConverge.
+    /// \throws FeedSystemError<Field>::DidNotConverge, ::InvalidArgument for a
+    ///   mode that does not vibrate.
     ClosedLoopMode<Field> structural_root() const
     {
       const Field one {static_cast<Field>(1)};
       const Field zeta {mode_.damping_ratio};
+      if (!(zeta < one))
+      {
+        throw typename FeedSystemError<Field>::InvalidArgument {
+          "mode damping ratio",
+          zeta};
+      }
       const Polynomial<Field> alone {structure(zeta)};
       const Polynomial<Field> coupling {rest_.plus(thrust_)};
       std::complex<Field> root {-zeta, std::sqrt(one - zeta * zeta)};
@@ -301,18 +309,14 @@ class PogoLoop
         root.imag() * mode_.angular_frequency};
     }
 
-    /// The structural damping at which the loop is neutral; above it the loop
-    /// is stable.
+    /// The structural damping above which the loop is stable. Below it the loop
+    /// is unstable, except that a very large thrust gain can leave a stable
+    /// range further down; ask unstable_root_count then.
     /// \throws FeedSystemError<Field>::FeedSystemUnstable, ::DidNotConverge.
     NeutralDamping<Field> neutral_damping() const
     {
       const Field zero {static_cast<Field>(0)};
-      const std::optional<std::size_t> alone {feed_.right_half_plane_roots()};
-      if (!alone)
-      {
-        throw typename FeedSystemError<Field>::DidNotConverge {};
-      }
-      if (*alone > 0)
+      if (feed_.right_half_plane_roots() != std::size_t {0})
       {
         throw typename FeedSystemError<Field>::FeedSystemUnstable {};
       }
@@ -332,12 +336,13 @@ class PogoLoop
       {
         throw typename FeedSystemError<Field>::DidNotConverge {};
       }
-      const Field above {largest->damping_ratio +
+      const Field above {largest->damping_ratio + std::max(
         static_cast<Field>(verification_margin) *
-          std::abs(largest->damping_ratio)};
-      const std::optional<std::size_t> growing {
-        undamped.plus(per_damping().scaled(above)).right_half_plane_roots()};
-      if (largest->damping_ratio != zero && growing != std::size_t {0})
+          std::abs(largest->damping_ratio),
+        static_cast<Field>(verification_rounding) *
+          std::numeric_limits<Field>::epsilon())};
+      if (undamped.plus(per_damping().scaled(above))
+        .right_half_plane_roots() != std::size_t {0})
       {
         throw typename FeedSystemError<Field>::DidNotConverge {};
       }
@@ -388,9 +393,11 @@ class PogoLoop
     static constexpr double highest_frequency {1000.0};
     static constexpr int search_steps {8000};
 
-    /// How far above the neutral damping the roots are counted, as a part of
-    /// it.
+    /// How far above the neutral damping the roots are counted: this part of
+    /// it, and at least so many machine epsilons. Chosen. Closer to the
+    /// boundary, rounding hides on which side the root is.
     static constexpr double verification_margin {1.0e-3};
+    static constexpr double verification_rounding {1.0e4};
 
     /// Of the line, up to its first compliance.
     static Field first_inertance(const OscillatingLine<Field>& line)
@@ -408,12 +415,8 @@ class PogoLoop
       const EngineResponse<Field>& engine)
     {
       using Invalid = typename FeedSystemError<Field>::InvalidArgument;
-      Details::positive("angular frequency", mode.angular_frequency);
-      Details::not_negative("damping ratio", mode.damping_ratio);
-      if (!(mode.damping_ratio < static_cast<Field>(1)))
-      {
-        throw Invalid {"damping ratio", mode.damping_ratio};
-      }
+      Details::positive("mode frequency", mode.angular_frequency);
+      Details::not_negative("mode damping ratio", mode.damping_ratio);
       Details::positive("modal mass", mode.modal_mass);
       Details::finite(
         "tank outlet displacement",
@@ -438,13 +441,13 @@ class PogoLoop
       Details::positive("engine resistance", engine.resistance);
       Details::not_negative("discharge inertance", engine.discharge_inertance);
       Details::not_negative(
-        "chamber pressure per flow",
+        "chamber gain",
         engine.chamber_pressure_per_flow);
       Details::not_negative(
         "chamber time constant",
         engine.chamber_time_constant);
       Details::not_negative(
-        "thrust per chamber pressure",
+        "thrust gain",
         engine.thrust_per_chamber_pressure);
       const Field gain {mode.tank_pressure_gain};
       const Field least {

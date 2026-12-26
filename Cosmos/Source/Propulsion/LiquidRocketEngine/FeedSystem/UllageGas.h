@@ -208,7 +208,7 @@ class FluidVapor
       const Field temperature,
       const Field density) const
     {
-      Details::positive("vapor temperature", temperature);
+      Details::positive("gas temperature", temperature);
       Details::positive("vapor density", density);
       const Field tolerance {static_cast<Field>(saturation_tolerance)};
       const Field pressure {fluid_.residual().pressure(

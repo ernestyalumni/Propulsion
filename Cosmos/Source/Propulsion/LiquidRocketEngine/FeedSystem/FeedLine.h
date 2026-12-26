@@ -87,7 +87,7 @@ class LineLiquid
       const Field vapor_pressure
       ):
       density_{Details::positive("liquid density", density)},
-      viscosity_{Details::positive("viscosity", viscosity)},
+      viscosity_{Details::positive("liquid viscosity", viscosity)},
       vapor_pressure_{Details::not_negative("vapor pressure", vapor_pressure)}
     {}
 
@@ -266,14 +266,16 @@ class FeedLine
           (liquid.density() * static_cast<Field>(standard_gravity))};
     }
 
-    /// The pressure in the tank that gives the pump a total pressure, Pa.
+    /// The pressure in the tank that gives the pump a total pressure, Pa. Zero
+    /// or less if the liquid column alone is enough. For a pressure-fed engine
+    /// the pump inlet stands for the injector manifold.
     /// \throws FeedSystemError<Field>::InvalidArgument.
     Field required_ullage_pressure(
       const LineLiquid<Field>& liquid,
       const Field inlet_total_pressure,
       const LineFlow<Field>& flow) const
     {
-      Details::not_negative("inlet total pressure", inlet_total_pressure);
+      Details::finite("inlet total pressure", inlet_total_pressure);
       return inlet_total_pressure - pressure_gain(liquid, flow);
     }
 
@@ -286,7 +288,7 @@ class FeedLine
     {
       Details::not_negative("liquid level", flow.liquid_level);
       Details::finite("axial acceleration", flow.axial_acceleration);
-      Details::finite("mass flow rate", flow.mass_flow_rate);
+      Details::finite("rate of the mass flow", flow.mass_flow_rate);
       return liquid.density() * flow.axial_acceleration *
         (flow.liquid_level + drop_) - pressure_loss(liquid, flow.mass_flow) -
         inertance() * flow.mass_flow_rate;

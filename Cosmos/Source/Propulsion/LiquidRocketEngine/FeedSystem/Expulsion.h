@@ -102,7 +102,7 @@ template <std::floating_point Field = double>
 struct ExpulsionState
 {
   TankState<Field> tank;
-  std::optional<BottleState<Field>> bottle;
+  BottleState<Field> bottle; ///< Zero mass if there is none.
   Field pressurant_supplied; ///< Since the start, kg.
   /// What an adiabatic tank without mass transfer would have taken, kg.
   Field ideal_pressurant;
@@ -119,10 +119,7 @@ struct ExpulsionState
   {
     return ExpulsionState {
       tank.add_scaled(factor, other.tank),
-      bottle && other.bottle ?
-        std::optional<BottleState<Field>> {
-          bottle->add_scaled(factor, *other.bottle)} :
-        bottle,
+      bottle.add_scaled(factor, other.bottle),
       pressurant_supplied + factor * other.pressurant_supplied,
       ideal_pressurant + factor * other.ideal_pressurant};
   }
@@ -184,10 +181,14 @@ class Expulsion
       if (stored != bottle_state.has_value())
       {
         throw typename FeedSystemError<Field>::InvalidArgument {
-          "bottle state",
+          "bottle",
           bottle_state ? bottle_state->mass : zero};
       }
-      return State {tank_state, bottle_state, zero, zero};
+      return State {
+        tank_state,
+        bottle_state.value_or(BottleState<Field> {zero, zero}),
+        zero,
+        zero};
     }
 
     /// \param liquid_outflow kg/s.
@@ -207,7 +208,7 @@ class Expulsion
         liquid_outflow,
         vent_outflow,
         PressurantFlow<Field> {PressurantSpecies::Foreign, zero, zero}};
-      State rate {{}, std::nullopt, zero, zero};
+      State rate {};
 
       if (const auto* const engine {
         std::get_if<typename Supply::Autogenous>(&supply_)})
@@ -229,7 +230,7 @@ class Expulsion
         std::get_if<typename Supply::Stored>(&supply_)})
       {
         const GasState<Field> gas {
-          store->bottle.gas_state(tank_.pressurant(), *state.bottle)};
+          store->bottle.gas_state(tank_.pressurant(), state.bottle)};
         flows.pressurant.specific_enthalpy = gas.specific_enthalpy;
         flows.pressurant.mass_flow = regulated_flow(
           state,
@@ -237,14 +238,14 @@ class Expulsion
           exchange,
           flows,
           store->regulator);
-        if (flows.pressurant.mass_flow > zero && !(gas.pressure >
-          condition.pressure + store->regulator.pressure_drop()))
+        if (flows.pressurant.mass_flow > zero && gas.pressure <
+          condition.pressure + store->regulator.pressure_drop())
         {
           throw typename FeedSystemError<Field>::StoredGasExhausted {
             gas.pressure};
         }
         rate.bottle = store->bottle.rates(
-          *state.bottle,
+          state.bottle,
           gas,
           flows.pressurant.mass_flow);
         rate.ideal_pressurant = ideal_flow(
@@ -297,11 +298,10 @@ class Expulsion
       const Field duration,
       const std::size_t steps) const
     {
-      Details::positive("duration", duration);
       if (steps == 0)
       {
         throw typename FeedSystemError<Field>::InvalidArgument {
-          "number of steps",
+          "steps",
           static_cast<Field>(0)};
       }
       const Field time_step {duration / static_cast<Field>(steps)};

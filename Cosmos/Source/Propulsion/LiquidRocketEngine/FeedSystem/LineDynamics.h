@@ -313,11 +313,9 @@ class LineTransient
       if (segments == 0)
       {
         throw typename FeedSystemError<Field>::InvalidArgument {
-          "number of segments",
+          "segments",
           static_cast<Field>(0)};
       }
-      Details::not_negative("inlet pressure", inlet_pressure);
-      Details::finite("axial acceleration", axial_acceleration);
       LineTransient line {pipe, liquid, wave_speed, segments};
       const Field fall {line.pressure_fall(mass_flow, axial_acceleration)};
       for (std::size_t i {0}; i <= segments; ++i)
@@ -328,6 +326,11 @@ class LineTransient
       }
       line.check(line.pressure_);
       return line;
+    }
+
+    const LiquidLine<Field>& line() const
+    {
+      return line_;
     }
 
     /// The time in which a wave crosses one piece, s.
@@ -348,7 +351,8 @@ class LineTransient
       return mass_flow_;
     }
 
-    /// Goes on by time_step(). On an error the state stays as it was.
+    /// Goes on by time_step(). On an error, also for an argument that is NaN,
+    /// the state stays as it was.
     /// \param inlet_pressure At the tank's outlet after the step, Pa.
     /// \param axial_acceleration During the step, m/s^2.
     /// \throws FeedSystemError<Field>::InvalidArgument, ::ColumnSeparation.
@@ -357,8 +361,6 @@ class LineTransient
       const Field axial_acceleration,
       const typename LineOutlet<Field>::Any& outlet)
     {
-      Details::not_negative("inlet pressure", inlet_pressure);
-      Details::finite("axial acceleration", axial_acceleration);
       const Field half {static_cast<Field>(1.0 / 2.0)};
       const Field impedance {line_.impedance()};
       const std::size_t last {segments_};
@@ -419,14 +421,14 @@ class LineTransient
       if (const auto* const flow {
         std::get_if<typename LineOutlet<Field>::MassFlow>(&outlet)})
       {
-        return Details::finite("outlet mass flow", flow->value);
+        return flow->value;
       }
       const auto& orifice {
         std::get<typename LineOutlet<Field>::Orifice>(outlet)};
       const Field zero {static_cast<Field>(0)};
       const Field two {static_cast<Field>(2)};
       const Field area {
-        Details::not_negative("orifice area", orifice.effective_area)};
+        Details::not_negative("effective area", orifice.effective_area)};
       Details::not_negative("back pressure", orifice.back_pressure);
       if (area == zero)
       {
