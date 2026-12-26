@@ -1,0 +1,1099 @@
+//! Tests that follow from the derivation note, section 11.
+//!
+//! A number from an oracle names the tool, its version and the inputs. The
+//! oracle scripts are not in the repository.
+
+use std::f64::consts::PI;
+
+use cosmos_numerical::linear_algebra::dense_matrix::DenseMatrix;
+use cosmos_numerical::linear_algebra::lu::LuFactorization;
+use cosmos_numerical::linear_algebra::symmetric_eigen::
+  generalized_symmetric_eigen_decomposition;
+use cosmos_numerical::quadrature::gauss_legendre::GaussLegendreRule;
+use cosmos_numerical::root_finding::bracketed::brent_root;
+
+use super::bending_modes::BendingSystem;
+use super::exact_solution::{clamped_free, free_free, frequency_below, Piece};
+use super::*;
+use crate::flexible_body::ShapeIntegrals;
+use BeamTheory::{EulerBernoulli, Timoshenko};
+use EndCondition::{Clamped, Free, Pinned};
+
+/// Roots of `cosh b cos b = 1`, equation (13).
+const FREE_FREE: [f64; 3] =
+  [4.730040744862704, 7.853204624095838, 10.995607838001671];
+/// Roots of `cosh b cos b = -1`, equation (14).
+const CLAMPED_FREE: [f64; 3] =
+  [1.875104068711961, 4.694091132974175, 7.854757438237613];
+
+fn assert_close(actual: f64, expected: f64, relative: f64, context: &str)
+{
+  assert!(
+    (actual - expected).abs() <= relative * expected.abs(),
+    "{context}: {actual:e} against {expected:e}, off by {:e} of it, allowed \
+     {relative:e}",
+    (actual / expected - 1.0).abs()
+  );
+}
+
+/// Both frequencies lie above the exact one, and half the element length leaves
+/// a sixteenth of the error. `wave` is wave number times the finer length: the
+/// next term of the error is of the relative size of its square.
+fn assert_fourth_order(
+  coarse: f64,
+  fine: f64,
+  exact: f64,
+  wave: f64,
+  context: &str)
+{
+  assert!(fine > exact, "{context}: {fine} is not above {exact}");
+  let ratio = (coarse - exact) / (fine - exact);
+  let allowed = 16.0 * (wave * wave + 1.0e-3);
+  assert!((ratio - 16.0).abs() < allowed,
+    "{context}: ratio {ratio}, allowed {allowed} from 16");
+}
+
+/// (22) for a uniform beam without shear, a bar or a shaft: the relative error
+/// of a frequency is `(k l)^4 / 1440`.
+fn assert_leading_error(omega: f64, exact: f64, wave: f64, context: &str)
+{
+  assert_close(
+    (omega / exact).powi(2) - 1.0, wave.powi(4) / 720.0, 0.2 * wave * wave,
+    context);
+}
+
+/// All stiffnesses and the mass per length one, no rotary inertia.
+fn unit_section() -> SectionProperties<f64>
+{
+  SectionProperties
+  {
+    bending_stiffness: 1.0,
+    shear_stiffness: 1.0,
+    axial_stiffness: 1.0,
+    torsional_stiffness: 1.0,
+    mass_per_length: 1.0,
+    rotary_inertia_per_length: 0.0,
+  }
+}
+
+fn row(station: f64, section: SectionProperties<f64>) -> BeamStation<f64>
+{
+  BeamStation { station, section }
+}
+
+fn uniform_beam(section: SectionProperties<f64>, length: f64)
+  -> VehicleBeam<f64>
+{
+  VehicleBeam::new(
+    vec![row(0.0, section), row(length, section)], Vec::new(), Vec::new())
+    .unwrap()
+}
+
+fn model(
+  theory: BeamTheory,
+  aft_end: EndCondition,
+  fore_end: EndCondition,
+  maximum_element_length: f64) -> BeamModel<f64>
+{
+  BeamModel { theory, aft_end, fore_end, maximum_element_length }
+}
+
+fn point(station: f64, mass: f64, inertia: f64) -> PointMass<f64>
+{
+  PointMass
+  {
+    station,
+    mass,
+    transverse_inertia: inertia,
+    axial_inertia: 2.0 * inertia,
+  }
+}
+
+/// Bending frequencies in rad/s.
+fn frequencies(beam: &VehicleBeam<f64>, model: &BeamModel<f64>, count: usize)
+  -> Vec<f64>
+{
+  BendingModes::new(beam, model, count).unwrap().angular_frequencies().to_vec()
+}
+
+/// Frequencies of the unit beam cut in `elements`.
+fn unit_frequencies(
+  aft: EndCondition,
+  fore: EndCondition,
+  elements: usize,
+  count: usize) -> Vec<f64>
+{
+  frequencies(
+    &uniform_beam(unit_section(), 1.0),
+    &model(EulerBernoulli, aft, fore, 1.0 / elements as f64),
+    count)
+}
+
+/// Visits a rule of its own for integrals over the vehicle: station, weight in
+/// m, and the section there. Every piece ends at a station of the table, at an
+/// end of a column of liquid, and at each of `parts` equal parts of the length,
+/// where the nodes of the shapes are.
+fn visit_stations<F: FnMut(f64, f64, SectionProperties<f64>)>(
+  beam: &VehicleBeam<f64>,
+  parts: usize,
+  mut visit: F)
+{
+  let rule = GaussLegendreRule::new(7).unwrap();
+  let mut cuts: Vec<f64> =
+    beam.stations().iter().map(|row| row.station).collect();
+  for column in beam.liquid_columns()
+  {
+    cuts.extend([column.bottom_station, column.surface_station()]);
+  }
+  cuts.extend(beam.point_masses().iter().map(|point| point.station));
+  cuts.extend((1..parts).map(|k| {
+    beam.aft_station() + beam.length() * k as f64 / parts as f64
+  }));
+  cuts.sort_by(f64::total_cmp);
+  for ends in cuts.windows(2)
+  {
+    let (middle, half) = (0.5 * (ends[0] + ends[1]), 0.5 * (ends[1] - ends[0]));
+    let Some(pair) = beam.stations().windows(2)
+      .find(|pair| pair[0].station < middle && middle < pair[1].station)
+    else
+    {
+      continue;
+    };
+    let (a, b) = (pair[0].section, pair[1].section);
+    for (node, weight) in rule.nodes().iter().zip(rule.weights())
+    {
+      let x = middle + half * node;
+      let s = (x - pair[0].station) / (pair[1].station - pair[0].station);
+      let at = |a: f64, b: f64| a + s * (b - a);
+      visit(x, half * weight, SectionProperties
+      {
+        mass_per_length: at(a.mass_per_length, b.mass_per_length),
+        rotary_inertia_per_length:
+          at(a.rotary_inertia_per_length, b.rotary_inertia_per_length),
+        ..a
+      });
+    }
+  }
+}
+
+/// Visits every mass that moves sideways: station, kg, rotary inertia.
+fn visit_lateral_masses<F: FnMut(f64, f64, f64)>(
+  beam: &VehicleBeam<f64>,
+  parts: usize,
+  mut visit: F)
+{
+  visit_stations(beam, parts, |x, weight, section| {
+    let liquid: f64 = beam.liquid_columns().iter()
+      .filter(|c| c.bottom_station < x && x < c.surface_station())
+      .map(|c| c.density * c.area)
+      .sum();
+    visit(x, weight * (section.mass_per_length + liquid),
+      weight * section.rotary_inertia_per_length);
+  });
+  for p in beam.point_masses()
+  {
+    visit(p.station, p.mass, p.transverse_inertia);
+  }
+}
+
+/// A vehicle with everything in it: a jump, a taper, engines, a mass between
+/// two stations, two columns of liquid that end inside elements.
+fn small_vehicle() -> VehicleBeam<f64>
+{
+  let aft = SectionProperties
+  {
+    bending_stiffness: 1.0,
+    shear_stiffness: 200.0,
+    axial_stiffness: 8.0,
+    torsional_stiffness: 0.7,
+    mass_per_length: 1.0,
+    rotary_inertia_per_length: 0.002,
+  };
+  let fore = SectionProperties
+  {
+    bending_stiffness: 0.25,
+    shear_stiffness: 80.0,
+    axial_stiffness: 5.0,
+    torsional_stiffness: 0.3,
+    mass_per_length: 0.5,
+    rotary_inertia_per_length: 0.001,
+  };
+  let nose = SectionProperties { mass_per_length: 0.2, ..fore };
+  let liquid = |bottom_station: f64, height: f64, density: f64| LiquidColumn
+  {
+    bottom_station,
+    height,
+    area: 0.05,
+    density,
+    effective_bulk_modulus: 40.0,
+    wall_poisson_ratio: 0.3,
+    bottom_stiffness: 6.0,
+  };
+  VehicleBeam::new(
+    vec![
+      row(-0.3, aft), row(0.1, aft), row(0.1, fore), row(0.4, fore),
+      row(0.7, nose)],
+    vec![point(-0.3, 0.2, 0.001), point(0.28, 0.1, 0.0005)],
+    vec![liquid(-0.21, 0.27, 60.0), liquid(0.13, 0.2, 40.0)])
+    .unwrap()
+}
+
+// T1. Exact roots and fourth order.
+
+#[test]
+fn uniform_beams_converge_to_the_exact_frequencies_with_fourth_order()
+{
+  let pinned = [PI, 2.0 * PI, 3.0 * PI];
+  for (aft, fore, roots) in [
+    (Free, Free, FREE_FREE),
+    (Clamped, Free, CLAMPED_FREE),
+    (Free, Clamped, CLAMPED_FREE),
+    (Pinned, Pinned, pinned),
+    (Clamped, Clamped, FREE_FREE),
+  ]
+  {
+    let coarse = unit_frequencies(aft, fore, 8, 3);
+    let fine = unit_frequencies(aft, fore, 16, 3);
+    for mode in 0..3
+    {
+      let context = format!("{aft:?}-{fore:?}, mode {mode}");
+      let (exact, wave) = (roots[mode].powi(2), roots[mode] / 16.0);
+      assert_leading_error(fine[mode], exact, wave, &context);
+      assert_fourth_order(coarse[mode], fine[mode], exact, wave, &context);
+    }
+  }
+}
+
+#[test]
+fn a_beam_pinned_at_one_end_only_turns_and_then_bends()
+{
+  // tan b = tanh b, first positive root 3.926602.
+  let root = brent_root(|b: f64| b.tan() - b.tanh(), 3.8, 4.0, 1.0e-14, 100)
+    .unwrap();
+  for (aft, fore) in [(Pinned, Free), (Free, Pinned)]
+  {
+    assert_leading_error(
+      unit_frequencies(aft, fore, 24, 1)[0], root * root, root / 24.0, "pin");
+  }
+}
+
+// T2. One element.
+
+#[test]
+fn one_free_element_has_the_two_frequencies_of_wies_matrices()
+{
+  // Wie (8.45), p. 502: 720 and 8400 EI/(m l^4).
+  let omega = unit_frequencies(Free, Free, 1, 2);
+  assert_close(omega[0] * omega[0], 720.0, 1.0e-12, "first");
+  assert_close(omega[1] * omega[1], 8400.0, 1.0e-12, "second");
+}
+
+// T3. Orthogonality under an integration that uses only the public shapes.
+
+#[test]
+fn modes_are_orthogonal_to_each_other_and_to_rigid_motion()
+{
+  let beam = small_vehicle();
+  for theory in [EulerBernoulli, Timoshenko]
+  {
+    let modes = BendingModes::new(
+      &beam, &model(theory, Free, Free, 0.1), 4).unwrap();
+    let mut products = [[0.0; 4]; 4];
+    let mut momentum = [0.0; 4];
+    let mut angular_momentum = [0.0; 4];
+    visit_lateral_masses(&beam, 10, |x, mass, inertia| {
+      let v: Vec<f64> =
+        (0..4).map(|i| modes.displacement(i, x).unwrap()).collect();
+      let psi: Vec<f64> =
+        (0..4).map(|i| modes.rotation(i, x).unwrap()).collect();
+      for i in 0..4
+      {
+        momentum[i] += mass * v[i];
+        angular_momentum[i] += mass * x * v[i] + inertia * psi[i];
+        for j in 0..4
+        {
+          products[i][j] += mass * v[i] * v[j] + inertia * psi[i] * psi[j];
+        }
+      }
+    });
+    for i in 0..4
+    {
+      assert!(momentum[i].abs() < 1.0e-13, "{theory:?} {i}: {}", momentum[i]);
+      assert!(angular_momentum[i].abs() < 1.0e-13, "{theory:?} {i}");
+      for j in 0..4
+      {
+        let expected = if i == j { 1.0 } else { 0.0 };
+        assert!((products[i][j] - expected).abs() < 1.0e-12,
+          "{theory:?} {i} {j}: {}", products[i][j]);
+      }
+      assert!(modes.displacement(i, beam.aft_station()).unwrap() > 0.0);
+    }
+  }
+}
+
+// T4. Shear.
+
+/// `EI = m = l = 1`, `kappa G A = 100`, `J = 0.005`: a tube with a radius of a
+/// tenth of its length.
+fn deep_section() -> SectionProperties<f64>
+{
+  SectionProperties
+  {
+    shear_stiffness: 100.0,
+    rotary_inertia_per_length: 0.005,
+    ..unit_section()
+  }
+}
+
+/// Transfer matrices, mpmath 1.3.0 at 40 digits, inputs of `deep_section`.
+const DEEP_FREE: [f64; 3] = [19.263550796182, 44.512686973781, 73.750797919205];
+const DEEP_CANTILEVER: [f64; 3] =
+  [3.4008702706381, 18.122555287251, 42.874223899843];
+
+#[test]
+fn timoshenko_frequencies_match_the_exact_ones_with_fourth_order()
+{
+  let section = deep_section();
+  let beam = uniform_beam(section, 1.0);
+  let rule = GaussLegendreRule::new(5).unwrap();
+  for (aft, exact) in [(Free, DEEP_FREE), (Clamped, DEEP_CANTILEVER)]
+  {
+    let modes = |elements: usize| {
+      let model = model(Timoshenko, aft, Free, 1.0 / elements as f64);
+      BendingModes::new(&beam, &model, 3).unwrap()
+    };
+    let (coarse, fine) = (modes(8), modes(16));
+    for mode in 0..3
+    {
+      let context = format!("{aft:?}, mode {mode}");
+      let omega = fine.angular_frequencies()[mode];
+      // A wave number for the size of the next term.
+      let wave = omega.sqrt() / 16.0;
+      assert_fourth_order(
+        coarse.angular_frequencies()[mode], omega, exact[mode], wave,
+        &context);
+
+      // (22). By (16) the third derivative of psi is w^2 (m v - J psi') / EI,
+      // and the second of gamma is -w^2 m v' / (kappa G A).
+      let mut curvatures = 0.0;
+      for k in 0..64
+      {
+        curvatures += rule.integrate(|x| {
+          let step = 1.0e-3;
+          let (low, high) = ((x - step).max(0.0), (x + step).min(1.0));
+          let turn = (fine.rotation(mode, high).unwrap()
+            - fine.rotation(mode, low).unwrap()) / (high - low);
+          let v = fine.displacement(mode, x).unwrap();
+          let slope = fine.slope(mode, x).unwrap();
+          let load = v - section.rotary_inertia_per_length * turn;
+          load * load + slope * slope / section.shear_stiffness
+        }, k as f64 / 64.0, (k + 1) as f64 / 64.0);
+      }
+      let predicted =
+        omega.powi(4) * curvatures * (1.0_f64 / 16.0).powi(4) / 720.0;
+      assert_close(
+        omega * omega - exact[mode] * exact[mode], predicted, 0.08, &context);
+    }
+  }
+}
+
+#[test]
+fn the_transfer_matrices_of_the_tests_agree_with_the_oracle()
+{
+  let piece = Piece::Uniform
+  {
+    length: 1.0,
+    bending_stiffness: 1.0,
+    shear_compliance: 0.01,
+    mass_per_length: 1.0,
+    rotary_inertia_per_length: 0.005,
+  };
+  let omega = frequency_below(free_free, &[piece], 19.3, 0.01);
+  assert_close(omega, DEEP_FREE[0], 1.0e-11, "free");
+  let omega = frequency_below(clamped_free, &[piece], 3.41, 0.01);
+  assert_close(omega, DEEP_CANTILEVER[0], 1.0e-11, "clamped");
+}
+
+#[test]
+fn shear_and_rotary_inertia_vanish_with_the_square_of_the_slenderness()
+{
+  let frequency = |radius: f64| {
+    let section = SectionProperties
+    {
+      shear_stiffness: 1.0 / (2.3 * radius * radius),
+      rotary_inertia_per_length: 0.5 * radius * radius,
+      ..unit_section()
+    };
+    let model = model(Timoshenko, Free, Free, 1.0 / 12.0);
+    frequencies(&uniform_beam(section, 1.0), &model, 1)[0]
+  };
+  let classical = unit_frequencies(Free, Free, 12, 1)[0];
+  let loss = |radius: f64| 1.0 - frequency(radius) / classical;
+  assert_close(loss(0.01) / loss(0.005), 4.0, 0.01, "order two");
+  assert!(loss(1.0e-4).abs() < 1.0e-6, "{}", loss(1.0e-4));
+}
+
+#[test]
+fn a_beam_stiff_in_shear_does_not_lock()
+{
+  // kappa G A l^2 / EI = 1e8. An element that locks would be stiffer than the
+  // Hermite cubic by orders of magnitude.
+  let section = SectionProperties
+  {
+    shear_stiffness: 1.0e8,
+    rotary_inertia_per_length: 1.0e-8,
+    ..unit_section()
+  };
+  let omega = frequencies(
+    &uniform_beam(section, 1.0), &model(Timoshenko, Free, Free, 0.25), 3);
+  let hermite = unit_frequencies(Free, Free, 4, 3);
+  for mode in 0..3
+  {
+    assert_close(omega[mode], hermite[mode], 2.0e-5, "locking");
+  }
+}
+
+// T5. Steps and tapers against transfer matrices.
+
+#[test]
+fn a_stepped_beam_with_engines_and_liquid_matches_transfer_matrices()
+{
+  let section = |ei: f64, kga: f64, m: f64, j: f64| SectionProperties
+  {
+    bending_stiffness: ei,
+    shear_stiffness: kga,
+    mass_per_length: m,
+    rotary_inertia_per_length: j,
+    ..unit_section()
+  };
+  let (a, b, c) = (
+    section(1.0, 200.0, 1.0, 0.002),
+    section(0.25, 80.0, 0.5, 0.001),
+    section(2.0, 300.0, 3.0, 0.004));
+  let stations = vec![
+    row(0.0, a), row(0.4, a), row(0.4, b), row(0.75, b), row(0.75, c),
+    row(1.0, c)];
+  let masses = vec![point(0.0, 0.2, 0.001), point(0.4, 0.1, 0.0005)];
+  let beam =
+    VehicleBeam::new(stations.clone(), masses.clone(), Vec::new()).unwrap();
+  // 5, 4 and 3 elements between the stations, then twice as many.
+  let coarse = frequencies(&beam, &BeamModel::in_flight(0.0876), 4);
+  let fine = frequencies(&beam, &BeamModel::in_flight(0.0438), 4);
+  // Transfer matrices, mpmath 1.3.0 at 40 digits, the inputs above.
+  let exact =
+    [9.2639175977619, 29.613320522992, 57.81999396162, 90.952987013169];
+  for mode in 0..4
+  {
+    // The wave number in the softest part, (m/EI)^(1/4) = 2^(1/4).
+    let wave = 1.19 * fine[mode].sqrt() * 0.0438;
+    assert_fourth_order(
+      coarse[mode], fine[mode], exact[mode], wave, "stepped");
+  }
+
+  // The same with liquid from 0.13 to 0.61: its ends are inside elements, and
+  // it crosses the jump.
+  let column = LiquidColumn
+  {
+    bottom_station: 0.13,
+    height: 0.48,
+    area: 0.02,
+    density: 150.0,
+    effective_bulk_modulus: 1.0,
+    wall_poisson_ratio: 0.3,
+    bottom_stiffness: 1.0,
+  };
+  let beam = VehicleBeam::new(stations, masses, vec![column]).unwrap();
+  let piece = |length: f64, s: SectionProperties<f64>, liquid: f64| {
+    Piece::Uniform
+    {
+      length,
+      bending_stiffness: s.bending_stiffness,
+      shear_compliance: 1.0 / s.shear_stiffness,
+      mass_per_length: s.mass_per_length + liquid,
+      rotary_inertia_per_length: s.rotary_inertia_per_length,
+    }
+  };
+  let pieces = [
+    Piece::Point { mass: 0.2, inertia: 0.001 },
+    piece(0.13, a, 0.0),
+    piece(0.27, a, 3.0),
+    Piece::Point { mass: 0.1, inertia: 0.0005 },
+    piece(0.21, b, 3.0),
+    piece(0.14, b, 0.0),
+    piece(0.25, c, 0.0),
+  ];
+  for omega in frequencies(&beam, &BeamModel::in_flight(0.05), 3)
+  {
+    let exact = frequency_below(free_free, &pieces, omega, 1.0e-3);
+    // Softest part: (3.5/0.25)^(1/4) = 1.93.
+    let wave = 1.93 * omega.sqrt() * 0.05;
+    assert_close(omega, exact, 1.3 * wave.powi(4) / 1440.0, "with liquid");
+  }
+}
+
+#[test]
+fn a_tapered_beam_matches_many_uniform_pieces()
+{
+  let root = SectionProperties
+  {
+    shear_stiffness: 150.0,
+    rotary_inertia_per_length: 0.003,
+    ..unit_section()
+  };
+  let tip = SectionProperties
+  {
+    bending_stiffness: 0.1,
+    shear_stiffness: 40.0,
+    mass_per_length: 0.3,
+    rotary_inertia_per_length: 0.0005,
+    ..unit_section()
+  };
+  let beam = VehicleBeam::new(
+    vec![row(0.0, root), row(1.0, tip)], Vec::new(), Vec::new()).unwrap();
+  let coarse = frequencies(&beam, &BeamModel::in_flight(0.1), 2);
+  let fine = frequencies(&beam, &BeamModel::in_flight(0.05), 2);
+  let staircase = |count: usize| -> Vec<Piece> {
+    (0..count).map(|k| {
+      let s = (k as f64 + 0.5) / count as f64;
+      let at = |a: f64, b: f64| a + s * (b - a);
+      Piece::Uniform
+      {
+        length: 1.0 / count as f64,
+        bending_stiffness: at(root.bending_stiffness, tip.bending_stiffness),
+        shear_compliance:
+          1.0 / at(root.shear_stiffness, tip.shear_stiffness),
+        mass_per_length: at(root.mass_per_length, tip.mass_per_length),
+        rotary_inertia_per_length:
+          at(root.rotary_inertia_per_length, tip.rotary_inertia_per_length),
+      }
+    }).collect()
+  };
+  for mode in 0..2
+  {
+    // The error of the staircase falls with the square of its steps.
+    let with = |count: usize| {
+      frequency_below(free_free, &staircase(count), 1.01 * fine[mode], 0.02)
+    };
+    let (few, many) = (with(60), with(120));
+    assert_close(
+      fine[mode] + (fine[mode] - coarse[mode]) / 15.0,
+      many + (many - few) / 3.0, 1.0e-6, "taper");
+  }
+}
+
+// T6. Bounds.
+
+#[test]
+fn frequencies_fall_when_the_elements_are_halved()
+{
+  let beam = small_vehicle();
+  for theory in [EulerBernoulli, Timoshenko]
+  {
+    let with = |length: f64| {
+      frequencies(&beam, &model(theory, Free, Free, length), 4)
+    };
+    // Intervals of 0.4, 0.3 and 0.3 m: half the limit halves every element.
+    let (coarse, fine) = (with(0.1), with(0.05));
+    for mode in 0..4
+    {
+      assert!(coarse[mode] > fine[mode],
+        "{theory:?} {mode}: {} {}", coarse[mode], fine[mode]);
+    }
+  }
+}
+
+// T7. Rotary inertia alone.
+
+#[test]
+fn rotary_inertia_lowers_the_frequencies_of_a_beam_without_shear()
+{
+  // J/m = (l/10)^2: 18.275705881 and 42.592497149, the exact solution in
+  // FlexibleBodySixDegreesOfFreedom.md.
+  let section = SectionProperties
+  {
+    rotary_inertia_per_length: 0.01,
+    ..unit_section()
+  };
+  let beam = uniform_beam(section, 1.0);
+  let coarse = frequencies(&beam, &model(EulerBernoulli, Free, Free, 0.1), 2);
+  let fine = frequencies(&beam, &model(EulerBernoulli, Free, Free, 0.05), 2);
+  for (mode, exact) in [18.275705881_f64, 42.592497149].into_iter().enumerate()
+  {
+    let wave = exact.sqrt() * 0.05;
+    assert_fourth_order(
+      coarse[mode], fine[mode], exact, wave, "rotary inertia");
+  }
+}
+
+// T8. A heavy end.
+
+#[test]
+fn a_very_heavy_end_acts_as_a_clamp()
+{
+  let section = unit_section();
+  let beam = VehicleBeam::new(
+    vec![row(0.0, section), row(1.0, section)],
+    vec![point(0.0, 1.0e9, 1.0e9)],
+    Vec::new()).unwrap();
+  let heavy = frequencies(&beam, &model(EulerBernoulli, Free, Free, 0.05), 2);
+  let clamped = unit_frequencies(Clamped, Free, 20, 2);
+  for mode in 0..2
+  {
+    assert_close(heavy[mode], clamped[mode], 1.0e-8, "heavy end");
+  }
+}
+
+// T9. Torsion, and a bar without liquid.
+
+#[test]
+fn shafts_and_bars_have_multiples_of_pi_with_fourth_order()
+{
+  // sqrt(EA/m) = 3 and sqrt(GJ/(2 J)) = 4 over a length of 2.
+  let section = SectionProperties
+  {
+    axial_stiffness: 9.0,
+    torsional_stiffness: 8.0,
+    rotary_inertia_per_length: 0.25,
+    ..unit_section()
+  };
+  let beam = uniform_beam(section, 2.0);
+  let bar = |aft: EndCondition, length: f64| {
+    AxialModes::new(&beam, &model(Timoshenko, aft, Free, length), 3).unwrap()
+      .angular_frequencies().to_vec()
+  };
+  let shaft = |aft: EndCondition, length: f64| {
+    TorsionalModes::new(&beam, &model(Timoshenko, aft, Free, length), 3)
+      .unwrap().angular_frequencies().to_vec()
+  };
+  let quarter = PI / 4.0;
+  for mode in 0..3
+  {
+    let half_waves = (2 * mode + 2) as f64 * quarter;
+    let quarter_waves = (2 * mode + 1) as f64 * quarter;
+    // A pin stops the bar and lets the shaft turn.
+    for (aft, bar_wave, shaft_wave) in [
+      (Free, half_waves, half_waves),
+      (Pinned, quarter_waves, half_waves),
+      (Clamped, quarter_waves, quarter_waves),
+    ]
+    {
+      let context = format!("{aft:?}, mode {mode}");
+      for (exact, wave, coarse, fine) in [
+        (3.0 * bar_wave, bar_wave * 0.125,
+          bar(aft, 0.25)[mode], bar(aft, 0.125)[mode]),
+        (4.0 * shaft_wave, shaft_wave * 0.125,
+          shaft(aft, 0.25)[mode], shaft(aft, 0.125)[mode]),
+      ]
+      {
+        assert_leading_error(fine, exact, wave, &context);
+        assert_fourth_order(coarse, fine, exact, wave, &context);
+      }
+    }
+  }
+}
+
+#[test]
+fn a_shaft_with_heavy_ends_obeys_its_transcendental_equation()
+{
+  // GJ = 1, J_x = 0.5 over a length of 1, ends with 0.3 and 0.2 kg m^2.
+  let section = SectionProperties
+  {
+    rotary_inertia_per_length: 0.25,
+    ..unit_section()
+  };
+  let end = |station: f64, axial_inertia: f64| PointMass
+  {
+    station,
+    mass: 0.0,
+    transverse_inertia: 0.0,
+    axial_inertia,
+  };
+  let beam = VehicleBeam::new(
+    vec![row(0.0, section), row(1.0, section)],
+    vec![end(0.0, 0.3), end(1.0, 0.2)],
+    Vec::new()).unwrap();
+  let modes = TorsionalModes::new(
+    &beam, &model(Timoshenko, Free, Free, 0.05), 2).unwrap();
+  // theta = cos kx - (w^2 C_1 / k) sin kx, and theta' = w^2 C_2 theta at x = 1.
+  let condition = |omega: f64| {
+    let k = omega * 0.5_f64.sqrt();
+    let b = -omega * omega * 0.3 / k;
+    let theta = k.cos() + b * k.sin();
+    let slope = k * (b * k.cos() - k.sin());
+    slope - omega * omega * 0.2 * theta
+  };
+  for &omega in modes.angular_frequencies()
+  {
+    let exact = brent_root(
+      condition, 0.99 * omega, 1.0001 * omega, 1.0e-13, 100).unwrap();
+    assert_leading_error(
+      omega, exact, 0.05 * exact * 0.5_f64.sqrt(), "shaft");
+  }
+}
+
+// T10. Liquid along the axis.
+
+#[test]
+fn a_column_on_a_rigid_bottom_has_quarter_waves_and_their_masses()
+{
+  // The wall is so stiff that only the liquid moves: h = 2, c = 3, m = 5.
+  let wall = SectionProperties { axial_stiffness: 1.0e12, ..unit_section() };
+  let column = LiquidColumn
+  {
+    bottom_station: 0.0,
+    height: 2.0,
+    area: 0.5,
+    density: 5.0,
+    effective_bulk_modulus: 45.0,
+    wall_poisson_ratio: 0.0,
+    bottom_stiffness: 1.0e12,
+  };
+  let beam = VehicleBeam::new(
+    vec![row(0.0, wall), row(3.0, wall)], Vec::new(), vec![column]).unwrap();
+  let modes = AxialModes::new(
+    &beam, &model(Timoshenko, Clamped, Free, 0.1), 3).unwrap();
+  let rule = GaussLegendreRule::new(6).unwrap();
+  for mode in 0..3
+  {
+    let quarters = (2 * mode + 1) as f64;
+    let wave_number = quarters * PI / 4.0;
+    assert_leading_error(
+      modes.angular_frequencies()[mode], 3.0 * wave_number, 0.1 * wave_number,
+      "quarter waves");
+    // (31): 8 m / (pi^2 (2n - 1)^2).
+    let momentum: f64 = (0..20).map(|k| {
+      rule.integrate(
+        |x| 2.5 * modes.liquid_displacement(mode, 0, x).unwrap(),
+        0.1 * k as f64, 0.1 * (k + 1) as f64)
+    }).sum();
+    assert_close(
+      momentum * momentum, 8.0 * 5.0 / (PI * quarters).powi(2),
+      1.1 * (0.1 * wave_number).powi(4) / 360.0, "carried mass");
+  }
+}
+
+/// Walls, tanks and masses of the oracle's two examples, order-one numbers.
+fn tank_example(second_tank: bool) -> VehicleBeam<f64>
+{
+  let wall = |axial_stiffness: f64, mass_per_length: f64| SectionProperties
+  {
+    axial_stiffness,
+    mass_per_length,
+    ..unit_section()
+  };
+  let lower = LiquidColumn
+  {
+    bottom_station: 0.2,
+    height: 0.5,
+    area: 1.0,
+    density: 4.0,
+    effective_bulk_modulus: 3.0,
+    wall_poisson_ratio: 0.3,
+    bottom_stiffness: 6.0,
+  };
+  let mut stations = vec![
+    row(0.0, wall(10.0, 0.5)), row(0.2, wall(10.0, 0.5)),
+    row(0.2, wall(8.0, 0.4)), row(1.0, wall(8.0, 0.4))];
+  let mut masses = vec![point(0.0, 0.3, 0.0)];
+  let mut columns = vec![lower];
+  if second_tank
+  {
+    stations.extend([row(1.0, wall(7.0, 0.35)), row(2.0, wall(7.0, 0.35))]);
+    masses.push(point(2.0, 0.2, 0.0));
+    columns.push(LiquidColumn
+    {
+      bottom_station: 1.0,
+      height: 0.4,
+      density: 1.0,
+      effective_bulk_modulus: 2.0,
+      bottom_stiffness: 5.0,
+      ..lower
+    });
+  }
+  VehicleBeam::new(stations, masses, columns).unwrap()
+}
+
+#[test]
+fn tanks_between_dry_walls_match_the_exact_axial_frequencies()
+{
+  // Transfer matrices for (u, F, w, P), equation (32), mpmath 1.3.0 at 40
+  // digits, the inputs of tank_example.
+  let one = [2.7956231797446, 5.5269634774705, 10.080765571152, 10.578737635825];
+  let one_held = [1.4030972013499, 5.5070087989907, 7.8042790477287];
+  let two = [
+    1.9276973507846, 3.4672679272005, 4.4079238241902, 6.0034439582107,
+    9.9582117829279, 10.472623250381];
+  let check = |second_tank: bool, aft: EndCondition, exact: &[f64]| {
+    let beam = tank_example(second_tank);
+    let with = |length: f64| {
+      AxialModes::new(
+        &beam, &model(Timoshenko, aft, Free, length), exact.len()).unwrap()
+        .angular_frequencies().to_vec()
+    };
+    let (coarse, fine) = (with(0.1), with(0.05));
+    for mode in 0..exact.len()
+    {
+      // The slowest wave is that of the lower liquid, sqrt(3/4) m/s.
+      let wave = 0.05 * exact[mode] / 0.75_f64.sqrt();
+      assert_fourth_order(
+        coarse[mode], fine[mode], exact[mode], wave,
+        &format!("two tanks: {second_tank}, {aft:?}, mode {mode}"));
+    }
+  };
+  check(false, Free, &one);
+  check(false, Clamped, &one_held);
+  check(true, Free, &two);
+}
+
+// T11. Axial orthogonality.
+
+#[test]
+fn axial_modes_are_orthogonal_to_each_other_and_to_uniform_motion()
+{
+  let beam = small_vehicle();
+  let modes = AxialModes::new(&beam, &BeamModel::in_flight(0.06), 5).unwrap();
+  let mut products = [[0.0; 5]; 5];
+  let mut momentum = [0.0; 5];
+  let mut add = |mass: f64, values: [f64; 5]| {
+    for i in 0..5
+    {
+      momentum[i] += mass * values[i];
+      for j in 0..5
+      {
+        products[i][j] += mass * values[i] * values[j];
+      }
+    }
+  };
+  let wall_at = |x: f64| {
+    core::array::from_fn(|i| modes.displacement(i, x).unwrap())
+  };
+  // Every node of the elements is at a multiple of a millimetre.
+  visit_stations(&beam, 1000, |x, weight, section| {
+    add(weight * section.mass_per_length, wall_at(x));
+    for (index, column) in beam.liquid_columns().iter().enumerate()
+    {
+      if x > column.bottom_station && x < column.surface_station()
+      {
+        add(weight * column.mass_per_length(), core::array::from_fn(|i| {
+          modes.liquid_displacement(i, index, x).unwrap()
+        }));
+      }
+    }
+  });
+  for p in beam.point_masses()
+  {
+    add(p.mass, wall_at(p.station));
+  }
+  for i in 0..5
+  {
+    assert!(momentum[i].abs() < 1.0e-12, "{i}: {}", momentum[i]);
+    for j in 0..5
+    {
+      let expected = if i == j { 1.0 } else { 0.0 };
+      assert!((products[i][j] - expected).abs() < 1.0e-11,
+        "{i} {j}: {}", products[i][j]);
+    }
+  }
+}
+
+// T12. The axial load.
+
+#[test]
+fn the_compression_is_what_the_section_pushes()
+{
+  let beam = small_vehicle();
+  // Wall 0.4 + 0.15 + 0.105, liquid 0.81 + 0.4, points 0.2 + 0.1.
+  assert_close(beam.total_mass(), 2.165, 1.0e-12, "mass");
+  let load = AxialLoad
+  {
+    acceleration: 20.0,
+    forces: vec![
+      AxialForce { station: 0.7, force: -3.0 },
+      AxialForce { station: 0.2, force: -1.0 }],
+  };
+  assert_eq!(load.compression(&beam, 0.7), 0.0);
+  // Ahead of 0.3: wall 0.05 + 0.105, liquid 0.03 of 0.2 m.
+  let ahead = 0.05 + 0.105 + 0.03 * 2.0;
+  assert_close(beam.mass_ahead(0.3), ahead, 1.0e-12, "mass ahead");
+  assert_close(load.compression(&beam, 0.3), 20.0 * ahead + 3.0, 1.0e-12, "N");
+  let further = ahead + 0.1 + 0.15 * 0.5 + 0.15 * 2.0;
+  assert_close(
+    load.compression(&beam, 0.15), 20.0 * further + 4.0, 1.0e-12, "both");
+  // At the aft end everything is ahead but the engines.
+  assert_close(
+    load.compression(&beam, -0.3), 20.0 * (2.165 - 0.2) + 4.0, 1.0e-12, "tail");
+}
+
+#[test]
+fn the_geometric_stiffness_is_the_sum_over_the_masses()
+{
+  // Equation (41), left against right: the left side integrates N(x), the
+  // right side moves each mass by the foreshortening behind it.
+  let beam = small_vehicle();
+  let modes = BendingModes::new(&beam, &BeamModel::in_flight(0.1), 3).unwrap();
+  let forces = vec![
+    AxialForce { station: 0.65, force: -3.0 },
+    AxialForce { station: -0.1, force: 7.0 }];
+  let load = AxialLoad { acceleration: 20.0, forces: forces.clone() };
+  let left = modes.geometric_stiffness(&beam, &load).unwrap();
+  let mut right = DenseMatrix::<f64>::zeros(3, 3);
+  let mut add = |factor: f64, station: f64| {
+    let products = modes.slope_products(-0.3, station).unwrap();
+    for i in 0..3
+    {
+      for j in 0..3
+      {
+        right.add_to(i, j, factor * products.get(i, j));
+      }
+    }
+  };
+  visit_lateral_masses(&beam, 10, |x, mass, _| add(20.0 * mass, x));
+  forces.iter().for_each(|force| add(-force.force, force.station));
+  for i in 0..3
+  {
+    for j in 0..3
+    {
+      let scale = (left.get(i, i) * left.get(j, j)).abs().sqrt();
+      assert!((left.get(i, j) - right.get(i, j)).abs() < 1.0e-13 * scale,
+        "{i} {j}: {} {}", left.get(i, j), right.get(i, j));
+    }
+  }
+  // Linear in the load.
+  let doubled = AxialLoad
+  {
+    acceleration: 40.0,
+    forces: forces.iter()
+      .map(|f| AxialForce { station: f.station, force: 2.0 * f.force })
+      .collect(),
+  };
+  let twice = modes.geometric_stiffness(&beam, &doubled).unwrap();
+  assert_close(twice.get(0, 1), 2.0 * left.get(0, 1), 1.0e-14, "linear");
+  // The integral changes sign with its limits.
+  let forward = modes.slope_products(-0.1, 0.5).unwrap();
+  let backward = modes.slope_products(0.5, -0.1).unwrap();
+  assert_eq!(forward.get(0, 0), -backward.get(0, 0));
+}
+
+#[test]
+fn a_rigid_rotation_feels_the_first_moment_of_the_mass()
+{
+  // The check that VEHICLE_LIBRARY.md asks for: v = x - x_a must give
+  // a sum m_k (x_k - x_a). The rigid motions do no strain work.
+  let beam = small_vehicle();
+  let mut moment = 0.0;
+  visit_lateral_masses(&beam, 1, |x, mass, _| moment += mass * (x + 0.3));
+  for theory in [EulerBernoulli, Timoshenko]
+  {
+    let system =
+      BendingSystem::new(&beam, &model(theory, Free, Free, 0.1)).unwrap();
+    let rotation = system.rotation.as_ref().unwrap().values.clone();
+    let quadratic = |matrix: &DenseMatrix<f64>| -> f64 {
+      matrix.multiply_vector(&rotation).iter().zip(&rotation)
+        .map(|(a, b)| a * b).sum()
+    };
+    let load = system.load_matrix(&beam, &AxialLoad::from_acceleration(20.0));
+    assert_close(quadratic(&load), 20.0 * moment, 1.0e-12, "moment");
+    assert!(quadratic(&system.stiffness(&beam)).abs() < 1.0e-9);
+  }
+}
+
+// T13. Buckling.
+
+/// A push of `force` on the nose and nothing else.
+fn end_load(station: f64, force: f64) -> AxialLoad<f64>
+{
+  AxialLoad
+  {
+    acceleration: 0.0,
+    forces: vec![AxialForce { station, force: -force }],
+  }
+}
+
+/// The load factor lies above the exact one by the error of the element, whose
+/// size for a uniform load is `(k l)^4 / 720` with `k^2 = N / EI`.
+fn assert_buckles_at(critical: f64, exact: f64, largest_wave: f64, context: &str)
+{
+  assert!(critical > exact, "{context}");
+  assert_close(critical, exact, 1.1 * largest_wave.powi(4) / 720.0, context);
+}
+
+#[test]
+fn columns_buckle_at_eulers_loads()
+{
+  let beam = uniform_beam(unit_section(), 1.0);
+  let critical = |aft, fore, load: &AxialLoad<f64>| {
+    critical_load_factor(&beam, &model(EulerBernoulli, aft, fore, 0.05), load)
+      .unwrap().unwrap()
+  };
+  let push = end_load(1.0, 1.0);
+  // tan b = b: b = 4.493409458.
+  let one_pin =
+    brent_root(|b: f64| b.tan() - b, 4.4, 4.6, 1.0e-14, 100).unwrap();
+  for (aft, fore, wave_number) in [
+    (Pinned, Pinned, PI),
+    (Clamped, Free, PI / 2.0),
+    (Clamped, Clamped, 2.0 * PI),
+    // Free ends under a dead push: theta' = 0 at both, theta = cos(pi x).
+    (Free, Free, PI),
+    (Clamped, Pinned, one_pin),
+    // The rotation about the pin is not counted: theta = cos(pi x) again.
+    (Pinned, Free, PI),
+  ]
+  {
+    assert_buckles_at(
+      critical(aft, fore, &push), wave_number * wave_number,
+      0.05 * wave_number, &format!("{aft:?}-{fore:?}"));
+  }
+  // Under its own weight, mass 1: (46) and (47).
+  let weight = AxialLoad::from_acceleration(1.0);
+  for (aft, exact) in [(Clamped, 7.83734744), (Free, 25.6381814)]
+  {
+    assert_buckles_at(
+      critical(aft, Free, &weight), exact, 0.05 * exact.sqrt(), "weight");
+  }
+}
+
+#[test]
+fn shear_lowers_the_buckling_load_as_engesser_says()
+{
+  let section = SectionProperties { shear_stiffness: 40.0, ..unit_section() };
+  let critical = critical_load_factor(
+    &uniform_beam(section, 1.0), &model(Timoshenko, Pinned, Pinned, 0.05),
+    &end_load(1.0, 1.0)).unwrap().unwrap();
+  assert_buckles_at(
+    critical, PI * PI / (1.0 + PI * PI / 40.0), 0.05 * PI, "Engesser");
+}
+
+#[test]
+fn a_stepped_column_buckles_at_the_root_of_its_equation()
+{
+  // (48) with EI = 1 over 0.6 at the clamp and 0.3 over 0.4.
+  let upper = SectionProperties { bending_stiffness: 0.3, ..unit_section() };
+  let beam = VehicleBeam::new(
+    vec![
+      row(0.0, unit_section()), row(0.6, unit_section()), row(0.6, upper),
+      row(1.0, upper)],
+    Vec::new(), Vec::new()).unwrap();
+  let critical = critical_load_factor(
+    &beam, &model(EulerBernoulli, Clamped, Free, 0.05), &end_load(1.0, 1.0))
+    .unwrap().unwrap();
+  let exact = brent_root(|p: f64| {
+    let (k1, k2) = (p.sqrt(), (p / 0.3).sqrt());
+    (0.6 * k1).tan() * (0.4 * k2).tan() - k2 / k1
+  }, 1.0, 2.4, 1.0e-13, 100).unwrap();
+  assert_buckles_at(critical, exact, 0.05 * (exact / 0.3).sqrt(), "stepped");
+}
+
+#[test]
+fn a_beam_that_is_pulled_does_not_buckle()
+{
+  let beam = uniform_beam(unit_section(), 1.0);
+  for (aft, fore) in [(Free, Free), (Clamped, Free), (Pinned, Pinned)]
+  {
+    let model = model(EulerBernoulli, aft, fore, 0.2);
+    let pull = end_load(1.0, -1.0);
+    assert_eq!(critical_load_factor(&beam, &model, &pull), Ok(None));
+    let nothing = AxialLoad::from_acceleration(0.0);
+    assert_eq!(critical_load_factor(&beam, &model, &nothing), Ok(None));
+  }
+}
