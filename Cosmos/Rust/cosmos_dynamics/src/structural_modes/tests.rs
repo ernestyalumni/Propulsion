@@ -355,6 +355,24 @@ fn a_mode_starts_positive_at_the_aft_end()
 
 // T4. Shear.
 
+#[test]
+fn a_displacement_that_is_nearly_zero_does_not_decide_the_sign()
+{
+  // An engine 10^10 times as heavy as the beam hardly moves, and against the
+  // beam. The next value from the aft end is the turn of the section there.
+  let beam = VehicleBeam::new(
+    vec![row(0.0, unit_section()), row(1.0, unit_section())],
+    vec![point(0.0, 1.0e10, 0.0)], Vec::new()).unwrap();
+  let modes = BendingModes::new(
+    &beam, &model(EulerBernoulli, Free, Free, 0.1), 2).unwrap();
+  for mode in 0..2
+  {
+    let displacement = modes.displacement(mode, 0.0).unwrap();
+    assert!(displacement < 0.0 && displacement > -1.0e-9, "{displacement}");
+    assert!(modes.rotation(mode, 0.0).unwrap() > 1.0);
+  }
+}
+
 /// `EI = m = l = 1`, `kappa G A = 100`, `J = 0.005`: a tube with a radius of a
 /// tenth of its length.
 fn deep_section() -> SectionProperties<f64>
@@ -2137,6 +2155,34 @@ fn a_slice_of_liquid_that_is_not_there_is_refused_by_every_basis()
     let wall = basis.structure_section(0.2).unwrap();
     assert_eq!(section.lateral_y, wall.lateral_y);
     assert_eq!(section.slope_y, wall.slope_y);
+  }
+}
+
+#[test]
+fn liquid_can_be_asked_for_at_both_of_its_ends()
+{
+  // One surface is a node, the other column begins so little aft of a station
+  // that the station is its node.
+  let full = small_vehicle();
+  let mut columns = full.liquid_columns().to_vec();
+  columns[1].bottom_station = 0.1 - 1.0e-9;
+  let beam = VehicleBeam::new(
+    full.stations().to_vec(), full.point_masses().to_vec(), columns).unwrap();
+  let modes = AxialModes::new(&beam, &BeamModel::in_flight(0.05), 2).unwrap();
+  for (index, column) in beam.liquid_columns().iter().enumerate()
+  {
+    for (end, inward) in
+      [(column.bottom_station, 1.0e-7), (column.surface_station(), -1.0e-7)]
+    {
+      for mode in 0..2
+      {
+        let at_end = modes.liquid_displacement(mode, index, end).unwrap();
+        let inside =
+          modes.liquid_displacement(mode, index, end + inward).unwrap();
+        assert!((at_end - inside).abs() < 1.0e-5, "{at_end} {inside}");
+        assert!(at_end.abs() > 1.0e-3);
+      }
+    }
   }
 }
 

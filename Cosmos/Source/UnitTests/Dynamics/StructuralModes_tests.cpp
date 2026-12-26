@@ -1148,6 +1148,26 @@ TEST(StructuralModesTests, AVehicleSeenFromTheNoseIsTheSameVehicle)
   }
 }
 
+TEST(StructuralModesTests, TheSignIsThatOfTheFirstValueAboveTheNoise)
+{
+  // An engine 10^10 times as heavy as the beam hardly moves, and against the
+  // beam. The next value from the aft end is the turn of the section there.
+  const Section section {unit_section(100.0)};
+  const Beam beam {
+    {{0.0, section}, {1.0, section}}, {{0.0, 1.0e10, 0.0, 0.0}}, {}};
+  const BendingModes<double> modes {
+    beam,
+    model_of(
+      BeamTheory::EulerBernoulli, EndCondition::Free, EndCondition::Free, 0.1),
+    2};
+  for (std::size_t i {0}; i < 2; ++i)
+  {
+    EXPECT_LT(modes.displacement(i, 0.0), 0.0);
+    EXPECT_GT(modes.displacement(i, 0.0), -1.0e-9);
+    EXPECT_GT(modes.rotation(i, 0.0), 1.0);
+  }
+}
+
 TEST(StructuralModesTests, AnOddModeOfASymmetricVehicleIsThatOfItsPinnedHalf)
 {
   // In an odd mode v = 0 and M = 0 in the middle: a pin. The bar and the shaft
@@ -1939,6 +1959,33 @@ TEST(StructuralModesTests, ASliceOfLiquidThatIsNotThereIsRefusedByEveryBasis)
     EXPECT_EQ(section.torsion[0], 0.0);
     EXPECT_EQ(section.lateral_y[0], wall.lateral_y[0]);
     EXPECT_EQ(section.slope_y[0], wall.slope_y[0]);
+  }
+}
+
+TEST(StructuralModesTests, LiquidCanBeAskedForAtBothOfItsEnds)
+{
+  // One surface is a node, the other column begins so little aft of a station
+  // that the station is its node.
+  const Beam full {small_vehicle()};
+  std::vector<LiquidColumn<double>> columns {full.liquid_columns()};
+  columns[1].bottom_station = 0.1 - 1.0e-9;
+  const Beam beam {full.stations(), full.point_masses(), columns};
+  const AxialModes<double> modes {
+    beam, BeamModel<double>::in_flight(0.05), 2};
+  for (std::size_t c {0}; c < 2; ++c)
+  {
+    const double bottom {columns[c].bottom_station};
+    const double surface {columns[c].surface_station()};
+    for (std::size_t i {0}; i < 2; ++i)
+    {
+      EXPECT_NEAR(
+        modes.liquid_displacement(i, c, bottom),
+        modes.liquid_displacement(i, c, bottom + 1.0e-7), 1.0e-5);
+      EXPECT_NEAR(
+        modes.liquid_displacement(i, c, surface),
+        modes.liquid_displacement(i, c, surface - 1.0e-7), 1.0e-5);
+      EXPECT_GT(std::abs(modes.liquid_displacement(i, c, surface)), 1.0e-3);
+    }
   }
 }
 
