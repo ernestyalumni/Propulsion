@@ -705,6 +705,42 @@ mod tests
   }
 
   #[test]
+  fn a_nozzle_too_long_for_the_data_never_passes_for_a_shorter_one()
+  {
+    // The data end at 300 K. Past the area ratio that reaches it the bracket
+    // closes on the end of the data, from either side, and the last state it
+    // saw may have converged: at another area ratio than the one asked for.
+    let table = ThermodynamicTable::<f64>::new();
+    let mut counts = [0, 0];
+    for (fuel, ratio) in [(Stream::liquid_methane(), 0.3),
+      (Stream::liquid_methane(), 1.0), (Stream::liquid_hydrogen(), 1.0),
+      (Stream::liquid_methane(), 60.0)]
+    {
+      for chemistry in CHEMISTRIES
+      {
+        for k in 0..14
+        {
+          let area_ratio = 3.0 * f64::powf(1.6, k as f64);
+          let found = rocket_performance(&table, &mixture(fuel, ratio), 1.0e7,
+            NozzleExit::AreaRatio(area_ratio), chemistry, CarbonPhase::GasOnly);
+          if found.status == SolutionStatus::Converged
+          {
+            counts[0] += 1;
+            assert!((found.exit.area_ratio / area_ratio - 1.0).abs() < 1.0e-10);
+            assert!(found.exit.state.temperature >= 300.0);
+          }
+          else
+          {
+            counts[1] += 1;
+            assert_eq!(found.status, SolutionStatus::TemperatureBelowRange);
+          }
+        }
+      }
+    }
+    assert!(counts[0] > 40 && counts[1] > 40, "{counts:?}");
+  }
+
+  #[test]
   fn what_cannot_be_a_nozzle_gets_a_status()
   {
     let table = ThermodynamicTable::<f64>::new();

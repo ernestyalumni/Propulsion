@@ -864,6 +864,33 @@ TEST(Thermochemistry, AFrozenGasIsTheSumOfItsParts)
   }
 }
 
+TEST(Thermochemistry, AnEquilibriumFrozenInPlaceIsTheSameState)
+{
+  // With soot too: it brings its enthalpy, entropy and heat capacity along.
+  int with_soot {0};
+  for (const Mixture& mixture : mixtures)
+  {
+    const State state {
+      at(mixture, 880.0, 5.0e6, CarbonPhase::GraphiteAllowed)};
+    ASSERT_TRUE(state.is_converged());
+    with_soot += state.composition.graphite_amount > 1.0;
+    for (const Assigned& assigned : {Assigned::temperature(880.0),
+      Assigned::specific_enthalpy(state.specific_enthalpy),
+      Assigned::specific_entropy(state.specific_entropy)})
+    {
+      const State frozen {frozen_state(
+        table(), state.composition, assigned, 5.0e6, 2000.0)};
+      ASSERT_TRUE(frozen.is_converged());
+      EXPECT_RELATIVE(frozen.temperature, 880.0, 1.0e-12);
+      EXPECT_RELATIVE(frozen.specific_enthalpy, state.specific_enthalpy, 1e-11);
+      EXPECT_RELATIVE(frozen.specific_entropy, state.specific_entropy, 1.0e-12);
+      EXPECT_RELATIVE(frozen.heat_capacity, state.frozen_heat_capacity, 1e-12);
+      EXPECT_RELATIVE(frozen.density, state.density, 1.0e-12);
+    }
+  }
+  EXPECT_GE(with_soot, 1);
+}
+
 TEST(Thermochemistry, AFrozenGasMustWeighAKilogram)
 {
   const State burnt {at(mixtures[0], 3600.0, 2.0e7)};
@@ -1156,6 +1183,39 @@ TEST(Thermochemistry, FreezingKeepsTheCompositionOfItsStation)
     status(Exit::pressure(1.0e-3)), SolutionStatus::TemperatureBelowRange);
 }
 
+TEST(Thermochemistry, ANozzleReachesTheAreaAskedForOrSaysItIsTooCold)
+{
+  // The data end at 300 K, and past the area ratio that reaches it a search
+  // closes on the end of the data. A state it saw last is not the answer.
+  int reached {0};
+  int too_cold {0};
+  for (const double ratio : {0.3, 1.0, 60.0})
+  {
+    const Stream mixture {Stream::mixed(
+      Stream::liquid_oxygen(), Stream::liquid_methane(), ratio)};
+    for (int k {0}; k < 40; ++k)
+    {
+      const double area {3.0 * std::pow(1.17, k)};
+      const RocketPerformance<double> flow {rocket_performance(table(), mixture,
+        1.0e7, Exit::area_ratio(area), k % 2 == 0 ?
+          ExpansionChemistry::Shifting : ExpansionChemistry::FrozenFromChamber,
+        CarbonPhase::GasOnly)};
+      if (flow.status == SolutionStatus::Converged)
+      {
+        ++reached;
+        EXPECT_RELATIVE(flow.exit.area_ratio, area, 1.0e-10);
+      }
+      else
+      {
+        ++too_cold;
+        EXPECT_EQ(flow.status, SolutionStatus::TemperatureBelowRange);
+      }
+    }
+  }
+  EXPECT_GT(reached, 20);
+  EXPECT_GT(too_cold, 20);
+}
+
 TEST(Thermochemistry, AgreesWithNasaCea)
 {
   // NASA's `cea` 3.3.4 (PyPI), RocketSolver, infinite-area combustor, liquids
@@ -1245,6 +1305,23 @@ TEST(Thermochemistry, BurningAllTheOxygenIsArithmetic)
       CarbonPhase::GasOnly, StartingPoint<double>::cold())};
     EXPECT_GT(free.specific_entropy, state.specific_entropy);
   }
+}
+
+TEST(Thermochemistry, NitrogenPassesThroughAPreburner)
+{
+  // A mol of CH4, half a mol of O2 and 1.88 mol of N2.
+  const Stream nitrogen {Stream::from_formula({0.0, 0.0, 0.0, 2.0}, 0.0)};
+  const Stream air {
+    Stream::mixed(Stream::liquid_oxygen(), nitrogen, 31.9988 /
+      (3.76 * 28.0134))};
+  const Stream mixture {Stream::mixed(air, Stream::liquid_methane(),
+    0.5 * (31.9988 + 3.76 * 28.0134) / 16.04246)};
+  const State state {
+    complete_combustion(table(), mixture, Species::Methane, 1.0e7)};
+  ASSERT_TRUE(state.is_converged());
+  EXPECT_RELATIVE(fraction(state, Species::Nitrogen), 1.88 / 3.38, 1.0e-12);
+  EXPECT_RELATIVE(fraction(state, Species::Methane), 0.75 / 3.38, 1.0e-12);
+  EXPECT_RELATIVE(fraction(state, Species::Water), 0.5 / 3.38, 1.0e-12);
 }
 
 TEST(Thermochemistry, ACoreKeepsItsCompositionWhenMethaneDilutesIt)

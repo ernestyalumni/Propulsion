@@ -836,6 +836,12 @@ mod tests
       assert!((a.enthalpy - b.enthalpy).abs() < 1.0e-12);
       assert!((a.entropy - b.entropy).abs() < 1.0e-12);
     }
+    // The fit of liquid water cancels a thousandfold, so its round-off is large.
+    let boiling = 373.15;
+    let a = table.liquid_water_potential(&TemperatureBasis::new(boiling));
+    let b =
+      table.liquid_water_potential(&TemperatureBasis::new(above(boiling)));
+    assert!((a.unwrap() - b.unwrap()).abs() < 1.0e-9);
   }
 
   #[test]

@@ -1627,6 +1627,45 @@ mod tests
   }
 
   #[test]
+  fn less_than_no_graphite_is_no_answer()
+  {
+    // Graphite is tried where a gas-only solve failed. Should the gas hold all
+    // of its carbon after all, the balance leaves a negative amount.
+    let table = ThermodynamicTable::<f64>::new();
+    let amounts = mixture(METHANE, 3.6, 0.0);
+    let problem = GasProblem::new(&table, &amounts,
+      AssignedState::Temperature(3000.0), 1.0e7, true);
+    let solution = problem.solve(&StartingPoint::cold());
+    assert_eq!(solution.status, SolutionStatus::Converged);
+    let state = problem.gas_state(&solution);
+    assert_eq!(state.status, SolutionStatus::NotConverged);
+    assert!(state.temperature.is_nan());
+  }
+
+  #[test]
+  fn the_activity_of_water_is_its_pressure_over_the_vapour_pressure()
+  {
+    let table = ThermodynamicTable::<f64>::new();
+    let amounts = mixture(HYDROGEN_GAS, 6.0, 0.0);
+    for (temperature, pressure) in [(320.0, 1.0e4), (373.15, 1.0e5),
+      (374.0, 1.0e5), (550.0, 5.0e6)]
+    {
+      let state = at(&amounts, temperature, pressure, CarbonPhase::GasOnly);
+      let basis = TemperatureBasis::new(temperature);
+      let steam = Species::Water.index();
+      let vapour_pressure = STANDARD_PRESSURE
+        * (table.liquid_water_potential(&basis).unwrap()
+          - table.standard_state(steam, &basis).chemical_potential()).exp();
+      let partial = state.composition.mole_fractions[steam] * pressure;
+      assert!((state.liquid_water_activity * vapour_pressure / partial - 1.0)
+        .abs() < 1.0e-10);
+    }
+    // Above the data of the liquid nothing condenses.
+    let hot = at(&amounts, 601.0, 1.0e7, CarbonPhase::GasOnly);
+    assert_eq!(hot.liquid_water_activity, 0.0);
+  }
+
+  #[test]
   fn single_precision_finds_the_same_state()
   {
     let (narrow, wide) = (

@@ -430,6 +430,40 @@ mod tests
   }
 
   #[test]
+  fn nitrogen_passes_through_as_molecules()
+  {
+    // Methane in air-like oxidizer, 0.233 oxygen by mass: x_N2 from the masses.
+    let table = ThermodynamicTable::<f64>::new();
+    let nitrogen =
+      Stream::from_formula(&[0.0, 0.0, 0.0, 2.0], 0.0).unwrap();
+    let air = Stream::mixed(
+      &Stream::liquid_oxygen(), &nitrogen, 0.233 / 0.767).unwrap();
+    let methane = Stream::liquid_methane();
+    let mass = |species: Species| table.molar_mass(species.index());
+    for ratio in [2.0, 40.0]
+    {
+      let whole = Stream::mixed(&air, &methane, ratio).unwrap();
+      let expected = 0.767 * ratio / (1.0 + ratio) / mass(Species::Nitrogen);
+      let burnt = complete_combustion(&table, &whole, Species::Methane, 1.0e7);
+      let core = diluted_core(&table, &air, &methane, Species::Methane, ratio,
+        8.0, 1.0e7);
+      for state in [burnt, core]
+      {
+        assert!(state.is_converged());
+        let found = state.composition.gas_amount
+          * state.composition.mole_fractions[Species::Nitrogen.index()];
+        // The core makes traces of NO and ammonia of it.
+        assert!((found / expected - 1.0).abs() < 1.0e-3, "{found} {expected}");
+        assert!((state.element_amounts[NITROGEN] / (2.0 * expected) - 1.0)
+          .abs() < 1.0e-11);
+      }
+      let found = burnt.composition.gas_amount
+        * burnt.composition.mole_fractions[Species::Nitrogen.index()];
+      assert!((found / expected - 1.0).abs() < 1.0e-13);
+    }
+  }
+
+  #[test]
   fn hydrogen_needs_no_special_treatment()
   {
     // Steam in excess hydrogen is the equilibrium up to 1200 K, so the models

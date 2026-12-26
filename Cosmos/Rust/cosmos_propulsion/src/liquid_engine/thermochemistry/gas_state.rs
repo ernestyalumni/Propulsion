@@ -573,6 +573,46 @@ mod tests
   }
 
   #[test]
+  fn a_frozen_gas_carries_its_soot()
+  {
+    // Soot takes part in the enthalpy, the entropy and the heat capacity, at
+    // its own standard state: it is not mixed, so it has no logarithm.
+    let table = ThermodynamicTable::<f64>::new();
+    let mut gas = combustion_gas(&table);
+    gas.graphite_amount = 9.0;
+    gas.gas_amount *= 1.0 - 9.0 * table.atomic_mass(CARBON);
+    let (temperature, pressure) = (1100.0, 3.0e6);
+    let basis = TemperatureBasis::new(temperature);
+    let solid = table.graphite(&basis);
+    let mut sums =
+      [9.0 * solid.enthalpy, 9.0 * solid.entropy, 9.0 * solid.heat_capacity];
+    for (j, &x) in gas.mole_fractions.iter().enumerate()
+    {
+      if x == 0.0 { continue; }
+      let state = table.standard_state(j, &basis);
+      let amount = gas.gas_amount * x;
+      sums[0] += amount * state.enthalpy;
+      sums[1] += amount
+        * (state.entropy - (x * pressure / STANDARD_PRESSURE).ln());
+      sums[2] += amount * state.heat_capacity;
+    }
+    let expected = [UNIVERSAL_GAS_CONSTANT * temperature * sums[0],
+      UNIVERSAL_GAS_CONSTANT * sums[1], UNIVERSAL_GAS_CONSTANT * sums[2]];
+    for assigned in [AssignedState::Temperature(temperature),
+      AssignedState::SpecificEnthalpy(expected[0]),
+      AssignedState::SpecificEntropy(expected[1])]
+    {
+      let state = frozen_state(&table, &gas, assigned, pressure, 3000.0);
+      assert!((state.temperature / temperature - 1.0).abs() < 1.0e-12);
+      assert!((state.specific_enthalpy / expected[0] - 1.0).abs() < 1.0e-11);
+      assert!((state.specific_entropy / expected[1] - 1.0).abs() < 1.0e-12);
+      assert!((state.heat_capacity / expected[2] - 1.0).abs() < 1.0e-12);
+      let ratio = sums[2] / (sums[2] - gas.gas_amount);
+      assert!((state.isentropic_exponent / ratio - 1.0).abs() < 1.0e-12);
+    }
+  }
+
+  #[test]
   fn a_guess_that_is_no_number_does_no_harm()
   {
     let table = ThermodynamicTable::<f64>::new();
