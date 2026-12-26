@@ -12,6 +12,7 @@ use cosmos_numerical::field::RealField;
 use cosmos_numerical::root_finding::newton_system::{
   solve_system, NewtonScales, NewtonSettings, NewtonSolution};
 
+use super::super::thermochemistry::SolutionStatus;
 use super::super::thermochemistry::species::{
   Species, ATOMIC_MASSES, CARBON, HYDROGEN, OXYGEN, UNIVERSAL_GAS_CONSTANT};
 use super::engine::{
@@ -40,6 +41,10 @@ const DEMAND_TOLERANCE: f64 = 1.0e-8;
 /// Turbine inlet over outlet pressure that the estimate for the heated fuel
 /// starts from. Chosen, inside Humble's 1.5 to 2.0 (p. 213).
 const FIRST_PRESSURE_RATIO: f64 = 1.6;
+
+/// Factor by which an estimated mixture ratio of fuel-rich gas grows while that
+/// gas is colder than the data. Chosen: small enough not to pass the warm gas.
+const ENRICHMENT_STEP: f64 = 1.25;
 
 /// The equations of one engine at an assigned chamber pressure, or with the
 /// chamber pressure among the unknowns.
@@ -484,9 +489,45 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
     Ok(outlet_pressure * ratio)
   }
 
+  /// The hand calculation, with more oxygen in the fuel-rich burner while its
+  /// gas is colder than the data. That happens with kerosene: it breaks up when
+  /// it is heated, which takes far more heat than the estimate counts.
+  pub(super) fn start(&self, chamber_pressure: T)
+    -> Result<Vec<T>, CycleError<T>>
+  {
+    let first = self.estimate(chamber_pressure)?;
+    let place = match self.engine.specification().cycle
+    {
+      Cycle::GasGenerator { .. } | Cycle::FuelRichStaged { .. } => 0,
+      Cycle::FullFlow { .. } => 1,
+      _ => return Ok(first),
+    };
+    let highest = self.engine.specification().mixture_ratio.natural_logarithm();
+    let mut start = first.clone();
+    while start[place] < highest
+    {
+      let is_too_cold =
+        match self.engine.evaluate(&self.point(chamber_pressure, &start))
+        {
+          Err(CycleError::Thermochemistry { status, .. }) =>
+            status == SolutionStatus::TemperatureBelowRange,
+          Err(CycleError::TurbineGasTemperature {
+            temperature, lowest, .. }) => temperature <= lowest,
+          _ => false,
+        };
+      if !is_too_cold
+      {
+        return Ok(start);
+      }
+      start[place] =
+        start[place] + T::from_f64(ENRICHMENT_STEP).natural_logarithm();
+    }
+    Ok(first)
+  }
+
   /// A start that can be calculated by hand (note, section 6): heat balances
   /// of the burners and the closed form of each shaft.
-  pub(super) fn start(&self, chamber_pressure: T)
+  fn estimate(&self, chamber_pressure: T)
     -> Result<Vec<T>, CycleError<T>>
   {
     let given = self.engine.specification();

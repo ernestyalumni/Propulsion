@@ -32,6 +32,7 @@
 #include <exception>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -421,9 +422,62 @@ class DesignEquations
         [](const Vector&, Vector&) {});
     }
 
+    /// The hand calculation, with more oxygen in the fuel-rich burner while its
+    /// gas is colder than the data. That happens with kerosene: it breaks up
+    /// when it is heated, which takes far more heat than the estimate counts.
+    Vector start(const Field chamber_pressure) const
+    {
+      const Vector first {estimate(chamber_pressure)};
+      const bool is_full_flow {engine_.template has<FullFlow<Field>>()};
+      if (!is_full_flow && !engine_.template has<GasGenerator<Field>>() &&
+        !engine_.template has<FuelRichStaged<Field>>())
+      {
+        return first;
+      }
+      const std::size_t place {is_full_flow ? 1u : 0u};
+      const Field highest {std::log(given().mixture_ratio)};
+      Vector start {first};
+      while (start[place] < highest)
+      {
+        if (!is_too_cold(point(chamber_pressure, start)))
+        {
+          return start;
+        }
+        start[place] += std::log(static_cast<Field>(enrichment_step));
+      }
+      return first;
+    }
+
+  private:
+
+    using Error = CycleError<Field>;
+
+    /// Whether a burner gives a gas that is colder than the data.
+    bool is_too_cold(const OperatingPoint<Field>& point) const
+    {
+      try
+      {
+        engine_.evaluate(point);
+      }
+      catch (const typename Error::Thermochemistry& error)
+      {
+        return error.status ==
+          Thermochemistry::SolutionStatus::TemperatureBelowRange;
+      }
+      catch (const typename Error::TurbineGasTemperature& error)
+      {
+        return error.temperature <= error.lowest;
+      }
+      catch (const std::invalid_argument&)
+      {}
+      catch (const std::runtime_error&)
+      {}
+      return false;
+    }
+
     /// A start that can be calculated by hand: heat balances of the burners,
     /// Eqs. (6.1), and the closed form of each shaft, Eq. (7.1).
-    Vector start(const Field chamber_pressure) const
+    Vector estimate(const Field chamber_pressure) const
     {
       const EngineSpecification<Field>& given {this->given()};
       const PressureLosses<Field>& losses {given.pressure_losses};
@@ -576,10 +630,6 @@ class DesignEquations
         given.cycle);
     }
 
-  private:
-
-    using Error = CycleError<Field>;
-
     /// Largest relative error of a temperature or a shaft power that ends the
     /// iteration. Chosen: a hundred times what the inner solvers leave.
     static constexpr double residual_tolerance {1.0e-10};
@@ -598,6 +648,11 @@ class DesignEquations
     /// Turbine inlet over outlet pressure that the estimate for the heated fuel
     /// starts from. Chosen, inside Humble's 1.5 to 2.0 (p. 213).
     static constexpr double first_pressure_ratio {1.6};
+
+    /// Factor by which an estimated mixture ratio of fuel-rich gas grows while
+    /// that gas is colder than the data. Chosen: small enough not to pass the
+    /// warm gas.
+    static constexpr double enrichment_step {1.25};
 
     /// What a gas gives per kilogram, for the estimates.
     struct GasEstimate

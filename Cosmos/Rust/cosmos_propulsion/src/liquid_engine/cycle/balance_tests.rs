@@ -177,7 +177,7 @@ fn a_gas_generator_loses_what_its_exhaust_does_not_give()
 {
   let materials = Materials::new();
   let engine = engine(materials.methane_engine(gas_generator()));
-  let mut last = 0.0;
+  let mut last = 0.0_f64;
   for pressure in [5.0e6, 1.0e7, 2.0e7]
   {
     let state = design_balance(&engine, pressure).unwrap();
@@ -611,7 +611,7 @@ fn a_full_flow_engine_can_have_its_limit_where_the_burners_are_equal()
   // where both burners have the same pressure: a maximum with a corner (note,
   // section 7).
   let materials = Materials::new();
-  let mut last = 0.0;
+  let mut last = 0.0_f64;
   for (temperature, drive) in [
     (699.0, Drive::OxidizerRich), (700.0, Drive::OxidizerRich),
     (704.0, Drive::FuelRich)]
@@ -747,14 +747,30 @@ fn a_low_bound_on_the_pumps_is_kept()
 }
 
 #[test]
-fn probe_kerosene()
+fn a_kerosene_gas_generator_starts_where_its_gas_has_a_temperature()
 {
+  // The hand calculation gives a ratio near 0.17, where the equilibrium is
+  // colder than the data. Sutton (section 10.6) has 0.33 as typical.
   let materials = Materials::new();
-  for p in [2.0e6, 4.0e6, 7.0e6, 1.0e7]
+  let mut last = 0.0_f64;
+  for gas_temperature in [800.0, 900.0, 1000.0, 1100.0]
   {
-    let e = engine(materials.kerosene_engine(gas_generator()));
-    println!("{p:e} {:?}", design_balance(&e, p).map(|s| (s.fuel_rich.unwrap().mixture_ratio, s.point.generator_fraction)));
-    let e = engine(materials.kerosene_engine(Cycle::FuelRichStaged { gas_temperature: 900.0 }));
-    println!("FR {p:e} {:?}", design_balance(&e, p).map(|s| (s.fuel_rich.unwrap().mixture_ratio, s.point.generator_fraction)));
+    let cycle = Cycle::GasGenerator {
+      gas_temperature, turbine_pressure_ratio: 15.0,
+      generator_pressure_ratio: 0.8, exhaust_area_ratio: 4.0,
+      exhaust_efficiency: 0.95 };
+    let state =
+      design_balance(&engine(materials.kerosene_engine(cycle)), 7.0e6).unwrap();
+    let turbine = state.fuel_rich.unwrap();
+    near(turbine.inlet.temperature, gas_temperature, 1.0e-8);
+    assert!(turbine.surplus().abs() < 1.0e-8);
+    assert!(turbine.mixture_ratio > last.max(0.3));
+    assert!(turbine.mixture_ratio < 0.55, "{}", turbine.mixture_ratio);
+    last = turbine.mixture_ratio;
   }
+  let staged = Cycle::FuelRichStaged { gas_temperature: 900.0 };
+  let state =
+    design_balance(&engine(materials.kerosene_engine(staged)), 7.0e6).unwrap();
+  let ratio = state.fuel_rich.unwrap().mixture_ratio;
+  assert!((0.3..0.45).contains(&ratio), "{ratio}");
 }
