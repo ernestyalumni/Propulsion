@@ -314,9 +314,12 @@ struct LandingGuidance
     const Field time_to_go) const
   {
     const Field tilt {tilt_limit(time_to_go / static_cast<Field>(2))};
+    // With a fused multiplication the difference of two equal squares can come
+    // out below zero.
     const Field authority {Details::smaller(
       level * std::tan(tilt),
-      std::sqrt(greatest * greatest - level * level))};
+      std::sqrt(Details::larger(
+        greatest * greatest - level * level, static_cast<Field>(0))))};
     return authority * time_to_go * time_to_go / static_cast<Field>(AIM_PEAK);
   }
 };

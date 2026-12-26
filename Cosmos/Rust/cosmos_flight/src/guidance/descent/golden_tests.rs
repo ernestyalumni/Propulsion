@@ -1,6 +1,22 @@
 //! Golden vectors from the C++ twin (story 16), emitted by
 //! `tools/emit_descent_guidance_golden.cpp`. Every row holds all its inputs.
 //! Never regenerate a table to make a comparison pass.
+//!
+//! # Tolerances
+//!
+//! Both languages perform the same operations in the same order. On the machine
+//! that made the tables (macOS, Apple silicon), without fused multiplications,
+//! four of the eight agree to the bit, and the worst difference in the others is
+//! 1.4e-16 (landing_site), 3e-17 (belly_flop), 2e-14 (entry) and 1.5e-13
+//! (prediction, 200 steps), from the last digit of library functions.
+//!
+//! To see what another compiler or library may do, the tables were emitted once
+//! more with fused multiplications (-ffp-contract=fast), as a GPU has them. The
+//! worst differences were then 4e-16 (landing_site), 7e-14 (corridor), 5e-13
+//! (burn), 2.4e-12 (belly_flop), 7e-12 (reach), 6e-13 (prediction) and 5e-13
+//! (entry). For landing they were 7.4e-9: a height of 0.1 m is the difference of
+//! two positions of some thousand kilometres. The tolerances leave a factor of
+//! four or more.
 
 use super::belly_flop::{
   belly_flop_guidance, straight_fall_miss, terminal_speed, tilt_displacement,
@@ -49,8 +65,8 @@ struct Cells
 {
   numbers: Vec<f64>,
   next: usize,
-  /// The greatest difference so far, over the size of the quantity.
-  worst: f64,
+  /// The greatest difference allowed, over the size of the quantity.
+  tolerance: f64,
 }
 
 impl Cells
@@ -171,9 +187,8 @@ impl Cells
     let expected = self.number();
     let difference = if found == expected { 0.0 }
       else { (found - expected).abs() / expected.abs().max(size) };
-    assert!(difference < 1e-9, "{name}: {found} {expected}, row {:?}",
-      &self.numbers[..3]);
-    self.worst = self.worst.max(difference);
+    assert!(difference <= self.tolerance,
+      "{name}: {found} {expected}, {difference:.1e}, column {}", self.next);
   }
 
   /// Compare a vector with the next cells, by its length.
@@ -196,30 +211,26 @@ impl Cells
   }
 }
 
-/// Runs over the rows of a table and compares the worst difference with a
-/// tolerance.
+/// Runs over the rows of a table, with a tolerance for every number.
 fn compare(text: &str, rows: usize, tolerance: f64, row: fn(&mut Cells))
 {
-  let (mut worst, mut count) = (0.0_f64, 0);
+  let mut count = 0;
   for line in text.lines()
   {
     let numbers =
       line.split('\t').map(|cell| cell.parse().unwrap()).collect();
-    let mut cells = Cells { numbers, next: 0, worst: 0.0 };
+    let mut cells = Cells { numbers, next: 0, tolerance };
     row(&mut cells);
     assert_eq!(cells.next, cells.numbers.len());
-    worst = worst.max(cells.worst);
     count += 1;
   }
-  println!("{count} rows, worst {worst:.2e}");
   assert_eq!(count, rows);
-  assert!(worst <= tolerance, "{worst:.3e}");
 }
 
 #[test]
 fn landing_site()
 {
-  compare(table!("landing_site"), 60, 1e-13, |cells| {
+  compare(table!("landing_site"), 60, 2e-15, |cells| {
     let World { planet, .. } = cells.world();
     let [latitude, longitude, altitude] = cells.numbers();
     let site = LandingSite::new(
@@ -240,7 +251,7 @@ fn landing_site()
 #[test]
 fn corridor()
 {
-  compare(table!("corridor"), 60, 1e-13, |cells| {
+  compare(table!("corridor"), 60, 5e-13, |cells| {
     let [transfer, nose_radius, density, speed, radius, gravity, lift, drag,
       last, scale_height, angle, pressure, load, flux, mass, area, tilt, time] =
       cells.numbers();
@@ -279,7 +290,7 @@ fn corridor()
 #[test]
 fn burn()
 {
-  compare(table!("burn"), 80, 1e-10, |cells| {
+  compare(table!("burn"), 80, 5e-12, |cells| {
     let World { planet, atmosphere } = cells.world();
     let (burn, site, navigation) =
       (cells.burn(), cells.site(), cells.navigation());
@@ -312,7 +323,7 @@ fn burn()
 #[test]
 fn belly_flop()
 {
-  compare(table!("belly_flop"), 60, 1e-10, |cells| {
+  compare(table!("belly_flop"), 60, 2e-11, |cells| {
     let World { planet, atmosphere } = cells.world();
     let (burn, site, navigation) =
       (cells.burn(), cells.site(), cells.navigation());
@@ -337,7 +348,7 @@ fn belly_flop()
 #[test]
 fn landing()
 {
-  compare(table!("landing"), 240, 1e-11, |cells| {
+  compare(table!("landing"), 240, 5e-8, |cells| {
     let World { planet, .. } = cells.world();
     let (burn, site, navigation) =
       (cells.burn(), cells.site(), cells.navigation());
@@ -372,7 +383,7 @@ fn landing()
 #[test]
 fn reach()
 {
-  compare(table!("reach"), 120, 1e-11, |cells| {
+  compare(table!("reach"), 120, 5e-11, |cells| {
     let World { planet, .. } = cells.world();
     let (burn, site, navigation) =
       (cells.burn(), cells.site(), cells.navigation());
@@ -394,7 +405,7 @@ fn reach()
 #[test]
 fn prediction()
 {
-  compare(table!("prediction"), 60, 1e-10, |cells| {
+  compare(table!("prediction"), 60, 5e-12, |cells| {
     let World { planet, atmosphere } = cells.world();
     let vehicle = cells.vehicle();
     let [pressure, load, flux, floor, limit_time, greatest, end_speed,
@@ -437,7 +448,7 @@ fn prediction()
 #[test]
 fn entry()
 {
-  compare(table!("entry"), 60, 1e-9, |cells| {
+  compare(table!("entry"), 60, 5e-12, |cells| {
     let World { planet, atmosphere } = cells.world();
     let vehicle = cells.vehicle();
     let (speeds, angles, corridor) =

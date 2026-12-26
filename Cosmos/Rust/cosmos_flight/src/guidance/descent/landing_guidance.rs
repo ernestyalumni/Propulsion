@@ -396,8 +396,8 @@ impl<T: RealField> LandingGuidance<T>
   pub(super) fn farthest_aim(&self, level: T, greatest: T, time_to_go: T) -> T
   {
     let tilt = self.tilt_limit(time_to_go / T::from_f64(2.0));
-    let authority = (level * tilt.tangent())
-      .minimum((greatest * greatest - level * level).square_root());
+    let authority = (level * tilt.tangent()).minimum(
+      (greatest * greatest - level * level).maximum(T::zero()).square_root());
     authority * time_to_go * time_to_go / T::from_f64(AIM_PEAK)
   }
 
