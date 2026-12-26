@@ -169,6 +169,29 @@ mod tests
     assert!((flux / expected - 1.0).abs() < 2.0e-3, "{flux} {expected}");
   }
 
+  /// `q = C sqrt(rho / r) V^3` with `p_s = rho V^2` and a cold wall. The
+  /// constants are `K / (2 sqrt(101325))` by hand.
+  #[test]
+  fn each_gas_has_its_constant()
+  {
+    let mut state = air(50_000.0);
+    let speed = 1.0e6;
+    let coefficient = stagnation_pressure_coefficient(
+      speed / state.speed_of_sound, state.heat_capacity_ratio);
+    // so that the stagnation pressure is rho V^2 with a density of 0.01
+    state.density = 0.02 / coefficient;
+    for (gas, expected) in [
+      (AIR_HEATING_COEFFICIENT, 1.748_263e-4),
+      (CARBON_DIOXIDE_HEATING_COEFFICIENT, 1.900_628e-4),
+      (NITROGEN_HEATING_COEFFICIENT, 1.746_693e-4)]
+    {
+      let point = StagnationPoint::new(gas, 0.25, 1.0).unwrap();
+      let flux = point.heat_flux(&state, speed, 0.0);
+      let cubed = expected * (0.01_f64 / 0.25).sqrt() * speed.powi(3);
+      assert!((flux / cubed - 1.0).abs() < 2.0e-6, "{gas}: {}", flux / cubed);
+    }
+  }
+
   #[test]
   fn the_wall_radiates_what_it_receives()
   {
