@@ -28,6 +28,8 @@ pub mod tank;
 #[cfg(test)]
 mod exact_solution;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod tests;
 
 pub use cylinder::{LATERAL_MODE_COUNT, LATERAL_MODE_ROOTS};
