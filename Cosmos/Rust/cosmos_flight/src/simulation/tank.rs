@@ -68,8 +68,8 @@ pub struct TankParts<T: RealField>
   /// as fixed to the tank.
   pub slosh: Option<SloshCoordinates>,
   /// In order of increasing mass, 2 to [`TANK_KNOT_CAPACITY`]. The first mass
-  /// is what the engines cannot use: the tank counts as dry there. With slosh it
-  /// must be positive. The last is the most the tank will hold.
+  /// is what the engines cannot use: the tank counts as dry there. With slosh
+  /// it must be positive. The last is the most the tank will hold.
   pub knots: Vec<TankKnotParts<T>>,
 }
 

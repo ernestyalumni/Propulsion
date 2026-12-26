@@ -262,8 +262,8 @@ mod tests
 {
   use super::*;
 
-  /// On a straight axis two forces across it become station forces with the same
-  /// sum and the same moment, and no couple is left to share.
+  /// On a straight axis two forces across it become station forces with the
+  /// same sum and the same moment, and no couple is left to share.
   #[test]
   fn liquid_spread_along_a_straight_axis_leaves_no_couple()
   {

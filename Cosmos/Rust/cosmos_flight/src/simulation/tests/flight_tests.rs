@@ -546,10 +546,11 @@ fn the_bending_moment_of_a_beam_pushed_at_its_end()
 }
 
 /// A free uniform tube that spins at p and cones at q. Euler's equations give
-/// `r' = (I_x/I_t - 1) p q`, so with `mu` the mass per length, `k` the radius of
-/// gyration of a section and `s` the distance from the middle a length feels the
-/// force `-mu p q (I_x/I_t) s` and the couple `-mu k^2 p q (I_x/I_t - 2)`. The
-/// moment of what is ahead of `s` is their integral. It vanishes at both ends.
+/// `r' = (I_x/I_t - 1) p q`, so with `mu` the mass per length, `k` the radius
+/// of gyration of a section and `s` the distance from the middle a length
+/// feels the force `-mu p q (I_x/I_t) s` and the couple
+/// `-mu k^2 p q (I_x/I_t - 2)`. The moment of what is ahead of `s` is their
+/// integral. It vanishes at both ends.
 #[test]
 fn the_bending_moment_of_a_free_tumbling_tube()
 {
@@ -677,8 +678,8 @@ fn no_bending_moment_is_left_at_the_tail()
 
 /// A vehicle with 200 t of liquid that vibrates and sloshes in empty space. No
 /// load acts on it from outside, so its ends feel no moment, however large the
-/// moment between them is. What is left at the tail comes from the shapes of the
-/// structure, taken at the stations only: it falls as the square of their
+/// moment between them is. What is left at the tail comes from the shapes of
+/// the structure, taken at the stations only: it falls as the square of their
 /// distance.
 #[test]
 fn a_vibrating_vehicle_has_free_ends()

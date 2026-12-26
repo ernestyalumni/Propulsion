@@ -82,8 +82,8 @@ impl<T: RealField> SectionMotion<T>
 }
 
 /// The force `force` (N) at the axis point of a section together with the
-/// couple `couple` (N m) on the section, both in their present direction in body
-/// components: equation (3.2) of the note,
+/// couple `couple` (N m) on the section, both in their present direction in
+/// body components: equation (3.2) of the note,
 /// `F = f, T = p x f + c, Q_i = f . (u_i, v_i, w_i) + c . theta_i`.
 ///
 /// Its power is `f . (velocity of the point) + c . (omega + theta')`.

@@ -1,7 +1,8 @@
 //! Golden vectors from the C++ twin (story 16), emitted by
 //! `tools/emit_simulation_golden.cpp`. Both languages build the vehicle of
 //! [`super::synthetic::complete_vehicle`] on their own; apart from that every
-//! row holds all its inputs. Never regenerate a table to make a comparison pass.
+//! row holds all its inputs. Never regenerate a table to make a comparison
+//! pass.
 //!
 //! # Tolerances
 //!

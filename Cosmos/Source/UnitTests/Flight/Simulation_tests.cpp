@@ -1593,7 +1593,8 @@ TEST(FlightSimulation, TheBuilderRefusesWhatCannotFly)
   // Nothing then moves with coordinates 0 and 1.
   refuses([](Parts& p) { p.tanks[0].slosh = std::nullopt; });
   refuses([](Parts& p) { p.tanks[0].knots[0].mass = 0.0; });
-  refuses([](Parts& p) { std::swap(p.tanks[1].knots[2], p.tanks[1].knots[3]); });
+  refuses([](Parts& p) { std::swap(
+    p.tanks[1].knots[2], p.tanks[1].knots[3]); });
   refuses([](Parts& p) { p.tanks[1].knots.back().mass = 1.0e6; });
   refuses([](Parts& p) { p.engines[1].main_feed = {1, 1}; });
   refuses([](Parts& p) { p.engines[1].landing_feed = {0, 2}; });
