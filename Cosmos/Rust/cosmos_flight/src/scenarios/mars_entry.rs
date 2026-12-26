@@ -83,7 +83,7 @@ pub const INTERFACE_SPEED: f64 = 7500.0;
 /// choice inside the corridor of section 4 of the note.
 pub const INTERFACE_FLIGHT_PATH_ANGLE: f64 = -0.2129;
 /// m along the ground from under the interface to the site. A choice: with
-/// 1400 to 1700 km the entry guidance ended within 2 km of its range, with
+/// 1400 to 1700 km the entry guidance ended within 5 km of its range, with
 /// 1300 and 1800 km it did not.
 pub const INTERFACE_RANGE: f64 = 1.6e6;
 /// m, by which the site lies to the right of the first ground track.
@@ -188,7 +188,7 @@ pub const CEILING_ALTITUDE: f64 = 1.3e5;
 /// m, before the site, where the entry is to end: the ground that the fall and
 /// the burn cover from there in the nominal flight. It is 35 km to 60 km,
 /// depending on where the lift points when the fall begins, and nothing steers
-/// that out: section 8 of the note.
+/// that out: section 9.3 of the note.
 pub const FINAL_RANGE: f64 = 4.3e4;
 
 /// Reference throttle of the three engines and of the single one. During the
@@ -2074,8 +2074,6 @@ impl<T: RealField> MarsEntryPlan<T>
 mod tests
 {
   use std::sync::OnceLock;
-
-  use cosmos_numerical::linear_algebra::fixed_size::hamilton_product;
 
   use super::*;
   use crate::simulation::{FlightSample, NoRecorder, TimeHistory};

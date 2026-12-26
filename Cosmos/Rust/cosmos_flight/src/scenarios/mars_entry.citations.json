@@ -1,0 +1,50 @@
+{
+  "module": "cosmos_flight::scenarios::mars_entry",
+  "derivation": "documents/derivations/MarsEntryFlight.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": ["4-6"],
+      "printed_pages": "101",
+      "supports": "the ideal velocity of the propellant on board, which bounds the speed at which a landing burn can begin (section 7)"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": ["4.73", "4.74"],
+      "printed_pages": "295",
+      "supports": "the soft landing on a planet without air, for comparison (section 0)"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["8.21", "8.22", "10.126", "10.127"],
+      "supports": "lift turned about the velocity by a bank angle; ensembles of scattered runs"
+    },
+    {
+      "url": "https://www.spacex.com/humanspaceflight/mars",
+      "title": "Mission: Mars, SpaceX",
+      "accessed": "2026-12-25",
+      "supports": "entry speed of 7.5 km/s"
+    },
+    {
+      "url": "https://web.archive.org/web/2017if_/http://www.spacex.com/sites/spacex/files/making_life_multiplanetary-2017.pdf",
+      "title": "Making Life Multiplanetary, slides, SpaceX, 2017-09-29",
+      "accessed": "2026-12-25",
+      "supports": "p. 30: over 99 percent of the energy removed by the atmosphere, about 5 g, supersonic retropropulsion; p. 14: header tanks hold the landing propellant. Design of 2017"
+    },
+    {
+      "url": "https://web.archive.org/web/2018if_/http://www.spacex.com/sites/spacex/files/making_life_multiplanetary_transcript_2017.pdf",
+      "title": "Making Life Multiplanetary, abridged transcript, SpaceX, 2017",
+      "accessed": "2026-12-25",
+      "supports": "a landing burn of about 40 s, for comparison"
+    },
+    {
+      "url": "https://www.hou.usra.edu/meetings/lpsc2021/pdf/2420.pdf",
+      "title": "Golombek et al., SpaceX Starship Landing Sites on Mars, 52nd Lunar and Planetary Science Conference, abstract 2420, 2021",
+      "accessed": "2026-12-25",
+      "supports": "candidate landing site AP-1: 39.8 N, 202.1 E, elevation -3.9 km"
+    }
+  ]
+}
