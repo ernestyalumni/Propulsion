@@ -1351,6 +1351,39 @@ TEST(StructuralModesTests, TheCriticalLoadHoldsTheExactBeamBent)
   }
 }
 
+TEST(StructuralModesTests, AVehicleInNetTensionBucklesWhereItIsCompressed)
+{
+  // The weight is held up by a pull ahead of it, so that the integral of N is
+  // negative and the rigid rotation has a negative load factor.
+  RandomNumbers random {17};
+  for (int vehicle {0}; vehicle < 5; ++vehicle)
+  {
+    const Beam beam {random_vehicle(random)};
+    const double weight {10.0 * beam.total_mass()};
+    const AxialLoad<double> load {
+      10.0, {{beam.aft_station() + 0.55 * beam.length(), 2.0 * weight}}};
+    EXPECT_LT(integral(beam, 200, [&](const double x)
+    {
+      return load.compression(beam, x);
+    }), 0.0);
+    const auto model = BeamModel<double>::in_flight(beam.length() / 30.0);
+    const auto factor = critical_load_factor(beam, model, load);
+    ASSERT_TRUE(factor.has_value());
+    const auto condition = [&](const double f)
+    {
+      return march(beam, model.theory, {load, f, 0.0}, 0.0,
+        {0.0, 1.0, 0.0, 0.0, 0.0}, {}).back().moment;
+    };
+    const double exact {zero_below(condition, *factor)};
+    EXPECT_NEAR(*factor / exact, 1.0, 1.0e-3) << vehicle;
+    const double small {condition(1.0e-3 * exact)};
+    for (int i {1}; i < 50; ++i)
+    {
+      EXPECT_GT(condition(0.02 * i * exact) * small, 0.0) << vehicle;
+    }
+  }
+}
+
 TEST(StructuralModesTests, ABeamThatNothingCompressesNeverBuckles)
 {
   const Beam beam {uniform_beam(unit_section(100.0), 1.0)};
@@ -1939,6 +1972,48 @@ TEST(StructuralModesTests, TheMeshPutsNodesWhereTheRulesSay)
   EXPECT_EQ(mesh.element_at(std::nextafter(0.3, 0.0)), 2u);
   EXPECT_EQ(mesh.element_at(1.0), 10u);
   EXPECT_EQ(mesh.nearest_node(0.6209), 7u);
+}
+
+TEST(StructuralModesTests, AnIntervalOfThreeLimitsUpToRoundingGetsThreeElements)
+{
+  const double end {0.1 + 0.2};
+  ASSERT_GT(end / 0.1, 3.0);
+  const Beam beam {uniform_beam(unit_section(1.0), end)};
+  EXPECT_EQ((Details::Mesh<double> {beam, 0.1, {}, 0.0}).element_count(), 3u);
+  EXPECT_EQ(
+    (Details::Mesh<double> {beam, 0.0999, {}, 0.0}).element_count(), 4u);
+}
+
+TEST(StructuralModesTests, TheEstimateOfRoundingAddsEveryTermThatWasAdded)
+{
+  // Equation (49) for K = ((2, 1), (1, 2)) and W = M - g g^T = ((3, 1), (1, 3))
+  // from M = ((7, 1), (1, 3)) and g = (2, 0): mu = 2 with (1, -1) / sqrt(2),
+  // and 4 / 3 with (1, 1) / sqrt(6).
+  Matrix stiffness {Matrix::zeros(2, 2)};
+  Matrix mass {Matrix::zeros(2, 2)};
+  for (const std::size_t i : {0u, 1u})
+  {
+    stiffness.set(i, i, 2.0);
+    stiffness.set(i, 1 - i, 1.0);
+    mass.set(i, 1 - i, 1.0);
+  }
+  mass.set(0, 0, 7.0);
+  mass.set(1, 1, 3.0);
+  const Details::ReducedProblem<double> problem {
+    stiffness, mass, {{2.0, 0.0}}, 1.0, {0, 1}};
+  // Entries of K: 2, 1, 1, 2; of M with g g^T added: 11, 1, 1, 3.
+  const std::array<std::pair<double, double>, 2> values {{
+    {2.0, 2.0}, {4.0 / 3.0, 6.0}}};
+  for (std::size_t i {0}; i < 2; ++i)
+  {
+    const auto [mu, norm] = values[i];
+    EXPECT_NEAR(problem.value(i), mu, 1.0e-14);
+    const double elastic {(4.0 + 1.0 + 1.0 + 4.0) / square(norm)};
+    const double inertial {(121.0 + 1.0 + 1.0 + 9.0) / square(norm * mu)};
+    EXPECT_NEAR(
+      problem.round_off(i) / std::numeric_limits<double>::epsilon(),
+      std::sqrt(elastic + inertial), 1.0e-13);
+  }
 }
 
 TEST(StructuralModesTests, AMassWithoutItsOwnNodeCostsTheJumpOfTheStrain)

@@ -1308,6 +1308,33 @@ fn a_beam_that_is_pulled_does_not_buckle()
   }
 }
 
+#[test]
+fn a_free_beam_in_net_tension_buckles_where_it_is_compressed()
+{
+  // A thrust P at the aft end is held by a force P + T at 0.7, and the nose is
+  // pulled by T = 4 P. The integral of N is 0.7 P - 0.3 T < 0. With EI = l = 1 a
+  // free end has theta' = 0, so theta = cos kx below and cosh q(1 - x) above,
+  // k^2 = f P, q^2 = f T: k tan 0.7 k = q tanh 0.3 q.
+  let load = AxialLoad
+  {
+    acceleration: 0.0,
+    forces: vec![
+      AxialForce { station: 1.0, force: 4.0 },
+      AxialForce { station: 0.7, force: -5.0 }],
+  };
+  let beam = uniform_beam(unit_section(), 1.0);
+  assert_close(load.compression(&beam, 0.3), 1.0, 1.0e-15, "compression");
+  assert_close(load.compression(&beam, 0.8), -4.0, 1.0e-15, "tension");
+  let k = brent_root(
+    |k: f64| (0.7 * k).tan() - 2.0 * (0.6 * k).tanh(), 0.5, 2.0, 1.0e-14, 100)
+    .unwrap();
+  let factor = critical_load_factor(
+    &beam, &model(EulerBernoulli, Free, Free, 0.05), &load).unwrap().unwrap();
+  assert!(factor >= k * k * (1.0 - 1.0e-10));
+  // (22) with the faster decay q = 2 k of the two.
+  assert_close(factor, k * k, (0.05 * 2.0 * k).powi(4) / 720.0, "net tension");
+}
+
 // T14. The thrust that turns with the engine mount.
 
 /// `det(1 - D^-1 (K_N + T phi psi^T + lambda))` with `D = diag(omega^2)`: zero
@@ -1661,8 +1688,8 @@ fn particles_of_the_reference_loading_have_unit_modal_mass_and_no_coupling()
 #[test]
 fn another_loading_of_the_same_vehicle_softens_the_same_shapes()
 {
-  // Drained tanks, and a table with one more row: the right side of (41) with
-  // the masses of the moment.
+  // Drained tanks, a table with one more row, and a payload where the modes have
+  // no node: the right side of (41) with the masses of the moment.
   let full = small_vehicle();
   let modes = BendingModes::new(&full, &BeamModel::in_flight(0.1), 3).unwrap();
   let mut columns = full.liquid_columns().to_vec();
@@ -1672,8 +1699,9 @@ fn another_loading_of_the_same_vehicle_softens_the_same_shapes()
   let extra = SectionProperties
     { mass_per_length: 1.7, ..stations[0].section };
   stations.insert(1, row(-0.17, extra));
-  let drained =
-    VehicleBeam::new(stations, full.point_masses().to_vec(), columns).unwrap();
+  let mut points = full.point_masses().to_vec();
+  points.push(point(0.567, 0.3, 0.0));
+  let drained = VehicleBeam::new(stations, points, columns).unwrap();
   let left = modes.geometric_stiffness(
     &drained, &AxialLoad::from_acceleration(20.0)).unwrap();
   let mut right = DenseMatrix::<f64>::zeros(3, 3);
@@ -2238,6 +2266,53 @@ fn single_precision_keeps_the_first_modes()
   assert_eq!(
     BendingModes::new(&without_inertia, &fine, 1).err(),
     Some(StructuralModesError::LostToRoundOff));
+}
+
+#[test]
+fn single_precision_carries_ten_elements_and_not_fifteen()
+{
+  // The estimate (49) grows with more than the cube of their number: 5.7e-4 for
+  // ten, 2.4e-3 for fifteen.
+  let section = SectionProperties::<f32>
+  {
+    bending_stiffness: 1.0,
+    shear_stiffness: 1.0,
+    axial_stiffness: 1.0,
+    torsional_stiffness: 1.0,
+    mass_per_length: 1.0,
+    rotary_inertia_per_length: 0.0,
+  };
+  let beam = VehicleBeam::<f32>::new(
+    vec![
+      BeamStation { station: 0.0, section },
+      BeamStation { station: 1.0, section }],
+    Vec::new(), Vec::new()).unwrap();
+  let with = |elements: f32| {
+    let model = BeamModel
+    {
+      theory: EulerBernoulli,
+      aft_end: Free,
+      fore_end: Free,
+      maximum_element_length: 1.0 / elements,
+    };
+    BendingModes::new(&beam, &model, 1).err()
+  };
+  assert_eq!(with(10.0), None);
+  assert_eq!(with(15.0), Some(StructuralModesError::LostToRoundOff));
+}
+
+#[test]
+fn an_interval_of_three_limits_up_to_rounding_has_three_elements()
+{
+  let end = 0.1 + 0.2;
+  assert!(end / 0.1 > 3.0);
+  let beam = uniform_beam(unit_section(), end);
+  let with = |length: f64| {
+    BendingModes::new(&beam, &model(EulerBernoulli, Free, Free, length), 2)
+      .unwrap()
+  };
+  assert_eq!(with(0.1), with(0.11));
+  assert_ne!(with(0.1), with(0.0999));
 }
 
 #[test]
