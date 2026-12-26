@@ -210,9 +210,11 @@ pub fn element_amounts_of<T: RealField>(
 }
 
 const MAXIMUM_TEMPERATURE_ITERATIONS: usize = 100;
-/// Relative temperature step that ends the frozen iteration, in machine
-/// epsilons.
-const TEMPERATURE_TOLERANCE_IN_EPSILONS: f64 = 64.0;
+/// Relative Newton step that ends the frozen iteration, in machine epsilons.
+/// The error left is of the order of its square, so this gives all digits there
+/// are. Round-off alone moves the temperature by up to some 200 epsilons,
+/// because heats of formation cancel in the enthalpy.
+const TEMPERATURE_TOLERANCE_IN_EPSILONS: f64 = 4096.0;
 
 /// The state of a gas whose composition does not change.
 ///
@@ -231,8 +233,8 @@ pub fn frozen_state<T: RealField>(
     return GasState::failed(SolutionStatus::InvalidInput, 0);
   }
   let gas_constant = T::from_f64(UNIVERSAL_GAS_CONSTANT);
-  let mut lower = table.minimum_temperature();
-  let mut upper = table.maximum_temperature();
+  let (minimum, maximum) =
+    (table.minimum_temperature(), table.maximum_temperature());
   // Excess over the assigned value, and its derivative in temperature.
   let excess = |temperature: T| {
     let sums = mixture_sums(table, composition, temperature, pressure);
@@ -247,41 +249,46 @@ pub fn frozen_state<T: RealField>(
         gas_constant * sums.heat_capacity / temperature),
     }
   };
-  let (at_lower, at_upper) = (excess(lower).0, excess(upper).0);
-  if !at_lower.is_finite() || !at_upper.is_finite()
+  let (at_minimum, at_maximum) = (excess(minimum).0, excess(maximum).0);
+  if !at_minimum.is_finite() || !at_maximum.is_finite()
   {
     return GasState::failed(SolutionStatus::InvalidInput, 0);
   }
-  if at_lower > T::zero()
+  if at_minimum > T::zero()
   {
     return GasState::failed(SolutionStatus::TemperatureBelowRange, 0);
   }
-  if at_upper < T::zero()
+  if at_maximum < T::zero()
   {
     return GasState::failed(SolutionStatus::TemperatureAboveRange, 0);
   }
   let tolerance = T::from_f64(TEMPERATURE_TOLERANCE_IN_EPSILONS)
     * T::machine_epsilon();
-  let mut temperature = first_temperature.maximum(lower).minimum(upper);
-  let mut iteration_count = 0;
-  while iteration_count < MAXIMUM_TEMPERATURE_ITERATIONS
+  let (mut lower, mut upper) = (minimum, maximum);
+  let mut temperature = first_temperature.maximum(minimum).minimum(maximum);
+  for iteration_count in 1..=MAXIMUM_TEMPERATURE_ITERATIONS
   {
-    iteration_count += 1;
     let (value, slope) = excess(temperature);
     if value > T::zero() { upper = temperature; } else { lower = temperature; }
-    let mut next = temperature - value / slope;
-    if !(next >= lower && next <= upper)
+    let step = value / slope;
+    let next = temperature - step;
+    if step.absolute_value() <= tolerance * temperature
     {
-      next = (lower + upper) / T::from_f64(2.0);
+      let solution = next.maximum(minimum).minimum(maximum);
+      return frozen_state_at(
+        table, composition, solution, pressure, iteration_count);
     }
-    let change = (next - temperature).absolute_value();
-    temperature = next;
-    if change <= tolerance * temperature
+    temperature = if next > lower && next < upper
     {
-      break;
+      next
     }
+    else
+    {
+      (lower + upper) / T::from_f64(2.0)
+    };
   }
-  frozen_state_at(table, composition, temperature, pressure, iteration_count)
+  GasState::failed(
+    SolutionStatus::NotConverged, MAXIMUM_TEMPERATURE_ITERATIONS)
 }
 
 fn frozen_state_at<T: RealField>(
@@ -381,6 +388,34 @@ mod tests
   }
 
   #[test]
+  fn a_frozen_search_ends_where_round_off_begins()
+  {
+    // Atoms with heats of formation of 140 R T and more leave the enthalpy
+    // uncertain by some hundred epsilons of T cp. A search that waits for a
+    // smaller step than that never ends.
+    let table = ThermodynamicTable::<f64>::new();
+    let atom = Species::NitrogenAtom.index();
+    for (other, fraction, temperature) in
+      [(Species::Methane, 0.9, 401.0), (Species::HydrogenAtom, 0.8, 351.0)]
+    {
+      let mut mole_fractions = [0.0; SPECIES_COUNT];
+      mole_fractions[atom] = fraction;
+      mole_fractions[other.index()] = 1.0 - fraction;
+      let mass: f64 = (0..SPECIES_COUNT)
+        .map(|j| mole_fractions[j] * table.molar_mass(j)).sum();
+      let gas = Composition {
+        mole_fractions, gas_amount: 1.0 / mass, graphite_amount: 0.0 };
+      let solve =
+        |assigned| frozen_state(&table, &gas, assigned, 1.0e6, 1500.0);
+      let state = solve(AssignedState::Temperature(temperature));
+      let again =
+        solve(AssignedState::SpecificEnthalpy(state.specific_enthalpy));
+      assert!((again.temperature / temperature - 1.0).abs() < 1.0e-13);
+      assert!(again.iteration_count < 10, "{}", again.iteration_count);
+    }
+  }
+
+  #[test]
   fn a_frozen_isentrope_is_the_integral_of_its_slope()
   {
     // d ln T / d ln p = n R / cp(T), by the classical Runge-Kutta method over
@@ -441,5 +476,12 @@ mod tests
     let invalid = SolutionStatus::InvalidInput;
     assert_eq!(status(AssignedState::Temperature(1000.0), 0.0), invalid);
     assert_eq!(status(AssignedState::Temperature(f64::NAN), 1.0e6), invalid);
+    // Nothing at all has no enthalpy at any temperature.
+    let nothing = Composition {
+      mole_fractions: [0.0; SPECIES_COUNT], gas_amount: 0.0,
+      graphite_amount: 0.0 };
+    let state = frozen_state(&table, &nothing,
+      AssignedState::SpecificEnthalpy(0.0), 1.0e6, 1500.0);
+    assert_eq!(state.status, SolutionStatus::NotConverged);
   }
 }

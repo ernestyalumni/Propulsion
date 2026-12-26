@@ -570,7 +570,8 @@ equilibrium(b, assigned, p, phase, start)
 with a zero on the right. Elements that are absent, and carbon beside graphite,
 are struck in the same way. Gases that need an absent element are left out of
 every sum. "Failed" is `NotConverged` only: a solve that ends at the range of T
-is followed by the test on π_C like any other.
+is followed by the test on π_C like any other. The potential of an absent
+element is returned as zero, that of carbon beside graphite as φ_s.
 
 In L D Lᵀ no pivot may fall below 8 eps of its diagonal entry. In pure steam at
 300 K every major species has two hydrogens per oxygen and one pivot is zero to
@@ -634,8 +635,9 @@ Without graphite n = 1/M̄. The entropy of a gas in a mixture is Sutton Eq. 5-17
 
 The activity of carbon is exp(π_C − φ_s). Above one the gas is supersaturated
 and soot would lower G. A state solved without graphite reports it, so nothing
-is hidden. The activity of liquid water is exp(2π_H + π_O − φ_l), zero above
-600 K where the data of the liquid end.
+is hidden. It is one where graphite is present, and zero for a mixture without
+carbon. The activity of liquid water is exp(2π_H + π_O − φ_l), zero above 600 K,
+where the data of the liquid end, and without H or O.
 
 ### 5.2 How the composition answers T and p
 
@@ -706,9 +708,18 @@ If the composition is fixed, ξ_j = η_j = 0: cp = cp_f, α = κ = 1 and
 At fixed composition and pressure h and s rise with T, so the temperature at an
 assigned h or s is a single root. It is found by Newton's method,
 δT = −(h(T) − h)/cp_f or −(s(T) − s) T/cp_f, inside a bracket that starts as the
-range of the data; a step that leaves the bracket is replaced by its middle. It
-ends when a step is below 64 eps T, after at most 100. The two ends are tested
-first, and give the range status.
+range of the data; a step that leaves the bracket is replaced by its middle. A
+Newton step below 4096 eps T is taken and ends the search, because the error it
+leaves is of the order of its square. The limit may not be much smaller:
+heats of formation cancel in h, and round-off alone moves T by up to 200 eps.
+With 64 eps one search in 1500 for an assigned h never ended. In two million
+solves of random gases the longest took 21 steps; after 100 the status is
+`NotConverged`.
+
+The two ends of the range are tested first and give the range status, or
+`InvalidInput` if the assigned value is not finite. A frozen state has no
+element potentials: they are returned as zero, and so are the activities of
+carbon and water.
 
 ## 6. The ideal rocket
 
@@ -756,8 +767,8 @@ when it is narrower than 4096 eps of its upper end.
 
 ### 6.3 The exit
 
-*Given the pressure,* the state follows at once. It must lie below p_t, else
-`NotChoked`.
+*Given the pressure,* the state follows at once. A pressure that is not positive
+is `InvalidInput`, one that is not below p_t is `NotChoked`.
 
 *Given the area ratio* ε = ρ_t u_t/(ρu), solve for x = ln(p_t/p). By (6.2)
 
@@ -776,10 +787,13 @@ above it an upper end. A step that leaves the bracket, or starts where M ≤ 1, 
 replaced by the middle, or by 2x while there is no upper end. The iteration ends
 at 16384 eps, 3.6·10⁻¹², in ln ε, which is four times what the residuals of two
 states may leave, or when the bracket is that narrow. At most 200 steps. ε = 1
-returns the throat, ε < 1 is `InvalidInput`.
+returns the throat, ε < 1 or not finite is `InvalidInput`.
 
 *Colder than the data.* A state below 300 K counts as an upper end. If the
 bracket closes on it, the exit lies out of range and the status says so.
+
+*Failure* anywhere gives the whole result the status of the state that failed.
+The chamber is still returned; throat, exit and velocities are NaN.
 
 *Each solve starts from the last.* The temperature is carried along the
 isentrope by (5.6), T' = T (p'/p)^(nRα/cp), and the composition is taken over. A
@@ -896,6 +910,12 @@ of 2 the function returns NaN: such a thrust coefficient does not determine γ.
 At ε = 2 the slope is still small, −0.07 to −0.04 for γ from 1.13 to 1.3,
 against −1.3 to −0.8 at ε = 40.
 
+Flow frozen from the throat can have no γ even above 2. Freezing takes thrust
+from the nozzle and none from c*, so in a short nozzle C_v falls below its value
+for γ = 5/3. Of 144 chambers of the three fuels, 0.01 to 1000 bar, 78 had no γ
+at ε = 2, 2 at 2.5 and none from 3 on. Shifting flow and flow frozen in the
+chamber always had one, from 1.08 to 1.35.
+
 *Root:* false position on [1.01, 5/3] with the Illinois rule, which halves the
 value at an end that is kept twice in a row, to 64 eps of the target, at most
 100 steps. The bracket exists if the target lies between the values at the ends;
@@ -930,8 +950,11 @@ the excess fuel CcHh only takes up heat,
     CcHh + (c + h/4) O2 → c CO2 + (h/2) H2O,
     burnt = min( b_H/h,  b_O/(2c + h/2) )  mol/kg,                       (8.2)
 
-and T follows from the enthalpy (§5.4). With too much oxygen the oxygen is left.
-Nitrogen stays N2.
+and T follows from the enthalpy (§5.4), searched from 1000 K. With too much
+oxygen the oxygen is left. Nitrogen stays N2. The fuel is a gas of the table
+made of H, or of C and H, and the b_C of the mixture must be that of b_H/h moles
+of it within 10⁻⁶; anything else is `InvalidInput`, and so is RP-1, whose vapour
+is not in the table.
 
 *With methane no gas of the same atoms and the same enthalpy is hotter.* Give
 each element a price p_i(T) such that CO2, H2O, CH4 and N2 are worth exactly
@@ -955,8 +978,10 @@ oxidizer and the core holds r_c/(1+r_c) of it, so the mass of the core is
 
 with n_c, x_c,j the core's composition per kilogram, F the fuel. The atoms add
 up to the b_i of the whole. T follows from the enthalpy of the whole; the core's
-own temperature drops out. If r ≥ r_c everything reacts. The one parameter r_c
-stands for how far the dilution goes before the reactions stop.
+own temperature drops out. A core that does not converge passes its status on.
+The fuel must hold the atoms of the gas F, again within 10⁻⁶, and r and r_c must
+be positive; else `InvalidInput`. If r ≥ r_c everything reacts. The one
+parameter r_c stands for how far the dilution goes before the reactions stop.
 
 ### 8.3 Finite-rate chemistry
 
@@ -1063,7 +1088,7 @@ table. `performance_map` is a loop over it, the mixture ratio running fastest:
     points[k_p · n_r + k_r] = performance_point(r[k_r], p_c[k_p]).       (9.1)
 
 That loop is what a GPU kernel replaces, one point per thread. Where the thrust
-coefficient determines no γ (ε < 2) γ is NaN and the status stays `Converged`. A
+coefficient determines no γ (§7) γ is NaN and the status stays `Converged`. A
 cold solve takes about 15 iterations and a warm one 3, much the same for
 neighbouring points, so the threads of a warp stay together.
 
@@ -1311,7 +1336,8 @@ Frozen gas
 
 6. A state found from its h or its s has the T it was made with.
 7. T(p) at constant s from Newton's method equals RK4 on (5.6).
-8. States outside the data get their status, and NaN.
+8. States outside the data get their status, and NaN. The search ends within ten
+   steps also where heats of formation of 140 RT cancel.
 
 Equilibrium
 
@@ -1357,7 +1383,8 @@ Rocket
 Effective γ
 
 27. γ → C_v → γ and γ → π_e → γ. C_v equals Sutton Eq. 3-30 with p_a = 0.
-28. C_v falls with γ from ε = 2 on, and not at 1.7.
+28. C_v falls with γ from ε = 2 on, and not at 1.7. Methane at O/F 2.6 and 1 bar
+    has a γ at ε = 2 if it shifts, and none if it freezes at the throat.
 29. A `FlightEngine` built from c* and γ has the thrust of the expansion in
     vacuum and at sea level, and an exit pressure 5 % too high.
 

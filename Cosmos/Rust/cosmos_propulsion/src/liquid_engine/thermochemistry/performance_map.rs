@@ -46,7 +46,8 @@ pub struct PerformancePoint<T: RealField>
   /// Pa.
   pub exit_pressure: T,
   /// The constant ratio that gives the same vacuum thrust coefficient, for
-  /// `FlightEngine`; NaN below an area ratio of 2.
+  /// `FlightEngine`. NaN where there is none: below an area ratio of 2, and for
+  /// flow frozen from the throat sometimes up to 2.5.
   pub effective_heat_capacity_ratio: T,
 }
 
@@ -178,7 +179,7 @@ mod tests
       assert_eq!(*point, performance_point(
         &table, &concept, ratios[k % 3], pressures[k / 3]));
       assert_eq!(point.status, SolutionStatus::Converged);
-      assert_eq!(point.chamber_pressure * 0.0 + 40.0, point.area_ratio.round());
+      assert!((point.area_ratio / 40.0 - 1.0).abs() < 1.0e-11);
     }
     assert_eq!(
       performance_map(&table, &concept, &ratios, &pressures, &mut points[..5]),
@@ -258,5 +259,28 @@ mod tests
     assert_eq!(lean.mixture_ratio, 1.0e3);
     let backwards = performance_point(&table, &concept, 3.6, -1.0);
     assert_eq!(backwards.status, SolutionStatus::InvalidInput);
+  }
+
+  #[test]
+  fn an_expansion_without_a_constant_ratio_keeps_the_rest_of_its_point()
+  {
+    // Freezing at the throat takes thrust from the nozzle and not from c*, so
+    // a short nozzle has a smaller thrust coefficient than gamma = 5/3 gives.
+    let table = ThermodynamicTable::<f64>::new();
+    let (shifting, frozen) =
+      (ExpansionChemistry::Shifting, ExpansionChemistry::FrozenFromThroat);
+    for (chemistry, area_ratio, has_a_ratio) in [
+      (shifting, 1.9, false), (shifting, 2.0, true),
+      (frozen, 2.0, false), (frozen, 3.0, true)]
+    {
+      let mut concept = methane_engine();
+      concept.chemistry = chemistry;
+      concept.nozzle_exit = NozzleExit::AreaRatio(area_ratio);
+      let point = performance_point(&table, &concept, 2.6, 1.0e5);
+      assert_eq!(point.status, SolutionStatus::Converged);
+      assert!(point.vacuum_exhaust_velocity > 1.4 * 1.7e3);
+      assert_eq!(
+        point.effective_heat_capacity_ratio.is_finite(), has_a_ratio);
+    }
   }
 }
