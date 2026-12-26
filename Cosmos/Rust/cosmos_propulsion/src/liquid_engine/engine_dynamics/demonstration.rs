@@ -22,7 +22,7 @@ use super::from_cycle::{
   ShaftHardware};
 use super::gas::InertGas;
 use super::network::EngineModel;
-use super::simulation::{Controls, Igniter};
+use super::simulation::{Controls, Igniter, Simulation};
 use super::valve::ValveSchedule;
 use super::DynamicsError;
 
@@ -157,11 +157,79 @@ pub fn gas_generator_engine(materials: &MethaneAndOxygen<f64>)
     public.ambient_pressure)
 }
 
-/// Commanded positions of the valves of an engine over time.
-fn schedules(entries: &[&[(f64, f64)]], rate_limit: f64)
-  -> Result<Vec<ValveSchedule<f64>>, DynamicsError<f64>>
+/// Time of the cut-off command in the runs below, s.
+pub const CUTOFF_TIME: f64 = 3.0;
+
+/// Fastest motion of a valve, 1/s.
+const VALVE_RATE: f64 = 20.0;
+
+/// Pressure of the helium bottles, Pa.
+const BOTTLE_PRESSURE: f64 = 3.0e7;
+
+/// Time in which a line valve opens and in which it shuts, s.
+const OPENING_TIME: f64 = 0.2;
+const SHUTTING_TIME: f64 = 0.1;
+
+/// A line valve that starts to open at `opening`, s, and to shut `delay`, s,
+/// after the cut-off command.
+fn line_valve(opening: f64, delay: f64)
+  -> Result<ValveSchedule<f64>, DynamicsError<f64>>
 {
-  entries.iter().map(|entry| ValveSchedule::new(
-    entry.iter().map(|point| point.0).collect(),
-    entry.iter().map(|point| point.1).collect(), rate_limit)).collect()
+  let shutting = CUTOFF_TIME + delay;
+  ValveSchedule::new(
+    vec![opening, opening + OPENING_TIME, shutting, shutting + SHUTTING_TIME],
+    vec![0.0, 1.0, 1.0, 0.0], VALVE_RATE)
+}
+
+/// Spin gas from time zero to `end`, s.
+fn spin_valve(end: f64) -> Result<ValveSchedule<f64>, DynamicsError<f64>>
+{
+  ValveSchedule::new(
+    vec![0.0, 0.05, end, end + 0.1], vec![0.0, 1.0, 1.0, 0.0], VALVE_RATE)
+}
+
+/// Igniters that are on until two seconds, in a volume above one bar.
+fn igniters(count: usize) -> Vec<Igniter<f64>>
+{
+  vec![Igniter { on_time: 0.0, off_time: 2.0, minimum_pressure: 1.0e5 }; count]
+}
+
+/// The gas generator engine from rest with spin gas in the generator: main
+/// valves first, then those of the generator; at `CUTOFF_TIME` the valves of
+/// the generator shut first.
+pub fn gas_generator_run(materials: &MethaneAndOxygen<f64>)
+  -> Result<Simulation<f64>, DynamicsError<f64>>
+{
+  let model = gas_generator_engine(materials)?
+    .with_supply(0, 2.2e-4, BOTTLE_PRESSURE, AMBIENT_TEMPERATURE)?;
+  let controls = Controls {
+    line_valves: vec![
+      line_valve(0.2, 0.1)?, line_valve(0.2, 0.1)?, line_valve(0.3, 0.0)?,
+      line_valve(0.3, 0.0)?],
+    supply_valves: vec![spin_valve(0.6)?],
+    igniters: igniters(model.volumes.len()),
+  };
+  Simulation::at_rest(model, controls, AMBIENT_TEMPERATURE)
+}
+
+/// The full-flow engine from rest with spin gas in both preburners. The areas
+/// of the bottle valves and the times of the line valves were searched for a
+/// start in which burners go out rarely and turbines stay cool. At
+/// `CUTOFF_TIME` the valves of the minor flows, which set the power, shut
+/// first.
+pub fn full_flow_run(
+  materials: &MethaneAndOxygen<f64>, chemistry: BurnerChemistry<f64>)
+  -> Result<Simulation<f64>, DynamicsError<f64>>
+{
+  let model = full_flow_engine(materials, chemistry)?
+    .with_supply(0, 3.0e-4, BOTTLE_PRESSURE, AMBIENT_TEMPERATURE)?
+    .with_supply(1, 3.2e-4, BOTTLE_PRESSURE, AMBIENT_TEMPERATURE)?;
+  let controls = Controls {
+    line_valves: vec![
+      line_valve(0.07, 0.1)?, line_valve(0.28, 0.0)?, line_valve(0.22, 0.0)?,
+      line_valve(0.05, 0.1)?],
+    supply_valves: vec![spin_valve(0.6)?, spin_valve(0.6)?],
+    igniters: igniters(model.volumes.len()),
+  };
+  Simulation::at_rest(model, controls, AMBIENT_TEMPERATURE)
 }
