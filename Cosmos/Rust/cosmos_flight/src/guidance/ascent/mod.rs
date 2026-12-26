@@ -33,6 +33,8 @@ mod throttle_limits;
 mod thrust_profile;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod tests;
 
 pub use atmospheric_ascent::{
