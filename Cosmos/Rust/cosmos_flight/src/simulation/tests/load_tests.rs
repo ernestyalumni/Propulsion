@@ -215,7 +215,8 @@ fn the_slosh_pole_of_powered_flight_is_that_of_wie()
     let length = slosh.mass / slosh.stiffness_per_acceleration;
     let b = -(slosh.station - rest_center + length);
     let expected = thrust / (total * length)
-      * (1.0 + slosh.mass / rest + slosh.mass * b * (b + length) / rest_inertia);
+      * (1.0 + slosh.mass / rest
+        + slosh.mass * b * (b + length) / rest_inertia);
 
     for coordinate in 0..2
     {
@@ -476,7 +477,8 @@ fn a_steady_wind_is_a_moving_frame()
 {
   let vehicle = complete_vehicle();
   let mut environment = earth();
-  let mut place = geodetic_position(&environment.planet, &[6.0e6, 2.0e6, 1.5e6]);
+  let mut place =
+    geodetic_position(&environment.planet, &[6.0e6, 2.0e6, 1.5e6]);
   place.altitude = 9000.0;
   let position = position_from_geodetic(&environment.planet, &place);
   let wind = HorizontalWind { speed: 35.0, direction: 1.1 };

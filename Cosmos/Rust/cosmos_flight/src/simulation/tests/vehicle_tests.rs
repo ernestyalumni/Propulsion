@@ -128,7 +128,8 @@ fn a_blend_of_knots_is_a_set_of_particles()
   {
     let (index, fraction) = tank.locate(mass);
     let blend =
-      tank.knots[index].integrals.blend(&tank.knots[index + 1].integrals, fraction);
+      tank.knots[index].integrals
+        .blend(&tank.knots[index + 1].integrals, fraction);
     let direct = ShapeIntegrals::from_particles(&tank.particles(mass));
     assert!(close(blend.mass, mass, 1.0e-14));
     assert!(close(direct.mass, mass, 1.0e-14));

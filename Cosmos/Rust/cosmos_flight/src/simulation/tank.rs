@@ -3,7 +3,7 @@
 //!
 //! C++ twin: `Flight/Simulation/Tank.h`.
 
-use cosmos_dynamics::flexible_body::{BeamSection, MassParticle, ShapeIntegrals};
+use cosmos_dynamics::flexible_body::{MassParticle, ShapeIntegrals};
 use cosmos_dynamics::propellant_slosh::{
   LateralSlosh, LiquidState, SurfaceLocation, TankGeometry, LATERAL_MODE_ROOTS,
 };
@@ -67,8 +67,8 @@ pub struct TankParts<T: RealField>
   /// The coordinates of the first slosh mode, or none for liquid that is taken
   /// as fixed to the tank.
   pub slosh: Option<SloshCoordinates>,
-  /// In order of increasing mass, 2 to [`TANK_KNOT_CAPACITY`]. The first mass is
-  /// what the engines cannot use: the tank counts as dry there. With slosh it
+  /// In order of increasing mass, 2 to [`TANK_KNOT_CAPACITY`]. The first mass
+  /// is what the engines cannot use: the tank counts as dry there. With slosh it
   /// must be positive. The last is the most the tank will hold.
   pub knots: Vec<TankKnotParts<T>>,
 }
@@ -258,7 +258,7 @@ impl<T: RealField, const N: usize> TankKnot<T, N>
     // A particle at a height above the bottom rides on the tank as on a rigid
     // lever where it stands outside.
     let height = parts.geometry.height();
-    let section_at = |level: T| -> Result<BeamSection<T, N>, FlightVehicleError> {
+    let section_at = |level: T| {
       let inside = level.maximum(zero).minimum(height);
       let station = parts.base_station + inside;
       let mut section = shapes.liquid_section(tank, station)

@@ -1,4 +1,5 @@
 mod conservation_tests;
+mod control_tests;
 mod flight_tests;
 mod load_tests;
 mod separation_tests;

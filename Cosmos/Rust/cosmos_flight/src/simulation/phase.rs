@@ -5,6 +5,7 @@
 
 use cosmos_atmosphere::flight_condition::{aerodynamic_angles, FlightCondition};
 use cosmos_atmosphere::wind::{turbulence_normals, DrydenState};
+use cosmos_dynamics::attitude_control::ENGINE_CAPACITY;
 use cosmos_dynamics::flexible_body::accelerations;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::{
@@ -27,7 +28,7 @@ use super::mass_properties::{internal_flow, mass_properties, MassProperties};
 use super::record::{FlightRecorder, FlightSample, FlightSummary};
 use super::state::{FeedSelection, VehicleState};
 use super::step::{flight_step, StepFailure};
-use super::vehicle::{FlightVehicle, LOAD_STATION_CAPACITY};
+use super::vehicle::{FlightVehicle, LOAD_STATION_CAPACITY, TANK_CAPACITY};
 use crate::guidance::navigation_state::NavigationState;
 
 /// How a phase is flown.
@@ -77,8 +78,8 @@ pub enum PhaseStatus
   InvalidSettings,
   NavigationNotFinite,
   CommandNotFinite,
-  /// The equations of motion have no solution. A vehicle that passed its builder
-  /// gets here only with displacements that have run away.
+  /// The equations of motion have no solution. A vehicle that passed its
+  /// builder gets here only with displacements that have run away.
   SingularMassMatrix,
   StateNotFinite,
 }
@@ -150,8 +151,8 @@ fn sample<T: RealField, const N: usize>(
 {
   let zero = T::zero();
   let mut node = effectors_now(vehicle, state);
-  let mut engine_flow = [zero; cosmos_dynamics::attitude_control::ENGINE_CAPACITY];
-  let mut tank_flow = [zero; super::vehicle::TANK_CAPACITY];
+  let mut engine_flow = [zero; ENGINE_CAPACITY];
+  let mut tank_flow = [zero; TANK_CAPACITY];
   let mut mass_flow = zero;
   for (i, engine) in vehicle.engines.iter().enumerate()
   {

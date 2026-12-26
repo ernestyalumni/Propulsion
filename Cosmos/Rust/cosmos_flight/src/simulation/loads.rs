@@ -280,7 +280,8 @@ pub fn aerodynamic_loads<T: RealField, const N: usize>(
     };
     let load = aerodynamics.body.end_face_load(
       &face.face, &local, &engines, environment);
-    axial_force_ahead[face.strips_behind] = axial_force_ahead[face.strips_behind]
+    axial_force_ahead[face.strips_behind] =
+      axial_force_ahead[face.strips_behind]
       + apply(&motion, &face.section, &load);
   }
   for (surface, &deflection) in aerodynamics.surfaces.iter().zip(deflection)
@@ -484,7 +485,8 @@ pub fn vehicle_loads<T: RealField, const N: usize>(
     if condition.dynamic_pressure > T::zero()
     {
       external = external.add(&aerodynamic_loads(
-        aerodynamics, state, &subtract(&air_velocity, &center.relative_velocity),
+        aerodynamics, state,
+        &subtract(&air_velocity, &center.relative_velocity),
         &aerodynamic_environment(aerodynamics, &condition), &node.deflection,
         &engines.exhaust, &AerodynamicFactors::of(step.dispersions), items));
     }

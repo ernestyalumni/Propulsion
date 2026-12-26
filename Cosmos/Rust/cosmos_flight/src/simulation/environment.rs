@@ -70,7 +70,9 @@ impl<T: RealField> FlightEnvironment<T>
   }
 
   /// Turbulence at an altitude in m, if there is any.
-  pub fn turbulence_parameters(&self, altitude: T) -> Option<DrydenParameters<T>>
+  pub fn turbulence_parameters(
+    &self,
+    altitude: T) -> Option<DrydenParameters<T>>
   {
     self.turbulence.as_ref().map(|model| match model
     {

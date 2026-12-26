@@ -124,9 +124,9 @@ fn rocket() -> FlightVehicle<f64, 0>
 
 /// Straight up in a vacuum over flat ground: Sutton (4-20) and its integral.
 /// The step freezes the mass at its middle. That costs the relative error
-/// `(mdot h/m)^2 / 12` in speed. In height it costs `h^2/12` times the change of
-/// the acceleration, less the integral of the lost speed. With a coarse step
-/// they are what is left.
+/// `(mdot h/m)^2 / 12` in speed. In height it costs `h^2/12` times the change
+/// of the acceleration, less the integral of the lost speed. With a coarse
+/// step they are what is left.
 #[test]
 fn the_rocket_equation_with_gravity()
 {

@@ -227,8 +227,8 @@ pub struct LoadStation<T, const N: usize>
   pub structure_rotary_inertia: T,
 }
 
-/// A vehicle ready to fly. The builder is [`FlightVehicle::new`]; the fields are
-/// public to be read, not to be changed one by one.
+/// A vehicle ready to fly. The builder is [`FlightVehicle::new`]; the fields
+/// are public to be read, not to be changed one by one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlightVehicle<T: RealField, const N: usize>
 {
@@ -281,8 +281,8 @@ pub struct StationMasses<T>
   /// kg.
   pub mass: [T; LOAD_STATION_CAPACITY],
   /// What a station needs besides its mass so that the inertia of the whole
-  /// across the axis is right, kg m^2. It can be negative: masses moved apart to
-  /// two stations have too much.
+  /// across the axis is right, kg m^2. It can be negative: masses moved apart
+  /// to two stations have too much.
   pub rotary_inertia: [T; LOAD_STATION_CAPACITY],
 }
 
@@ -441,8 +441,8 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
   }
 
   /// The engines that `burns` marks, added up for a guidance law: thrust in
-  /// vacuum, exit area and flow at the design chamber pressure, and the range of
-  /// throttle that all of them have. None if there are none.
+  /// vacuum, exit area and flow at the design chamber pressure, and the range
+  /// of throttle that all of them have. None if there are none.
   pub fn engine_capability(
     &self,
     burns: &[bool; ENGINE_CAPACITY]) -> Option<EngineCapability<T>>

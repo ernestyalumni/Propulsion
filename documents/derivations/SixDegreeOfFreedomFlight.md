@@ -562,7 +562,7 @@ counters are copied. The impulse of the separation itself is not modelled.
 | T10 | Attitude loop with bending and slosh: stable and unstable on the two sides of the gain that `PlanarVehicle` gives | section 8 |
 | T11 | Propellant used equals the integral of (5.1) | (5.2) |
 | T12 | Bending moment of a uniform free beam pushed sideways at one end: Fx(1 − x/ℓ)², greatest 4Fℓ/27 at ℓ/3; none left at the tail of a vehicle with all its loads | (9.3) |
-| T13 | Allocation: demand met inside the limits, neutral without demand, stops respected | (8.4) |
+| T13 | Allocation: demand met inside the limits, neutral without demand, stops respected; the torque of flaps, engines and jets at their commands, from the loads of section 6, is the demanded one | (8.2)–(8.4) |
 | T14 | Pausing after any period gives the same bits; so does repeating | section 10 |
 | T15 | Separation keeps momentum | section 12 |
 | T16 | Every named status occurs for the input that causes it; any legal start ends with a status | section 10 |
