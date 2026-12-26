@@ -710,8 +710,8 @@ TEST(AttitudeErrorTests, FeedForwardKeepsTheErrorRateOfAMovingCommand)
 }
 
 /// Wie's scalar-last quaternion has the direction-cosine matrix of his (5.36),
-/// p. 336, which takes inertial to body components: the transpose of ours. His
-/// numbers go in, his matrix comes out.
+/// which takes inertial to body components: the transpose of ours. His numbers
+/// go in, his matrix comes out.
 TEST(AttitudeErrorTests, ScalarLastAdapterGivesWiesDirectionCosines)
 {
   RandomNumbers random {7};

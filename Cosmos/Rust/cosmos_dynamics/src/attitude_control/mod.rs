@@ -37,6 +37,8 @@ mod second_order_filter;
 mod transfer_function;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 pub(crate) mod random_numbers;
 #[cfg(test)]
 mod tests;
