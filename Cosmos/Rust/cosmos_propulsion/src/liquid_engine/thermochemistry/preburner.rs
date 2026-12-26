@@ -8,9 +8,9 @@
 //! finite-rate runs behind them):
 //!
 //! - [`complete_combustion`]: the oxygen burns to carbon dioxide and water, and
-//!   the excess fuel only takes up heat. This is the hottest gas a mixture
-//!   ratio can give. Oxygen/methane gas was measured 15 and 28 % colder, the
-//!   means of two test series.
+//!   the excess fuel only takes up heat. No other gas of the same atoms and
+//!   enthalpy is hotter. Oxygen/methane gas was measured 15 and 28 % colder,
+//!   the means of two test series.
 //! - `equilibrium` without graphite: right on average for the staged combustion
 //!   tests, and 12 % too hot for the gas generator tests.
 //! - [`diluted_core`]: the oxygen burns with part of the fuel to equilibrium,
@@ -188,6 +188,8 @@ fn unreacting_gas<T: RealField>(
 mod tests
 {
   use super::*;
+  use super::super::nasa_polynomial::TemperatureBasis;
+  use super::super::species::SPECIES_RECORDS;
 
   type Stream = PropellantStream<f64>;
 
@@ -256,6 +258,36 @@ mod tests
     {
       let expected = propellants.element_amounts()[i];
       assert!((gas.element_amounts[i] - expected).abs() <= 2.0e-12 * expected);
+    }
+  }
+
+  #[test]
+  fn no_other_gas_of_the_same_atoms_is_hotter()
+  {
+    // Give each element the enthalpy that makes CH4, CO2, H2O and N2 worth
+    // exactly theirs. If every other gas has more than its atoms are worth, a
+    // mixture of those four has the least enthalpy at each temperature, so at
+    // a given enthalpy the highest temperature. Graphite alone has less.
+    let table = ThermodynamicTable::<f64>::new();
+    for k in 0..28
+    {
+      let basis = TemperatureBasis::new(300.0 + 100.0 * k as f64);
+      let enthalpy =
+        |j: usize| table.standard_state(j, &basis).enthalpy;
+      let methane = enthalpy(Species::Methane.index());
+      let dioxide = enthalpy(Species::CarbonDioxide.index());
+      let water = enthalpy(Species::Water.index());
+      let hydrogen = (methane - dioxide + 2.0 * water) / 8.0;
+      let worth = [methane - 4.0 * hydrogen, hydrogen, water - 2.0 * hydrogen,
+        enthalpy(Species::Nitrogen.index()) / 2.0];
+      for (j, record) in SPECIES_RECORDS.iter().enumerate()
+      {
+        let atoms: f64 =
+          (0..ELEMENT_COUNT).map(|i| record.atoms[i] * worth[i]).sum();
+        assert!(enthalpy(j) >= atoms - 1.0e-10 * atoms.abs(),
+          "{} at {} K", record.formula, basis.temperature);
+      }
+      assert!(table.graphite(&basis).enthalpy < worth[CARBON]);
     }
   }
 

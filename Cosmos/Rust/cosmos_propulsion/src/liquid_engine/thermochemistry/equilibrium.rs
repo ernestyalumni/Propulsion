@@ -285,6 +285,8 @@ struct GasProblem<'a, T: RealField>
   weights: [T; SPECIES_COUNT],
   /// Mass of the unknown elements in a kilogram of mixture.
   total_weight: T,
+  /// Pa, and the logarithm of its ratio to the standard pressure.
+  pressure: T,
   logarithm_of_pressure: T,
   assigned: AssignedState<T>,
   graphite_is_present: bool,
@@ -328,6 +330,7 @@ impl<'a, T: RealField> GasProblem<'a, T>
       is_present,
       weights,
       total_weight,
+      pressure,
       logarithm_of_pressure:
         (pressure / T::from_f64(STANDARD_PRESSURE)).natural_logarithm(),
       assigned,
@@ -897,8 +900,6 @@ impl<'a, T: RealField> GasProblem<'a, T>
     let isentropic_exponent = one
       / (compressibility - moles * gas_constant * thermal_expansion
         * thermal_expansion / heat_capacity);
-    let pressure = T::from_f64(STANDARD_PRESSURE)
-      * self.logarithm_of_pressure.exponential();
     let pressure_over_density = moles * gas_constant * temperature;
 
     let basis = TemperatureBasis::new(temperature);
@@ -944,7 +945,7 @@ impl<'a, T: RealField> GasProblem<'a, T>
       status: SolutionStatus::Converged,
       iteration_count: solution.iteration_count,
       temperature,
-      pressure,
+      pressure: self.pressure,
       composition: Composition
       {
         mole_fractions: iterate.mole_fractions,
@@ -954,7 +955,7 @@ impl<'a, T: RealField> GasProblem<'a, T>
       element_amounts: self.element_amounts,
       element_potentials: potentials,
       molar_mass,
-      density: pressure / pressure_over_density,
+      density: self.pressure / pressure_over_density,
       specific_enthalpy: gas_constant * temperature
         * (moles * enthalpy + carbon * iterate.graphite.enthalpy),
       specific_entropy: gas_constant
@@ -1215,6 +1216,7 @@ mod tests
               let state = cold_solve(&table, &amounts,
                 AssignedState::Temperature(temperature), pressure, phase);
               assert!(state.is_converged());
+              assert_eq!(state.pressure, pressure);
               assert_is_equilibrium(&table, &amounts, &state);
               largest_count = largest_count.max(state.iteration_count);
               for assigned in [
