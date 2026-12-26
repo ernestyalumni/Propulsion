@@ -24,7 +24,8 @@ use cosmos_atmosphere::earth::us_standard_atmosphere_1976;
 use cosmos_atmosphere::planet::{
   east_north_up, position_from_geodetic, surface_frame_velocity,
   GeodeticPosition, Planet};
-use cosmos_atmosphere::planetary_atmosphere::AtmosphereState;
+use cosmos_atmosphere::planetary_atmosphere::{
+  AtmosphereState, PlanetaryAtmosphere};
 use cosmos_dynamics::attitude_control::{
   AttitudeCommand, AttitudeControlError, PulsedJets, ENGINE_CAPACITY};
 use cosmos_dynamics::flexible_body::FlexibleState;
@@ -144,6 +145,24 @@ pub fn radiated_heat_flux<T: RealField>(temperature: T, emissivity: T) -> T
 {
   let square = temperature * temperature;
   emissivity * T::from_f64(STEFAN_BOLTZMANN) * square * square
+}
+
+/// N m, at which the bare skin of a cylinder buckles in bending when no
+/// pressure and no stiffener helps it: equation (10.1) of the note, after
+/// NASA/SP-8007-2020/REV 2, equations (8), (14), (15). `radius` and
+/// `thickness` in m, their ratio at most 1500; `youngs_modulus` in Pa,
+/// Poisson's ratio 0.3.
+pub fn skin_buckling_moment<T: RealField>(
+  radius: T,
+  thickness: T,
+  youngs_modulus: T) -> T
+{
+  let slenderness = (radius / thickness).square_root() / T::from_f64(16.0);
+  let knockdown = T::one()
+    - T::from_f64(0.731) * (T::one() - (-slenderness).exponential());
+  let stress = T::from_f64(0.605) * knockdown * youngs_modulus * thickness
+    / radius;
+  T::pi() * radius * radius * thickness * stress
 }
 
 /// K, of a wall that radiates what it receives: the inverse of
@@ -416,8 +435,13 @@ pub struct ShipEntryDesign<T: RealField>
   pub glide_flap_margin: T,
   /// rad, the tilt of the glide from which the miss is counted.
   pub glide_reference_tilt: T,
-  /// s and rad: the response time and the heading threshold of the fall.
-  pub glide_response_time: T,
+  /// s, the response time of the glide above and below the speed of sound:
+  /// long while there is much speed to lose, short to arrive.
+  pub glide_response_times: [T; 2],
+  /// m, by which the flown burn ends short of the predicted one, measured on
+  /// the nominal flight: the glide aims this far beyond the site.
+  pub burn_shortfall: T,
+  /// rad, of the fall.
   pub glide_heading_threshold: T,
   /// Engines that end the burn, from the first centre engine on.
   pub second_engine_count: usize,
@@ -731,7 +755,10 @@ pub struct ShipEntryMission<T: RealField, const N: usize>
   pub entry_vehicle: EntryVehicle<T, TABLE_CAPACITY>,
   /// Pa
   pub flap_dynamic_pressure: T,
-  pub glide_guidance: BellyFlopGuidance<T>,
+  /// Above and below the speed of sound.
+  pub glide_guidance: [BellyFlopGuidance<T>; 2],
+  /// m
+  pub burn_shortfall: T,
   pub glide: GlideTables<T>,
   pub burn: LandingBurn<T>,
   pub landing_guidance: LandingGuidance<T>,
@@ -744,6 +771,9 @@ pub struct ShipEntryMission<T: RealField, const N: usize>
   /// m, of the hull, and kg^(1/2)/m: for the heat flux.
   pub hull_radius: T,
   pub heat_flux_coefficient: T,
+  /// N m, [`skin_buckling_moment`] of the hull at the temperature of a tank
+  /// wall without cold propellant.
+  pub skin_buckling_moment: T,
   /// The coordinates of the slosh masses, `[y, z]` per tank.
   pub slosh_coordinates: [[usize; 2]; 2],
   /// The design it was made from.
@@ -1031,6 +1061,28 @@ impl<T: RealField, const N: usize> ShipEntryMission<T, N>
     core::array::from_fn(|i| if burns[i] { throttle } else { T::zero() })
   }
 
+  /// The atmosphere that the laws predict with: the nominal one, with every
+  /// density times what the vehicle measures over what the nominal one has at
+  /// its altitude, equation (5.1). The density follows from the dynamic
+  /// pressure and the airspeed of navigation. Below `flap_dynamic_pressure`
+  /// nothing is measured and the nominal atmosphere is taken.
+  pub fn measured_atmosphere(
+    &self,
+    navigation: &NavigationState<T>) -> PlanetaryAtmosphere<T>
+  {
+    let nominal = &self.environment.atmosphere;
+    let air = &navigation.air_relative_velocity;
+    if !(navigation.dynamic_pressure >= self.flap_dynamic_pressure)
+    {
+      return *nominal;
+    }
+    let density =
+      T::from_f64(2.0) * navigation.dynamic_pressure / dot(air, air);
+    let expected = nominal.state_at_altitude(navigation.altitude).density;
+    // The multiplier is refused only when it is not finite: over a vacuum.
+    nominal.with_density_multiplier(density / expected).unwrap_or(*nominal)
+  }
+
   /// The command of the entry law, in the coast and in the entry.
   fn entry_command(
     &self,
@@ -1039,7 +1091,7 @@ impl<T: RealField, const N: usize> ShipEntryMission<T, N>
   {
     let (command, next) = entry_guidance(
       &self.entry_guidance, &self.environment.planet,
-      &self.environment.atmosphere, &self.entry_vehicle, &self.site,
+      &self.measured_atmosphere(navigation), &self.entry_vehicle, &self.site,
       navigation, &memory.entry);
     if memory.entry.bank_sign != T::zero()
       && next.bank_sign != memory.entry.bank_sign
@@ -1051,7 +1103,7 @@ impl<T: RealField, const N: usize> ShipEntryMission<T, N>
     FlightCommand::coast(AttitudeCommand::hold(command.quaternion))
   }
 
-  /// The command of the glide.
+  /// The command of the glide: section 6 of the note.
   fn glide_command(
     &self,
     navigation: &NavigationState<T>,
@@ -1060,13 +1112,23 @@ impl<T: RealField, const N: usize> ShipEntryMission<T, N>
     let planet = &self.environment.planet;
     let relative = relative_state(planet, &self.site, navigation);
     let body = self.glide.body_at(navigation.mach);
-    let miss = glide_fall_miss(
-      &self.burn, &body, planet, &self.environment.atmosphere, &self.site,
-      navigation);
+    let mut miss = glide_fall_miss(
+      &self.burn, &body, planet, &self.measured_atmosphere(navigation),
+      &self.site, navigation);
+    // Equation (6.3): the predicted end belongs beyond the site.
+    let to_site = add_scaled(
+      &scale(&relative.position, -T::one()), relative.height, &relative.up);
+    let distance = norm(&to_site);
+    if distance > T::zero()
+    {
+      miss = add_scaled(&miss, self.burn_shortfall / distance, &to_site);
+    }
+    let guidance =
+      &self.glide_guidance[usize::from(navigation.mach < T::one())];
     let known = memory.glide
       .unwrap_or(BellyFlopMemory::new(navigation, &relative.up));
     let (command, next) = falling_body_guidance(
-      &self.glide_guidance, &body, &relative, navigation, &miss, &known);
+      guidance, &body, &relative, navigation, &miss, &known);
     memory.glide = Some(next);
     memory.saturated_periods += u32::from(command.at_greatest_tilt);
     FlightCommand::coast(AttitudeCommand::hold(command.quaternion))
@@ -1096,7 +1158,7 @@ impl<T: RealField, const N: usize> ShipEntryMission<T, N>
     let planet = &self.environment.planet;
     let relative = relative_state(planet, &self.site, navigation);
     let prediction = predict_landing_burn(
-      &self.burn, planet, &self.environment.atmosphere, &self.site,
+      &self.burn, planet, &self.measured_atmosphere(navigation), &self.site,
       navigation);
     landing_ignition(
       &prediction, -dot(&relative.velocity, &relative.up),
@@ -1265,15 +1327,15 @@ impl ShipEntryDesign<f64>
       corridor_growth: 8.0,
       // ESTIMATE: above the 7.3 to 9.6 kPa that the webcasts imply.
       guided_dynamic_pressure: 12.0e3,
-      // A tenth below the 2 g across the axis of the payload guide.
-      guided_load_factor: 1.8,
+      // The 2 g across the axis of the payload guide.
+      guided_load_factor: 2.0,
       // Tiles of the kind of the Shuttle's: 1260 C. The emissivity is an
       // ESTIMATE.
       wall_temperature_limit: 1533.0,
       emissivity: 0.85,
       limit_time: 20.0,
-      update_period: 20.0,
-      final_range: 28.0e3,
+      update_period: 5.0,
+      final_range: 31.5e3,
       flap_dynamic_pressure: 200.0,
       // ASSUMPTION: no thrust of the ship's jets is public.
       jet_torque: [3.0e4, 3.0e5, 3.0e5],
@@ -1289,7 +1351,8 @@ impl ShipEntryDesign<f64>
       glide_least_angle: degrees(60.0),
       glide_flap_margin: degrees(15.0),
       glide_reference_tilt: 0.46,
-      glide_response_time: 15.0,
+      glide_response_times: [15.0, 5.0],
+      burn_shortfall: 140.0,
       glide_heading_threshold: 0.02,
       second_engine_count: 2,
       switch_speed: 30.0,
@@ -1369,10 +1432,10 @@ impl LandingCriteria<f64>
 
 impl FlightLimits<f64>
 {
-  /// The limits of the note, section 10, for a design.
-  pub fn of(design: &ShipEntryDesign<f64>, hull_radius: f64) -> Self
+  /// The limits of the note, section 10, for a mission.
+  pub fn of(mission: &ShipEntryMission<f64, SHIP_COORDINATES>) -> Self
   {
-    let _ = hull_radius;
+    let design = &mission.design;
     Self {
       // ESTIMATE, as the limit of the entry law.
       dynamic_pressure: design.guided_dynamic_pressure,
@@ -1382,20 +1445,15 @@ impl FlightLimits<f64>
       axial_load_factor: 3.5,
       heat_flux: radiated_heat_flux(
         design.wall_temperature_limit, design.emissivity),
-      // ESTIMATE: the bare, unpressurized skin buckles in bending.
-      bending_moment: BARE_SKIN_BUCKLING_MOMENT,
+      bending_moment: mission.skin_buckling_moment,
       // Reported, and an estimate after the Shuttle's main engine.
       gimbal_angle: 15.0_f64.to_radians(),
       gimbal_rate: 20.0_f64.to_radians(),
       // A quarter of the radius: the largest wave of the slosh note.
-      slosh_displacement: 0.25 * hull_radius,
+      slosh_displacement: 0.25 * mission.hull_radius,
     }
   }
 }
-
-/// N m, at which the bare skin of the ship buckles in bending when no
-/// pressure helps it: equation (10.1) of the note. ESTIMATE.
-pub const BARE_SKIN_BUCKLING_MOMENT: f64 = 9.6e6;
 
 impl ShipEntryConfiguration<f64>
 {
@@ -1424,12 +1482,13 @@ impl ShipEntryConfiguration<f64>
         altitude,
         speed,
         flight_path_angle,
-        range: 6.8e6,
+        range: 7.1e6,
         cross_range: 0.0,
       },
       design: ShipEntryDesign::nominal(),
       spread: DispersionSpread::estimates(),
-      seed: 2026,
+      // Not the seed on whose first ten flights the design was settled (2026).
+      seed: 2027,
     }
   }
 }
@@ -1564,9 +1623,15 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       reference_tilt: design.glide_reference_tilt,
     };
     let slowest = glide.body_at(glide_machs[0]);
-    let glide_guidance = BellyFlopGuidance::new(
-      slowest.greatest_tilt, design.glide_response_time,
-      design.glide_heading_threshold)?;
+    let glide_at = |response_time: f64| BellyFlopGuidance::new(
+      slowest.greatest_tilt, response_time, design.glide_heading_threshold);
+    let glide_guidance = [
+      glide_at(design.glide_response_times[0])?,
+      glide_at(design.glide_response_times[1])?];
+    if !design.burn_shortfall.is_finite()
+    {
+      return Err(ShipEntryError::OutOfRange("burn_shortfall"));
+    }
 
     // The burn: three sea-level engines, then fewer, on the header tanks.
     if !(1..=data.ship.sea_level_engines.len())
@@ -1694,6 +1759,7 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       entry_vehicle,
       flap_dynamic_pressure: design.flap_dynamic_pressure,
       glide_guidance,
+      burn_shortfall: design.burn_shortfall,
       glide,
       burn,
       landing_guidance,
@@ -1703,6 +1769,9 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       settings,
       hull_radius: data.ship.radius,
       heat_flux_coefficient: coefficient,
+      skin_buckling_moment: skin_buckling_moment(
+        data.ship.radius, data.materials.wall_thickness,
+        data.materials.warm_youngs_modulus),
       slosh_coordinates: [[first, first + 1], [first + 2, first + 3]],
       design: *design,
       interface: configuration.interface,
@@ -1860,15 +1929,3 @@ where
     fly_ship_entry(mission, dispersions, flight, recorder, usize::MAX);
   mission.outcome(status, dispersions, flight)
 }
-
-/// m, over the ground of a sphere of `radius` m between two inertial
-/// positions at one time.
-pub fn ground_distance<T: RealField>(
-  radius: T,
-  from: &Vector3<T>,
-  to: &Vector3<T>) -> T
-{
-  radius * norm(&cross(from, to)).arctangent_2(dot(from, to))
-}
-
-

@@ -12,11 +12,13 @@
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 
 use cosmos_flight::scenarios::ship_entry::{
   fly_to_the_end, radiative_equilibrium_temperature, FlightLimits,
   LandingCriteria, ShipEntryConfiguration, ShipEntryMission, ShipEntryOutcome,
-  FLAP_COUNT, PHASE_COUNT, SHIP_COORDINATES, STANDARD_GRAVITY,
+  ShipEntryStatus, FLAP_COUNT, PHASE_COUNT, SHIP_COORDINATES, STANDARD_GRAVITY,
 };
 use cosmos_flight::simulation::{
   FlightDispersions, FlightSample, NoRecorder, TimeHistory,
@@ -53,7 +55,7 @@ fn print_outcome(
   println!("  usable propellant {:.0} kg of a mass of {:.0} kg",
     end.usable_propellant, end.mass);
 
-  let limits = FlightLimits::of(&mission.design, mission.hull_radius);
+  let limits = FlightLimits::of(mission);
   let (summary, record) = (&outcome.summary, &outcome.record);
   println!("\n{:<28} {:>12} {:>9} {:>12}", "peak", "value", "time s", "limit");
   let peak = |name: &str, value: f64, time: f64, limit: f64| {
@@ -145,6 +147,82 @@ const HISTORY_HEAD: &str = "time_s\taltitude_m\tairspeed_m_s\tmach\t\
   gimbal_pitch_deg\tgimbal_yaw_deg\tflap_0_deg\tflap_1_deg\tflap_2_deg\t\
   flap_3_deg\tgeneralized_displacements\n";
 
+/// One dispersed flight as a line of text, and whether its landing counts.
+fn dispersed_line(
+  mission: &ShipEntryMission<f64, SHIP_COORDINATES>,
+  configuration: &ShipEntryConfiguration<f64>,
+  index: u32) -> (String, bool)
+{
+  let drawn = mission.dispersed_flight(
+    &configuration.site, configuration.approach_azimuth, index);
+  let (dispersions, mut flight) = match drawn
+  {
+    Ok(drawn) => drawn,
+    Err(error) => return (format!("{index:3} cannot start: {error:?}"), false),
+  };
+  let outcome =
+    fly_to_the_end(mission, &dispersions, &mut flight, &mut NoRecorder);
+  let short = outcome.landing_shortfalls(&LandingCriteria::estimates());
+  let limits = FlightLimits::of(mission);
+  let end = &outcome.touchdown;
+  let status = if outcome.status == ShipEntryStatus::Landed
+  {
+    "landed".to_string()
+  }
+  else
+  {
+    format!("{:?}", outcome.status)
+  };
+  let handed_over = outcome.record.phase_start[2]
+    .map_or(f64::NAN, |at| at.distance_to_site * 1.0e-3);
+  let line = format!("{index:3} {:7.3} {handed_over:9.2} {:8.1} {:6.2} \
+    {:6.2} {:6.2} {:6.2} {:7.0}  {status}; short in {short:?}; over {:?}",
+    dispersions.density, end.miss, end.descent_speed,
+    end.sideways_speed, degrees(end.tilt), degrees(end.angular_rate),
+    end.usable_propellant, outcome.exceeded_limits(&limits));
+  (line, short.is_empty())
+}
+
+/// Flies the first `count` flights of the campaign on all processors.
+fn fly_dispersed(
+  mission: &ShipEntryMission<f64, SHIP_COORDINATES>,
+  configuration: &ShipEntryConfiguration<f64>,
+  count: u32)
+{
+  if count == 0
+  {
+    return;
+  }
+  let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+  let next = AtomicU32::new(0);
+  let lines = Mutex::new(Vec::new());
+  std::thread::scope(|scope| {
+    for _ in 0..workers.min(count as usize)
+    {
+      scope.spawn(|| loop
+      {
+        let index = next.fetch_add(1, Ordering::Relaxed);
+        if index >= count
+        {
+          break;
+        }
+        let line = dispersed_line(mission, configuration, index);
+        lines.lock().expect("no flight panics").push((index, line));
+      });
+    }
+  });
+  let mut lines = lines.into_inner().expect("no flight panics");
+  lines.sort_by_key(|(index, _)| *index);
+  println!("\n  i density  glide km   miss m   down   side   tilt   \
+    rate left kg");
+  for (_, (line, _)) in &lines
+  {
+    println!("{line}");
+  }
+  println!("{} of {count} landings count",
+    lines.iter().filter(|(_, (_, counts))| *counts).count());
+}
+
 fn main() -> ExitCode
 {
   let mut history_file = None;
@@ -193,28 +271,6 @@ fn main() -> ExitCode
     }
   }
 
-  let criteria = LandingCriteria::estimates();
-  for index in 0..flights
-  {
-    let drawn = mission.dispersed_flight(
-      &configuration.site, configuration.approach_azimuth, index);
-    let (dispersions, mut flight) = match drawn
-    {
-      Ok(drawn) => drawn,
-      Err(error) =>
-      {
-        println!("flight {index} cannot start: {error:?}");
-        continue;
-      }
-    };
-    let outcome =
-      fly_to_the_end(&mission, &dispersions, &mut flight, &mut NoRecorder);
-    let end = &outcome.touchdown;
-    println!("flight {index:3} {:?} t {:.0} miss {:.1} down {:.2} side {:.2} \
-      tilt {:.1} rate {:.1} left {:.0} short {:?}", outcome.status, end.time,
-      end.miss, end.descent_speed, end.sideways_speed, degrees(end.tilt),
-      degrees(end.angular_rate), end.usable_propellant,
-      outcome.landing_shortfalls(&criteria));
-  }
+  fly_dispersed(&mission, &configuration, flights);
   ExitCode::SUCCESS
 }
