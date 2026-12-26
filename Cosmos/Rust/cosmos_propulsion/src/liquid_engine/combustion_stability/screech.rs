@@ -286,6 +286,10 @@ impl<T: RealField> ModalStability<T>
     -> Result<DelayTrajectory<T, 4>, CombustionStabilityError>
   {
     let response = response.checked()?;
+    if !initial_pressure.is_finite()
+    {
+      return Err(CombustionStabilityError::NonFiniteInitialPressure);
+    }
     let zero = T::zero();
     let two = T::from_f64(2.0);
     let burning = two * self.driving_rate * response.interaction_index;
@@ -740,6 +744,8 @@ mod tests
       good.dominant_root(&response(n, tau), None).map(|_| ());
     assert_eq!(try_response(-0.1, 1.0e-4), Err(NegativeInteractionIndex));
     assert_eq!(try_response(1.0, f64::NAN), Err(NegativeLag));
+    let unknown = good.simulate(&response(1.0, 1.0), None, f64::NAN, 1e-5, 5);
+    assert_eq!(unknown.map(|_| ()), Err(NonFiniteInitialPressure));
     let coarse = good.simulate(&response(1.0, 1.0), None, 1.0, 1.0e-3, 5);
     assert_eq!(coarse.map(|_| ()), Err(StepOutOfRange));
   }

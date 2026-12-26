@@ -526,7 +526,8 @@ TEST(CombustionStabilityTests, EveryStandingWaveIsFoundAndNoOther)
 {
   // A wave that returns to the face in phase: e^(2 i k L) (1 + Y) / (1 - Y) is
   // real and positive. This has no half turns to count. All frequencies at
-  // which it holds come from a scan. In the last two nozzles the echo vanishes
+  // which it holds come from a scan, and the half waves of each from the turns
+  // made since rest. In the last two nozzles the echo vanishes
   // at some place inside, and a phase that is followed along the nozzle, not in
   // the frequency, loses half a turn there.
   struct Case
@@ -549,11 +550,16 @@ TEST(CombustionStabilityTests, EveryStandingWaveIsFoundAndNoOther)
         (1.0 + y) * std::conj(1.0 - y);
     };
     std::vector<double> expected {};
+    std::vector<double> half_waves {};
     const double step {0.06 / (c.cylinder + nozzle.length())};
-    double last {turned(step).imag()};
+    Complex before {turned(step)};
+    double last {before.imag()};
+    double angle {std::arg(before)};
     for (int i {2}; expected.size() < 4 && i < 400; ++i)
     {
       const Complex now {turned(i * step)};
+      angle += std::arg(now / before);
+      before = now;
       if (now.real() > 0.0 && (now.imag() > 0.0) != (last > 0.0))
       {
         double low {(i - 1) * step};
@@ -566,6 +572,7 @@ TEST(CombustionStabilityTests, EveryStandingWaveIsFoundAndNoOther)
         if (nozzle.end_condition(low, 1.0).attenuation() <= 1.0)
         {
           expected.push_back(low);
+          half_waves.push_back(std::round(angle / (2.0 * pi)));
         }
       }
       last = now.imag();
@@ -578,6 +585,8 @@ TEST(CombustionStabilityTests, EveryStandingWaveIsFoundAndNoOther)
         const LongitudinalEnd<double> end {
           nozzle.longitudinal_end(c.cylinder, 1.0, q)};
         found.push_back(end.angular_frequency);
+        ASSERT_LE(found.size(), expected.size()) << c.contour.gamma;
+        EXPECT_EQ(half_waves[found.size() - 1], static_cast<double>(q));
         EXPECT_RELATIVE(
           end.acoustic_length * end.angular_frequency,
           static_cast<double>(q) * pi,
@@ -991,6 +1000,9 @@ TEST(CombustionStabilityTests, ImpossibleFlowsAndResponsesAreRefused)
     std::invalid_argument);
   EXPECT_THROW(
     good.simulate(Response{1.0, 1.0e-7}, std::nullopt, 1.0, 1.0e-6, 5),
+    std::invalid_argument);
+  EXPECT_THROW(
+    good.simulate(Response{1.0, 1.0}, std::nullopt, nan_value, 1.0e-5, 5),
     std::invalid_argument);
   // The burning zone may not reach into the nozzle, although the acoustic
   // length does.
@@ -2104,6 +2116,9 @@ TEST(CombustionStabilityTests, ImpossibleFeedsAndChambersAreRefused)
     chamber(1.0e-3, 3.0, 0.0).simulate(1.0, 0.5e-3, 3), std::invalid_argument);
   EXPECT_THROW(
     chamber(1.0, 3.0, 0.0).simulate(1.0, 2.0e-3, 3), std::invalid_argument);
+  EXPECT_THROW(
+    chamber(1.0, 3.0, 0.0).simulate(infinity, 1.0e-5, 3),
+    std::invalid_argument);
   for (const double bad : {0.0, -1.0, nan_value})
   {
     EXPECT_THROW(neutral_lag_ratio(bad), std::invalid_argument);

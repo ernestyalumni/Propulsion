@@ -36,8 +36,9 @@ using ThrustChamber::require_positive;
 /// Nodal lines of a mode beyond this mean a wrong argument. An estimate.
 inline constexpr std::size_t maximum_order {100};
 
-/// Beyond this argument the functions return a NaN, because the number of points
-/// grows with it. No accepted mode needs it: the last root is 461. An estimate.
+/// Beyond this argument the functions return a NaN, because the number of
+/// points grows with it. No accepted mode needs it: the last root is 461. An
+/// estimate.
 inline constexpr double maximum_bessel_argument {1.0e6};
 
 namespace Detail

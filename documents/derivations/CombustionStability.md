@@ -930,7 +930,7 @@ becomes a C++ header of the same name in CamelCase.
   and P₁ = [0, bω_r², bδ, b]
 - `dominant_root(response, absorber)`;
   `simulate(response, absorber, P(0), step, steps)` **!** step above τ > 0 or with
-  step·max(ω₀, 2D + b, δ, ω_r, κ) > 1; states (P, Ṗ, w, ẇ) of §9
+  step·max(ω₀, 2D + b, δ, ω_r, κ) > 1, P(0) not finite; states (P, Ṗ, w, ẇ) of §9
 
 `absorber`
 - `effective_opening_length(ℓ ≥ 0, d, open area ratio in [0, 1))` **!**,
@@ -960,7 +960,7 @@ becomes a C++ header of the same name in CamelCase.
   iωθ| − |H(iω)| on [0, √(K² − 1)/θ]; the upper end itself if the difference is
   not positive there. The lags of the two loops are ignored
 - `simulate(π(0), step, steps)` **!** step above θ/(1 + |K_o| + |K_f|), a
-  positive T or a positive lag; states (π, μ_o, μ_f)
+  positive T or a positive lag, π(0) not finite; states (π, μ_o, μ_f)
 - `neutral_lag_ratio(s)` **!** → τ/θ, nothing for s ≥ ½;
   `neutral_stiffness_ratio(τ/θ)` **!** (§7.6)
 

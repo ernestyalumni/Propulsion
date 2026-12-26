@@ -269,6 +269,10 @@ impl<T: RealField> ChugModel<T>
     steps: usize)
     -> Result<DelayTrajectory<T, 3>, CombustionStabilityError>
   {
+    if !initial_pressure.is_finite()
+    {
+      return Err(CombustionStabilityError::NonFiniteInitialPressure);
+    }
     let zero = T::zero();
     let one = T::one();
     let gains = one + self.oxidizer_gain.absolute_value()
@@ -763,6 +767,9 @@ mod tests
     let fine = chamber(1.0e-3, 3.0, 0.0).unwrap();
     assert_eq!(
       fine.simulate(1.0, 0.5e-3, 3).map(|_| ()), Err(StepOutOfRange));
+    assert_eq!(
+      fine.simulate(f64::INFINITY, 1.0e-5, 3).map(|_| ()),
+      Err(NonFiniteInitialPressure));
     for bad in [0.0, -1.0, f64::NAN]
     {
       assert_eq!(neutral_lag_ratio(bad), Err(NonPositiveRatio));

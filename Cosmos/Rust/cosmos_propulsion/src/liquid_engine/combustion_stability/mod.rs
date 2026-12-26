@@ -146,6 +146,8 @@ pub enum CombustionStabilityError
   /// Fewer than four samples, a sampling interval that is not positive, or a
   /// record that does not oscillate.
   NotAnOscillation,
+  /// The initial pressure is infinite or not a number.
+  NonFiniteInitialPressure,
 }
 
 pub(crate) fn positive<T: RealField>(
