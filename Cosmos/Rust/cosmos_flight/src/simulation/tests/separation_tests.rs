@@ -5,7 +5,7 @@ use cosmos_dynamics::flexible_body::{
 };
 use cosmos_dynamics::gimbal::GimbalState;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  add, norm, quaternion_from_axis_angle, subtract,
+  add, identity_quaternion, norm, quaternion_from_axis_angle, subtract,
 };
 
 use super::synthetic::*;
@@ -109,6 +109,8 @@ fn a_separation_keeps_momentum_and_everything_else()
   state.engine_is_lost[0] = true;
   state.tank_is_dry[2] = true;
   state.control_periods = 77;
+  state.turbulence.second = [0.3, -0.2, 0.1];
+  state.turbulence_draws = 9;
 
   let dry_mass = 1.02;
   let first = separate(&whole, &state, dry_mass, &SeparatedPart
@@ -165,6 +167,9 @@ fn a_separation_keeps_momentum_and_everything_else()
   assert_eq!(first.engine_is_lost[..2], [false, true]);
   assert_eq!(first.tank_is_dry[..2], [false, true]);
   assert_eq!((second.time, second.control_periods), (140.0, 77));
+  // No draw is used twice.
+  assert_eq!(
+    (second.turbulence, second.turbulence_draws), (state.turbulence, 9));
 
   let refuse = |part: SeparatedPart<f64, 6>| {
     separate(&whole, &state, dry_mass, &part).unwrap_err()
@@ -187,4 +192,36 @@ fn a_separation_keeps_momentum_and_everything_else()
   assert_eq!(
     refuse(SeparatedPart { tanks: &[0], ..good }),
     SeparationError::TanksDiffer { tank: 0 });
+}
+
+/// A part that is the whole, with its flaps counted the other way round.
+#[test]
+fn surfaces_keep_their_deflections()
+{
+  let whole = complete_vehicle();
+  let mut parts = complete_parts();
+  parts.aerodynamics.as_mut().unwrap().surfaces.reverse();
+  let same = FlightVehicle::new(&parts, &beam()).unwrap();
+  let motion = FlexibleState::rigid(
+    [7.0e6, 0.0, 0.0], [10.0, 20.0, 30.0], identity_quaternion(),
+    [0.1, 0.2, 0.3]);
+  let mut state = VehicleState::new(1.0, motion, whole.full_tanks());
+  state.deflection[..2].copy_from_slice(&[0.2, 0.7]);
+  let part = |surfaces| SeparatedPart
+  {
+    vehicle: &same,
+    structure: 0..whole.structure.len(),
+    tanks: &[0, 1],
+    engines: &[0, 1, 2],
+    surfaces,
+  };
+  let result = separate(&whole, &state, 1.0, &part(&[1, 0])).unwrap();
+  assert_eq!(result.deflection[..2], [0.7, 0.2]);
+  assert!(norm(&subtract(&result.motion.velocity, &motion.velocity)) < 1.0e-9);
+  for wrong in [&[0][..], &[0, 2][..]]
+  {
+    assert_eq!(
+      separate(&whole, &state, 1.0, &part(wrong)).unwrap_err(),
+      SeparationError::PartsDoNotMatch);
+  }
 }

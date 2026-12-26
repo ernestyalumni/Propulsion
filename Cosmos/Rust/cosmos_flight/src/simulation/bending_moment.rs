@@ -256,3 +256,46 @@ pub fn bending_moments<T: RealField, const N: usize>(
   }
   result
 }
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+
+  /// On a straight axis two forces across it become station forces with the same
+  /// sum and the same moment, and no couple is left to share.
+  #[test]
+  fn liquid_spread_along_a_straight_axis_leaves_no_couple()
+  {
+    let station = [3.0, 5.0, 7.0, 9.0];
+    let mass = [10.0, 40.0, 30.0, 5.0];
+    let axis = station.map(|x| [x, 0.0, 0.0]);
+    let undeformed = [4.5, 7.5];
+    let forces = [[2.0, 7.0, -1.0], [-1.0, -3.0, 4.0]];
+    let mut result = StationForces
+    {
+      force: [[0.0; 3]; LOAD_STATION_CAPACITY],
+      torque: [[0.0; 3]; LOAD_STATION_CAPACITY],
+    };
+    spread_liquid(
+      &mass, &station, &axis, &undeformed.map(|x| [x, 0.0, 0.0]), &undeformed,
+      &forces, &mut result);
+    for k in 0..3
+    {
+      let sum: f64 = result.force.iter().map(|f| f[k]).sum();
+      assert!((sum - forces[0][k] - forces[1][k]).abs() < 1.0e-12);
+      let first: f64 =
+        result.force.iter().zip(station).map(|(f, x)| x * f[k]).sum();
+      let expected = 4.5 * forces[0][k] + 7.5 * forces[1][k];
+      assert!((first - expected).abs() < 1.0e-12, "{first} {expected}");
+    }
+    for (j, x) in station.iter().enumerate()
+    {
+      let own = cross(&[*x, 0.0, 0.0], &result.force[j]);
+      for k in 0..3
+      {
+        assert!((result.torque[j][k] - own[k]).abs() < 1.0e-12);
+      }
+    }
+  }
+}

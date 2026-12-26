@@ -624,6 +624,15 @@ fn the_vehicle_flies_on_mars()
   let push = norm(&first.specific_force) * first.mass
     / first.navigation.dynamic_pressure;
   assert!(push > 170.0 && push < 400.0, "{push}");
+  // The summary adds the heat up by trapezoids and keeps the greatest side
+  // force.
+  let heat: f64 = history.samples.windows(2)
+    .map(|pair| 0.025 * (pair[0].heat_flux + pair[1].heat_flux)).sum();
+  assert!(heat > 0.0 && (summary.heat_load / heat - 1.0).abs() < 1.0e-9);
+  let side = history.samples.iter()
+    .map(|x| x.specific_force[1].hypot(x.specific_force[2]))
+    .fold(0.0, f64::max);
+  assert!((summary.lateral_specific_force.value - side).abs() < 1.0e-12);
   // It loses speed at the rate that this push gives.
   let speed = |sample: &FlightSample<f64, FULL>| {
     dot(&east, &subtract(

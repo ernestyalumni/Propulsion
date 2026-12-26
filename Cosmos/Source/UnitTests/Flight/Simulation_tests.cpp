@@ -1542,6 +1542,27 @@ TEST(FlightSimulation, TwoPartsShareTheMomentumOfTheWhole)
     EXPECT_NEAR(turning[i], all_turning[i], 1.0e-12 * norm(all_turning));
   }
 
+  // The whole as its own part, with the flaps counted the other way round.
+  const auto flying = complete_vehicle();
+  auto reversed_parts = complete_parts();
+  auto& flaps = reversed_parts.aerodynamics->surfaces;
+  std::swap(flaps[0], flaps[1]);
+  const auto reversed = make_flight_vehicle(reversed_parts, beam());
+  state.deflection[0] = 0.2;
+  state.deflection[1] = 0.7;
+  state.turbulence_draws = 9;
+  const int both[] {0, 1};
+  const int all_engines[] {0, 1, 2};
+  const int swapped[] {1, 0};
+  const auto again = separate<double, FULL, FULL>(
+    *flying, state, 1.0, reversed_parts.structure,
+    {*reversed, reversed_parts.structure, both, all_engines, swapped});
+  EXPECT_EQ(again.deflection[0], 0.7);
+  EXPECT_EQ(again.deflection[1], 0.2);
+  EXPECT_EQ(again.turbulence_draws, 9u);
+  EXPECT_EQ(again.gimbal[2].yaw, 0.03);
+  EXPECT_TRUE(again.engine_is_lost[0]);
+
   // Lists that do not fit.
   const auto upper =
     make_flight_vehicle(halves[1], RigidShapes<double, 2> {});
