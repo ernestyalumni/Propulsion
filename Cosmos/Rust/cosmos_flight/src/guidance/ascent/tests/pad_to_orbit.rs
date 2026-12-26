@@ -137,7 +137,7 @@ fn a_flight_from_the_pad_ends_in_the_orbit()
       let (r, v) = (position(&end), velocity(&end));
       let momentum = cross(&r, &v);
       let inclination = (momentum[2] / norm(&momentum)).acos();
-      // The last period at the limit, section 9.4.
+      // The last period at the limit, section 9.6.
       let gained = LARGEST_ACCELERATION.powi(2) / (2.0 * EXHAUST_VELOCITY);
       assert_near(norm(&r), radius, 5.0, "radius");
       assert_near(norm(&v), speed, gained, "speed");

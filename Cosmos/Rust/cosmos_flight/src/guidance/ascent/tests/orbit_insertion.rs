@@ -381,7 +381,7 @@ fn an_orbit_with_the_thrust_three_percent_off()
           last = 1.47e7 / state[6] * command.time_to_go.min(period);
         });
       let [radius, speed, angle, plane] = burn.errors();
-      // Section 9.4, with 5 percent for the second order.
+      // Section 9.6 of the note, with 5 percent for the second order.
       assert!(speed.abs() <= 1.05 * 0.03 * last + 0.01, "{speed} {last}");
       assert!(speed * fraction > 0.0, "more thrust, more speed");
       assert!(radius.abs() < 15.0);

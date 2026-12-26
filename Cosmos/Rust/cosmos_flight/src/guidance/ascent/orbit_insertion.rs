@@ -315,12 +315,15 @@ pub fn orbit_insertion<T: RealField>(
   let mut iterations = settings.iterations;
   let mut duration = if first
   {
-    let vertical = target.vertical(position);
-    let gain = subtract(&target.velocity(&vertical), velocity);
-    steering.slope = zero_vector();
-    steering.reference_time = now;
+    let wanted = target.velocity(&target.vertical(position));
+    steering = LinearTangent
+    {
+      vector: scale(&wanted, T::one() / target.speed),
+      slope: zero_vector(),
+      reference_time: now,
+    };
     iterations = settings.first_iterations;
-    to_be_gained(&profile, &gain, &mut steering)
+    to_be_gained(&profile, &subtract(&wanted, velocity), &mut steering)
   }
   else
   {

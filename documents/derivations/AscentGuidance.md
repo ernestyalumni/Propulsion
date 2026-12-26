@@ -128,8 +128,9 @@ components `(u, v, w)` of v_a, (2.2) says that L is along `(w, 0, −u)`, and
 `μ = atan2(L·(v̂ × L₀), L·L₀)`.
 
 **Nose and shield.** For a given nose direction x and a wanted direction s of
-the heat shield, z is the unit vector perpendicular to x closest to s: (2.4) with
-x for v̂ and s for up. The columns of the rotation matrix are x, `y = z × x`, z.
+the heat shield, z is the unit vector perpendicular to x closest to s: (2.4)
+with x for v̂ and s for up. The columns of the rotation matrix are x,
+`y = z × x`, z.
 
 **Where it is singular.** When up is parallel to v̂, or s to x, every
 perpendicular is as good as another. `closest_perpendicular` then takes the
@@ -138,8 +139,9 @@ is always an attitude. The bank angle of vertical flight has no other meaning.
 
 ## 3. Launch azimuth
 
-**System.** A site at r on a rotating planet, and an orbit of inclination i whose
-plane contains the centre of the planet and the site at the instant of launch.
+**System.** A site at r on a rotating planet, and an orbit of inclination i
+whose plane contains the centre of the planet and the site at the instant of
+launch.
 
 The orbit plane contains the centre, so the angle that matters is the
 *geocentric* latitude, not the geodetic one that maps use. On the Earth the two
@@ -157,14 +159,15 @@ Let `E = ẑ × r̂/cos φ′` and `N′ = r̂ × E`. A horizontal direction at 
 
   cos i = n·ẑ = sin β cos φ′,  sin β = cos i/cos φ′.              (3.2)
 
-**How many.** (3.2) has no solution when `|cos i| > cos φ′`: no plane through the
-centre and the site is inclined less than the latitude (or more than 180° minus
-the latitude). It has one when they are equal, due east or due west. Otherwise it
-has two, `β₁ = arcsin(cos i/cos φ′)` northward and `β₂ = π − β₁` southward.
+**How many.** (3.2) has no solution when `|cos i| > cos φ′`: no plane through
+the centre and the site is inclined less than the latitude (or more than 180°
+minus the latitude). It has one when they are equal, due east or due west.
+Otherwise it has two, `β₁ = arcsin(cos i/cos φ′)` northward and `β₂ = π − β₁`
+southward.
 
 Near equality rounding decides. If `sin β` is one up to δ, the two azimuths are
-`2√(2δ)` apart. The code counts one solution when `| |sin β| − 1 |` is at most 16
-machine epsilons: the two would then be less than 2·10⁻⁷ rad apart in double
+`2√(2δ)` apart. The code counts one solution when `| |sin β| − 1 |` is at most
+16 machine epsilons: the two would then be less than 2·10⁻⁷ rad apart in double
 precision.
 
 **Relative to the ground.** The vehicle on the pad already has the velocity
@@ -175,18 +178,24 @@ velocity `v_o d` after the launch, the velocity it has to add is
   tan β_r = (v_o sin β − Ω|r| cos φ′)/(v_o cos β),                 (3.4)
   |v_rel|² = v_o² + (Ω|r| cos φ′)² − 2 v_o Ω|r| cos i,            (3.5)
 
-the last by (3.2). The speed to add depends on the inclination only, not on which
-of the two azimuths is flown.
+the last by (3.2). The speed to add depends on the inclination only, not on
+which of the two azimuths is flown.
 
 *Assumption.* All thrust acts at the site and in one direction. A real ascent
-lasts minutes, during which the vehicle drifts out of the plane by some
-kilometres; the insertion law of section 9 takes that out. β_r is the azimuth of
-the pitch-over, not the promise of a plane.
+lasts minutes. The ground gives the vehicle a velocity across the orbit plane,
+of the size `Ω|r| cos φ′ |cos β|`, and the thrust cancels it only little by
+little. In the test flight of section 13 (from 26° north to i = 30°) it is 114
+m/s, and at staging, 133 s after lift-off, the vehicle is 14 km beside the
+plane. β_r is the azimuth of the pitch-over, not the promise of a plane. The
+insertion of section 9 flies back into the plane. If the node of the orbit does
+not matter, compute the plane anew at staging: the function takes any position
+to depart from. In the test flight that saves 0.4 t (northward) and 0.6 t
+(southward) of 1200 t of propellant.
 
 **Comparison with Humble.** From (3.4), `sin(β − β_r) ∝ Ω|r| cos φ′ cos β` and
 `cos(β − β_r) ∝ v_o − Ω|r| cos i`. So `β_r = β − γ` with his own (2.41c) for γ,
-and γ takes the sign of cos β: minus for the northward launch, plus `|γ|` for the
-southward one. His (2.41a) has it the other way round. The check needs no
+and γ takes the sign of cos β: minus for the northward launch, plus `|γ|` for
+the southward one. His (2.41a) has it the other way round. The check needs no
 algebra: for a polar orbit from 28.5° the vehicle has to cancel the eastward
 velocity of the ground, so it must head west of north, 356.99°. Humble's rule
 gives 3.01°.
@@ -202,8 +211,8 @@ no solution there.
 
 A law gives the direction û of the body axis x, its rate û′ in frame I, and the
 normal n of the plane of flight, `n = up × downrange`. The roll angle is free.
-It is fixed by asking that the heat shield face the ground when the vehicle flies
-horizontally:
+It is fixed by asking that the heat shield face the ground when the vehicle
+flies horizontally:
 
   x = û,  z = n × û/|n × û|,  y = z × x.                           (4.1)
 
@@ -212,8 +221,8 @@ On the pad, û = up, the shield faces downrange. (4.1) is regular through the
 whole ascent, vertical flight included, because the reference is the plane and
 not the vertical. `|n × û|` is small only if the thrust is across the plane.
 
-**Angular velocity.** In commanded-frame components `x′ = ω × x = (0, ω_z, −ω_y)`,
-so
+**Angular velocity.** In commanded-frame components
+`x′ = ω × x = (0, ω_z, −ω_y)`, so
 
   ω_y = −û′·z,  ω_z = û′·y.                                        (4.2)
 
@@ -222,11 +231,13 @@ so
 
   ω_x = ω_y (x·n)/(y·n).                                           (4.3)
 
-`y·n = −√(1 − (x·n)²)`. The angular acceleration of the command is set to zero.
-Where û′ is continuous, `û″` is of the order of `(g/v)²`, at most about 10⁻³
-rad/s² early in a gravity turn, small against what a controller has at hand.
-Where the turn starts or stops, the rate jumps, and no vehicle can follow a jump:
-the controller's own limits take over.
+`y·n = −√(1 − (x·n)²)`. If the thrust points along n, y·n is zero and the plane
+no longer tells the roll angle; the code sets `ω_x = 0` when `(y·n)²` is not
+above one machine epsilon. The angular acceleration of the command is set to
+zero. Where û′ is continuous, `û″` is of the order of `(g/v)²`, at most about
+10⁻³ rad/s² early in a gravity turn, small against what a controller has at
+hand. Where the turn starts or stops, the rate jumps, and no vehicle can follow
+a jump: the controller's own limits take over.
 
 ## 5. Ascent through the atmosphere
 
@@ -248,8 +259,8 @@ components of v̂_a. From (5.1) with a steady, uniform wind,
 
   v_a′ = T/m û − D/m û + g − Ω × v,  Ω × v = Ω × (v_a + Ω × r)     (5.2)
 
-(the wind's part `Ω × w`, below 0.01 m/s², is left out). Thrust and drag are along
-û. With the projector `𝒫 = 1 − ûûᵀ`
+(the wind's part `Ω × w`, below 0.01 m/s², is left out). Thrust and drag are
+along û. With the projector `𝒫 = 1 − ûûᵀ`
 
   û′ = 𝒫[g − Ω × (v_a + Ω × r)]/|v_a|.                             (5.3)
 
@@ -293,15 +304,15 @@ between two values of z, for n ≠ 1. `dy = v cos ψ dt`, `dx = v sin ψ dt` giv
   y = (C²/g) [z^{2n−2}/(2n − 2) − z^{2n+2}/(2n + 2)],
   x = (2C²/g) [z^{2n−1}/(2n − 1) + z^{2n+1}/(2n + 1)].             (5.8)
 
-Wie mentions that such results exist and refers to another book for them. They are
-usually credited to Culler and Fried (1957), which was not read here.
+Wie mentions that such results exist and refers to another book for them. They
+are usually credited to Culler and Fried (1957), which was not read here.
 
 **(c) The pitch-over.** A vertically rising vehicle of speed v₀ tilts its thrust
 at once to the angle κ from the vertical and holds it. Let e be the unit vector
 in the plane of flight perpendicular to the thrust, on the side away from the
 vertical. Neither thrust nor (nearly) drag has a part along e, gravity has
-`g sin κ`, and the velocity starts with `−v₀ sin κ`. The velocity therefore lines
-up with the thrust when
+`g sin κ`, and the velocity starts with `−v₀ sin κ`. The velocity therefore
+lines up with the thrust when
 
   −v₀ sin κ + g t sin κ = 0,  t = v₀/g,                            (5.9)
 
@@ -309,6 +320,12 @@ whatever the thrust, its history, or κ. Drag along the velocity shortens it. Fo
 v₀ = 100 m/s this is 10.2 s, with an angle of attack that falls from κ to zero.
 The launcher passes through small angles at a low speed, which is why the kick
 belongs early in the flight.
+
+*In wind* the law compares the thrust with v_a, not with v. A uniform horizontal
+wind w_d toward downrange changes the condition to
+`−v₀ sin κ + g t sin κ − w_d cos κ = 0`, so t grows by `w_d/(g tan κ)`: 12 s for
+10 m/s and κ = 5°. A head wind takes as much off. A small kick angle is at the
+mercy of the wind; a pitch table is not.
 
 ### 5.4 The law
 
@@ -318,13 +335,13 @@ command, and either the kick angle κ or a table of the angle from the vertical
 against `|v_a|`. `0 < κ < π/2`, table angles in `[0, π]`, at most 16 knots.
 
 Geometry of a call. E, N, U are the rows of `east_north_up` at the inertial
-position (the planet is a figure of revolution, so the "longitude" of the inertial
-position does). `d = sin β_r E + cos β_r N`, `n = U × d`.
+position (the planet is a figure of revolution, so the "longitude" of the
+inertial position does). `d = sin β_r E + cos β_r N`, `n = U × d`.
 
 Phases, tested once per call in this order:
 
-1. *Vertical rise* until `|v_a| ≥ v₀`. Then *pitch-over*, or *pitch table* if the
-   program has one.
+1. *Vertical rise* until `|v_a| ≥ v₀`. Then *pitch-over*, or *pitch table* if
+   the program has one.
 2. *Pitch-over* until the velocity has turned to the kick angle,
    `atan2(v_a·d, v_a·U) ≥ κ`. Then *gravity turn*.
 
@@ -336,41 +353,45 @@ Target direction ĉ:
   table.
 - gravity turn: `v_a/|v_a|`; if `|v_a| = 0`, the direction of the last call.
 
-Outside the vertical rise the command follows the target at no more than ω_m. Let
-ê be the last direction, Δt ≥ 0 the time since then, `δ = atan2(|ê × ĉ|, ê·ĉ)`
-the angle left, and `ŵ` the unit vector perpendicular to ê closest to ĉ:
+Outside the vertical rise the command follows the target at no more than ω_m.
+Let ê be the last direction, Δt ≥ 0 the time since then,
+`δ = atan2(|ê × ĉ|, ê·ĉ)` the angle left, and `ŵ` the unit vector perpendicular
+to ê closest to ĉ:
 
   χ = min(δ, ω_m Δt),  û = cos χ ê + sin χ ŵ,  (û = ĉ if χ = δ).  (5.10)
 
 If ê and ĉ are opposite, no ŵ is closest, and the substitute of
 `closest_perpendicular` applies.
 
-The rate û′ tells the controller how the command goes on until the next call, and
-whoever holds the command between two calls may carry it on with û′. Let
+The rate û′ tells the controller how the command goes on until the next call,
+and whoever holds the command between two calls may carry it on with û′. Let
 `t̂ = cos χ ŵ − sin χ ê`, the unit vector along the turn at û.
 
-- The limit acts (χ < δ): `û′ = min(ω_m, (δ − χ)/Δt) t̂`, and 0 if Δt = 0. In the
-  last stretch the rate falls, so that the command does not run past the target
-  within a period as long as this one.                              (5.11)
+- The limit acts (χ < δ):
+
+    û′ = min(ω_m, (δ − χ)/Δt) t̂,  and 0 if Δt = 0.                 (5.11)
+
+  In the last stretch the rate falls, so that the command does not run past the
+  target within a period as long as this one.
 - Pitch-over, target reached: `û′ = Ω × û`. The target is fixed to the ground.
 - Gravity turn, target reached: (5.3), shortened to ω_m if it is longer.
 - Pitch table, target reached: `û′ = (χ/Δt) t̂`, 0 if Δt = 0. This is a backward
-  difference. It lags by half a call and carries the noise of the measured speed,
-  divided by Δt; the exact rate would need the drag.
+  difference. It lags by half a call and carries the noise of the measured
+  speed, divided by Δt; the exact rate would need the drag.
 
 "Reached" is `δ ≤ ω_m Δt` plus 8 machine epsilons for the rounding of an angle
 between unit vectors. Without that a target that is met but for rounding would
 count as missed when Δt = 0.
 
-Why follow, and not jump: the same few lines limit the pitch-over, take gusts out
-of the direction of the gravity turn, and join the phases.
+Why follow, and not jump: the same few lines limit the pitch-over, take gusts
+out of the direction of the gravity turn, and join the phases.
 
 The attitude follows from û, û′ and n by section 4, the throttle by section 6.
 The memory is the phase, û and the time.
 
 *Assumption.* The azimuth of the plane is held against the local north. Along a
-great circle the azimuth changes; over the 100 km of a first stage by less than a
-degree. It only enters the pitch-over, a pitch table and the roll angle.
+great circle the azimuth changes; over the 100 km of a first stage by less than
+a degree. It only enters the pitch-over, a pitch table and the roll angle.
 
 ## 6. Throttle limits
 
@@ -390,9 +411,9 @@ Does that keep q below q_m? With the scale height `H_ρ = −ρ/(dρ/dh)`,
   q′ = q [2v′/v − h′/H_ρ],                                         (6.2)
 
 so q stops growing if `v′ ≤ v h′/(2H_ρ)`. If that holds with the least throttle
-at q = q_m, then `q ≤ q_m` is a set that the motion cannot leave. In numbers of a
-large booster: v = 400 m/s upward and H_ρ = 7 km allow 11 m/s² of acceleration on
-top of the 9.8 m/s² that gravity takes. If a vehicle cannot throttle that far
+at q = q_m, then `q ≤ q_m` is a set that the motion cannot leave. In numbers of
+a large booster: v = 400 m/s upward and H_ρ = 7 km allow 11 m/s² of acceleration
+on top of the 9.8 m/s² that gravity takes. If a vehicle cannot throttle that far
 down, no limiter can hold q.
 
 *Speed of this loop.* A small change of the throttle changes v′ by `F_v/m`, and
@@ -406,8 +427,8 @@ For q = 30 kPa, v = 400 m/s, F_v/m = 20 m/s², a throttle range of 0.6 and
 with the gain `(τ_max − τ_min)S′/Δq`; his time constant (8.30) is twice `1/ω_q`
 (section 15).
 
-**Axial acceleration.** The structure feels thrust minus drag over mass, which is
-at most thrust over mass. The throttle that gives thrust over mass a_m is
+**Axial acceleration.** The structure feels thrust minus drag over mass, which
+is at most thrust over mass. The throttle that gives thrust over mass a_m is
 
   τ_a = (m a_m + p_a A_e)/F_v.                                      (6.4)
 
@@ -417,18 +438,21 @@ throttle use
   smin(a, b; w) = min(a, b) − max(w − |a − b|, 0)²/(4w).          (6.5)
 
 It is never above the minimum, equals it once a and b differ by w, lies below it
-by at most w/4, and has continuous first derivatives: for a ≤ b its slope in a is
-`1 − max(w − (b − a), 0)/(2w)`, which is 1/2 at a = b from either side and 1 at
-b − a = w. The throttle is
+by at most w/4, and has continuous first derivatives: for a ≤ b its slope in a
+is `1 − max(w − (b − a), 0)/(2w)`, which is 1/2 at a = b from either side and 1
+at b − a = w. The throttle is
 
   τ = max(smin(τ_q, τ_a; w), τ_min).                                (6.6)
 
-τ_a must enter (6.5) *before* it is cut at τ_max. Cut first, it would equal τ_q at
-full throttle and cost w/4 all the way up. If `τ_a < τ_min` no throttle holds the
-acceleration limit; engines have to be shut down. The function reports that.
+τ_a must enter (6.5) *before* it is cut at τ_max. Cut first, it would equal τ_q
+at full throttle and cost w/4 all the way up. If `τ_a < τ_min` no throttle holds
+the acceleration limit; engines have to be shut down. The function reports that.
 
 *Assumption.* The limits act on the commanded throttle. The lag of the engines
-adds an overshoot of about the lag times the rate of change of q or m.
+adds an overshoot of about the lag times the rate of change of q or m. Between
+two calls the throttle is held while the mass falls, so thrust over mass grows
+above a_m by the fraction `a_m Δt/c`: 0.8 percent per second for a_m = 30 m/s²
+and c = 3560 m/s.
 
 ## 7. Thrust in vacuum: three arcs
 
@@ -443,9 +467,10 @@ then the least throttle is reached and the acceleration grows again:
 | 2 | `min(m, m₁)` | `m₂ = τ_min F_v/a_m` | a_m | `(c/a_m) ln(min(m, m₁)/m₂)` if positive, else 0 |
 | 3 | `m₃ = min(m, m₂)` | 0 | `c/(T₃ − s)`, `T₃ = m₃/(τ_min ṁ)` | until cut-off |
 
-In arc 2, `m′ = −a_m m/c`. "No limit" is a large a_m: arc 1 then lasts to the end.
+In arc 2, `m′ = −a_m m/c`. "No limit" is a large a_m: arc 1 then lasts to the
+end.
 
-**Integrals.** For one arc, from its own start to s:
+**Integrals.** For one arc, from its own start to s, with `x = s/T₁`:
 
   constant thrust: l = c ln(T₁/(T₁ − s)), j = T₁ l − c s,
       p = T₁ j − c s²/2;                                            (7.1)
@@ -456,15 +481,30 @@ for p. An arc that starts at the time t₀ adds
 
   L += l,  J += j + t₀ l,  P += p + 2t₀ j + t₀² l.                 (7.3)
 
+Taken literally, (7.1) subtracts nearly equal numbers when the arc is short: p
+is of third order in x, and what it is made from is of first order. At x = 0.03,
+ten seconds of a burn that could last 330 s, single precision keeps three digits
+of p. Let R be the logarithm without its first two terms:
+
+  R = −ln(1 − x) − x − x²/2 = x³ Σ_{k≥0} x^k/(k + 3),               (7.4)
+  l = c(x + x²/2 + R),  j = cT₁(x²/2 + R),  p = cT₁²R,
+
+which is (7.1) again. The series is used for x < 0.1, with 16 terms; the first
+one left out is less than 10⁻¹⁶ of the first.
+
 **Duration for a velocity change** Δ: spend it arc by arc. In arc 1
-`s = T₁(1 − e^{−Δ/c})`, in arc 2 `s = Δ/a_m`, in arc 3 as in arc 1 with T₃.
+`s = T₁(1 − e^{−Δ/c})`, in arc 2 `s = Δ/a_m`, in arc 3 as in arc 1 with T₃. A Δ
+above 5c counts as 5c. It would leave less than `e^{−5}`, 1/148, of the mass,
+less than any stage weighs empty, and the acceleration has no bound where the
+mass ends. The duration for 5c is the longest that anything below uses.
+
 **Mass** after any of it: `m e^{−L/c}`, for every throttle history.
 
 ## 8. The best direction of thrust
 
 **Problem.** `r′ = v`, `v′ = g(r) + a(t) û`, with a(t) given. Choose û(t) to
-reach a radius, a speed, a flight-path angle and a plane in the least time. Since
-mass flows out all the time, least time is least propellant.
+reach a radius, a speed, a flight-path angle and a plane in the least time.
+Since mass flows out all the time, least time is least propellant.
 
 **Conditions** (Pontryagin). With the costates p_r, p_v,
 `ℋ = p_r·v + p_v·(g + a û) + const` is greatest for `û = p_v/|p_v|`, and
@@ -476,6 +516,9 @@ time. Scaled to a unit vector λ at some time t_λ,
 
   û(t) = w/|w|,  w = λ + λ′(t − t_λ),  λ′ ∝ −p_r.                  (8.2)
 
+(Should w pass through zero, it has no direction at that instant; the code then
+takes λ.)
+
 *Assumption 2: the place along the orbit is free.* A free component of the final
 position has a zero costate (transversality). Let θ̂ be the downrange horizontal
 at cut-off, r̂ the vertical there:
@@ -484,14 +527,14 @@ at cut-off, r̂ the vertical there:
 
 The tangent of the angle of the thrust above that horizontal is
 `(λ_r + λ′_r(t − t_λ))/λ_θ`, linear in time: the **linear tangent law**. Out of
-the plane the same holds with n for r̂. If the downrange position were prescribed,
-the denominator would be linear too (the bilinear law); with no condition on the
-position at all, λ′ = 0 and the direction is fixed.
+the plane the same holds with n for r̂. If the downrange position were
+prescribed, the denominator would be linear too (the bilinear law); with no
+condition on the position at all, λ′ = 0 and the direction is fixed.
 
 (4.19) of Wie, `tan φ = (1 − t/t_f) tan φ₀`, is the case in which also the final
 vertical velocity is free: then `p_v·r̂ = 0` at t_f, and the thrust ends
-horizontal. An insertion prescribes that velocity, and the thrust in general ends
-below or above the horizontal.
+horizontal. An insertion prescribes that velocity, and the thrust in general
+ends below or above the horizontal.
 
 **What uniform gravity costs.** With a gradient, `p_v″ = (∂g/∂r) p_v`, of the
 size `μ/r³`. Over a burn of T = 300 s, `μT²/r³ = 0.13`: the line bends by a few
@@ -503,22 +546,22 @@ those after staging:
 | Start: altitude, speed, angle above the horizontal | mass, thrust, c | optimum | this law |
 |---|---|---|---|
 | 65 km, 1800 m/s, 28° | 1450 t, 14.70 MN, 3560 m/s | 294.921 s | 294.925 s |
-| 60 km, 1600 m/s, 22° | 1450 t, 14.70 MN, 3560 m/s | 300.744 s | 300.755 s |
+| 60 km, 1600 m/s, 22° | 1450 t, 14.70 MN, 3560 m/s | 300.744 s | 300.756 s |
 | 65 km, 1800 m/s, 28° | 1450 t, 12.25 MN, 3560 m/s | 356.030 s | 356.041 s |
 | 80 km, 2400 m/s, 20° | 1000 t, 14.70 MN, 3700 m/s | 198.734 s | 198.735 s |
 
-The most it costs is 0.011 s, 45 kg of 1240 t of propellant. With `λ′ ⊥ λ` in
+The most it costs is 0.012 s, 48 kg of 1240 t of propellant. With `λ′ ⊥ λ` in
 place of (8.3) the second case takes 300.787 s. The exact condition on a sphere,
-`n·(v × p_v + r × p_r) = 0`, gives the optimum to the millisecond, but it couples
-λ′ to λ and slows the iteration of section 9 down. The numbers are round values
-chosen for the test, near public readings of Starship flights; they are not data
-of the vehicle.
+`n·(v × p_v + r × p_r) = 0`, gives the optimum to the millisecond, but it
+couples λ′ to λ and slows the iteration of section 9 down. The numbers are round
+values chosen for the test, near public readings of Starship flights; they are
+not data of the vehicle.
 
 ## 9. Orbit insertion by prediction and correction
 
-**Target.** Radius r_f, speed v_f, flight-path angle γ_f above the horizontal, and
-the plane with normal n; the flight goes along `n × r̂`. At one apsis of an orbit
-with the radius r_f here and r_a at the other apsis, `γ_f = 0` and
+**Target.** Radius r_f, speed v_f, flight-path angle γ_f above the horizontal,
+and the plane with normal n; the flight goes along `n × r̂`. At one apsis of an
+orbit with the radius r_f here and r_a at the other apsis, `γ_f = 0` and
 
   v_f² = 2μ r_a/(r_f(r_f + r_a)).                                  (9.1)
 
@@ -547,15 +590,16 @@ thrust given late.
 
 RK4 with 16 steps in each arc of section 7 that has a duration, on
 `(r′, v′) = (v, g(r) + a(s)û(s))` with the full gravity of the planet and û from
-(8.2) without expansion. Steps end where arcs end, because the acceleration has a
-kink there. This gives r_p, v_p. For the first case of the table 16 steps are 4 m
-and 0.08 m/s off, 32 steps 0.3 m and 0.005 m/s. The number of steps is
-fixed, so the error falls at least with T⁵ and vanishes as the burn ends.
+(8.2) without expansion. Steps end where arcs end, because the acceleration has
+a kink there. This gives r_p, v_p. The number of steps is fixed, so the error
+falls at least with T⁵ and vanishes as the burn ends: 3 m and 0.05 m/s for a
+burn of 290 s from the first state of section 8, 5 mm and 0.02 mm/s for half
+that duration.
 
 ### 9.3 Correction
 
-Wanted state at the predicted place: r̂ is the unit vector in the plane closest to
-r_p, `θ̂ = n × r̂`,
+Wanted state at the predicted place: r̂ is the unit vector in the plane closest
+to r_p, `θ̂ = n × r̂`,
 
   r_d = r_f r̂,  v_d = v_f(sin γ_f r̂ + cos γ_f θ̂),
   Δr = r_p − r_d,  Δv = v_p − v_d.                                  (9.4)
@@ -567,9 +611,11 @@ First-order corrections, from (9.3) with the change of gravity left out:
   v_go ← Lλ − Δv,  λ ← v_go/|v_go|,  T ← duration for |v_go|,      (9.5)
   δλ′_⊥ = b,  b = [Δr − (T − s̄)Δv]/H,                              (9.6)
 
-with s̄ and H for the new T. (9.6) wants the radial and the normal component of
-`λ′_⊥`, while (8.3) gives λ′ itself two components, x along r̂ and y along n. With
-`λ_r, λ_n, λ_θ` the components of λ, `(1 − λλᵀ)(x r̂ + y n)` has the components
+with s̄ and H for the new T. If v_go is zero, λ stays.
+
+(9.6) wants the radial and the normal component of `λ′_⊥`, while (8.3) gives λ′
+itself two components, x along r̂ and y along n. With `λ_r, λ_n, λ_θ` the
+components of λ, `(1 − λλᵀ)(x r̂ + y n)` has the components
 `(1 − λ_r²)x − λ_rλ_n y` and `−λ_rλ_n x + (1 − λ_n²)y`. The determinant is
 `1 − λ_r² − λ_n² = λ_θ²`, so
 
@@ -582,28 +628,41 @@ where it converges.
 
 - λ_θ² in (9.7) is not taken below 1/4. Thrust straight up cannot be turned
   toward up; near there the first-order gain means nothing.
-- |v_go| is not taken above 3 v_f. From rest on the pad an ascent needs about
-  1.3 v_f.
-- T is not taken below the freeze time (9.5).
+- T is not taken below the freeze time of section 9.4,
+- nor above the duration for 5c of section 7.
 
-And one that can: `|λ′| ≤ ω_m`, the greatest turning rate the vehicle can follow.
-If it acts at the solution, the radius gives way and the velocity is still met.
+And one that can: `|λ′| ≤ ω_m`. At the time t_λ the direction turns at the rate
+`|λ′_⊥|`, and never faster when λ′ ⊥ λ, so ω_m is about the greatest turning
+rate that the vehicle can follow. If this bound acts at the solution, the radius
+gives way and the velocity is still met: by 11 km from a state 79 s before the
+cut-off that is 50 km too low and climbs with 2° only.
 
-**Convergence.** The iteration is Newton's method with an approximate derivative,
-so the miss falls by a constant factor per pass. What the derivative leaves out is
-the bending of (8.2) at large turns, the turning of r̂ with the downrange position,
-and the gradient of gravity. In trials the factor was between 0.15 and 0.35 for a
-turn `|λ′|T` up to 1 rad, and 0.5 to 0.8 near 2 rad. From the staging states of
-section 8 the first solution takes 16 to 24 passes to a miss of centimetres.
-Afterwards the last solution is a very good start and two passes per call are
-enough. A start from which the vehicle falls back into the atmosphere (thrust over
-weight of 0.5 at 1800 m/s) does not converge, and the reported miss says so.
+**Convergence.** The iteration is Newton's method with an approximate
+derivative, so the miss falls by a constant factor per pass. What the derivative
+leaves out is the bending of (8.2) at large turns, the turning of r̂ with the
+downrange position, and the gradient of gravity. The factor grows with the turn
+`|λ′|T`: 0.28 at 1.1 rad, 0.43 at 1.6 rad, 0.65 at 2.2 rad. From the staging
+states of section 8 the first solution takes 12 to 20 passes to a miss of
+centimetres. Afterwards the last solution is a very good start and two passes
+per call are enough.
 
-**First guess.** λ along `v_d − v` with r̂ from the present position, λ′ = 0.
+*Where it works.* 1000 random starts at 55 to 110 km, 1000 to 4000 m/s, 0 to 50°
+above the horizontal and up to 2° out of the plane, with a thrust over weight of
+0.7 to 2, an acceleration limit of 25 to 60 m/s² and circular orbits at 150 to
+400 km: 995 ended within 24 m, 0.5 m/s and 0.01° of the target, with 24 passes
+in the first call, two in later ones and one call per second. The other five
+start fast and flat (above 2700 m/s, below 8°) for orbits above 340 km. Their
+`|λ′|T` is above 6 rad; two of them still ended within 36 m. The law fails where
+a coast is due, which it does not have: near orbital speed far below the orbit.
+A start with too little thrust, which falls back into the air, fails too. In
+every case the reported miss shows it.
+
+**First guess.** λ along `v_d − v` with r̂ from the present position, or along
+v_d if nothing is missing; λ′ = 0; t_λ = t.
 
 **From call to call.** The pair (λ, λ′) and the time to which λ refers describe
-the direction for all t. A new call has another s̄. The same directions referred to
-the new time t + s̄ are
+the direction for all t. A new call has another s̄. The same directions referred
+to the new time t + s̄ are
 
   w = λ + λ′(t + s̄ − t_λ),  λ ← w/|w|,  λ′ ← λ′/|w|,               (9.8)
 
@@ -613,12 +672,12 @@ stored solution stays a solution and the miss stays zero.
 ### 9.4 The last seconds
 
 (9.5) divides by `L ≈ aT`, (9.6) by `H ≈ aT³/12`. An error of 10 m in the
-position asks for a turn of the thrust by `δλ′ T = 120/(aT²)`: 0.02 rad with
-a = 60 m/s² and T = 10 s, 2 rad with T = 1 s. No position can be corrected in the
-last seconds, and trying makes the thrust swing. So:
+position asks for a turn of the thrust by `δλ′ T = 120/(aT²)`. With 60 m/s² that
+is 0.02 rad for T = 10 s and 2 rad for T = 1 s. No position can be corrected in
+the last seconds, and trying makes the thrust swing. So:
 
-- For `T ≤ T_f` (the **freeze time**, an input; about 10 s) λ and λ′ stay as they
-  are. The direction keeps turning along (8.2).
+- For `T ≤ T_f` (the **freeze time**, an input; about 10 s) λ and λ′ stay as
+  they are. The direction keeps turning along (8.2).
 - Only the cut-off time is updated, from the orbital energy
   `ℰ = v²/2 − μ/r`, which sets the semi-major axis. The predictor gives
   (r_p, v_p) for the present T, and thrust changes the energy at the rate
@@ -626,36 +685,88 @@ last seconds, and trying makes the thrust swing. So:
 
     T ← T + (ℰ_f − ℰ_p)/(a(T) û(T)·v_p),  ℰ_f = v_f²/2 − μ/r_f,    (9.9)
 
-  held between 0 and T + T_f, and left out if the denominator is not positive.
-- The burn ends at T = 0. The command carries the cut-off time, so whoever
-  integrates the flight can stop at it and not at the next call.
+  none of which adds more than T_f. T stays between 0 and the duration for 5c.
+  A step is left out if the denominator is not positive (thrust against the
+  flight).
+- If thrust is lost and T grows beyond T_f again, the next call steers again.
 
-J2 is left out of ℰ. It changes the energy by the same amount at the target and at
-a point some metres away from it.
+J2 is left out of ℰ. It changes the energy by the same amount at the target and
+at a point some metres away from it.
 
-**What error remains.** The model that matters is the thrust. If it is off by the
-fraction ε,
+### 9.5 One call
+
+The memory is a phase, the steering (λ, λ′, t_λ) and the time of the cut-off
+t_c. At the time t:
+
+1. *Start* (first call): the first guess, T from `|v_go|`. Otherwise
+   `T = t_c − t`, held between 0 and the duration for 5c.
+2. T = 0, or the phase is *Finished*: the engines are off. The phase is
+   *Finished* from now on, t_c stays (t_c = t in the first call), and the
+   direction is û(t_c) at rest. The engines are not lit again, whatever the
+   state.
+3. T > T_f: refer the steering to t + s̄ (9.8), then N times predict (9.2) and
+   correct (9.3), N = `first_iterations` in the first call and `iterations`
+   later. The phase is *Steering*.
+4. T ≤ T_f: the two steps of (9.9). The phase is *Frozen*, or *Finished* if they
+   end at T = 0.
+
+Then `t_c = t + T`, the direction and its rate are û(t) and û′(t) of (8.2), the
+throttle is `(m a_m + p_a A_e)/F_v` held in the throttle range, and the attitude
+follows by section 4 with the n of the target. The reported miss is that of the
+last prediction. *The engines have to stop at t_c*, not at the next call: a
+delay of δ adds the speed aδ.
+
+### 9.6 What error remains
+
+The model that matters is the thrust. If it is off by the fraction ε,
 
 - the speed is off by at most `ε a δ`, where δ is the time from the last call to
   the cut-off: 0.03 · 60 · 1 = 1.8 m/s for calls once per second. Calling more
   often near the end shrinks it in proportion;
 - the radius is off by at most about `ε a T_f²/2` times the radial share of the
   thrust. Before the freeze every call starts from the measured state and the
-  error does not add up.
+  error does not add up;
+- the energy, and with it the semi-major axis, is right to the first of these
+  two. A radius error Δr therefore comes with the speed error `−(μ/r²)Δr/v`.
 
-An engine that fails changes `EngineCapability` at the next call. Nothing else is
-needed.
+An engine that fails changes `EngineCapability` at the next call. Nothing else
+is needed. If it fails when the direction is frozen, the burn takes ΔT longer,
+and gravity less the centrifugal acceleration, `g − v²/r`, has that much more
+time.
+
+In the arc of held acceleration guidance counts on a_m, but the throttle is held
+over a period while the mass falls. The speed is then off by up to
+`a_m² δ²/(2c)`, 0.17 m/s for 35 m/s² and one second.
+
+Flights from the first state of section 8 with J2, T_f = 10 s, one call per
+second, no acceleration limit unless stated, as measured in the tests:
+
+| Flight | radius | speed | angle |
+|---|---|---|---|
+| exact model | −1 mm | −10⁻⁶ m/s | −2·10⁻⁶ ° |
+| thrust and mass flow +3 % | −8.3 m | +0.37 m/s | +0.005° |
+| thrust +3 %, mass flow right | −6.7 m | +1.30 m/s | +0.003° |
+| thrust and mass flow −3 % | +7.2 m | −0.56 m/s | −0.002° |
+| thrust −3 %, mass flow right | +8.1 m | −0.44 m/s | −0.003° |
+| one of six engines lost after 0, 60, 150 or 270 s | < 1 mm | < 10⁻⁶ m/s | < 10⁻⁶ ° |
+| one of six lost after 290 s, 5 s before the end | +13 m | −0.015 m/s | −0.006° |
+| four of six lost after 286 s, 9 s before the end | +1 mm | −10⁻⁵ m/s | +3·10⁻⁶ ° |
+| ±10 m of noise in each coordinate, thrust and flow −3 % | +11 m | | |
+| 1250 t, acceleration limit 30 m/s², three arcs | −0.8 m | +0.001 m/s | 2·10⁻⁴ ° |
+
+With T_f = 1 s in place of 10 s the noise swings the thrust at the full 2°/s
+that it was allowed.
 
 ## 10. Slew about the eigenaxis
 
 Two attitudes q₀ and q₁ at rest differ by one rotation about one axis (Euler),
-`q_e = q₀* ⊗ q₁ = (cos(θ_f/2), ê sin(θ_f/2))`. The axis ê has the same components
-in both frames. `q_e` and `−q_e` are the same rotation, about ê by θ_f and about
-−ê by `2π − θ_f`. Taking the one with a scalar part that is not negative gives
-the short way, `θ_f = 2 atan2(|e|, q_e0) ≤ π`. Near a half turn both ways are
-equally long and rounding would choose. A flip after staging has to go the
-intended way round, so a second constructor takes an axis a in body components
-and picks the sign with `e·a ≥ 0`, even if that is the long way.
+`q_e = q₀* ⊗ q₁ = (cos(θ_f/2), ê sin(θ_f/2))`. The axis ê has the same
+components in both frames. `q_e` and `−q_e` are the same rotation, about ê by
+θ_f and about −ê by `2π − θ_f`. Taking the one with a scalar part that is not
+negative gives the short way, `θ_f = 2 atan2(|e|, q_e0) ≤ π`. Near a half turn
+both ways are equally long and rounding would choose. A flip after staging has
+to go the intended way round, so a second constructor takes an axis a in body
+components and picks the sign with `e·a ≥ 0`, even if that is the long way.
 
 The command turns about ê by an angle θ(t) that rises from 0 to θ_f:
 
@@ -663,26 +774,27 @@ The command turns about ê by an angle θ(t) that rises from 0 to θ_f:
 
 in commanded-frame components. For `|θ″| ≤ A` and `|θ′| ≤ W` the quickest θ
 speeds up with A, coasts at W, and slows down with −A (a double integrator with
-bounded acceleration and speed). With `t_r` the duration of each ramp and t_f that
-of the whole,
+bounded acceleration and speed). With `t_r` the duration of each ramp and t_f
+that of the whole,
 
   θ_f ≥ W²/A:  t_r = W/A,        t_f = θ_f/W + W/A,
   θ_f < W²/A:  t_r = √(θ_f/A),   t_f = 2t_r.                        (10.2)
 
 The two agree at `θ_f = W²/A`. The peak rate is `A t_r`. For t up to t_r,
 `θ = At²/2`; then `θ = A t_r(t − t_r/2)`; in the last ramp
-`θ = θ_f − A(t_f − t)²/2`. Before the start the command holds q₀, after the end q₁.
+`θ = θ_f − A(t_f − t)²/2`. Before the start the command holds q₀, after the end
+q₁.
 
 Wie (§7.3.4) lets a saturated feedback produce the same three phases. Here the
 command is given in time, and the feedback of `attitude_control` follows it with
 ω and α fed forward.
 
-*Assumptions.* The limits A and W are those of the vehicle about the axis ê: A is
-torque over inertia, W for example what propellant or crew tolerate. The torque is
-`Jα + ω × Jω`; about an axis that is not a principal axis it has a part across ê.
-This path is not the quickest a rigid body can do (Wie, Problem 7.11), but its
-whole course is known beforehand. Both attitudes are at rest; a vehicle that still
-turns when the slew begins leaves an error to the feedback.
+*Assumptions.* The limits A and W are those of the vehicle about the axis ê: A
+is torque over inertia, W for example what propellant or crew tolerate. The
+torque is `Jα + ω × Jω`; about an axis that is not a principal axis it has a
+part across ê. This path is not the quickest a rigid body can do (Wie, Problem
+7.11), but its whole course is known beforehand. Both attitudes are at rest; a
+vehicle that still turns when the slew begins leaves an error to the feedback.
 
 ## 11. Named constants and choices
 
@@ -696,8 +808,9 @@ defaults.
 | `ARRIVAL_TOLERANCE_IN_EPSILONS` | 8 | section 5.4 |
 | `STEPS_PER_ARC` | 16 | section 9.2 |
 | `LEAST_DOWNRANGE_SHARE` | 1/4 | the least λ_θ² in (9.7): thrust 60° above the horizontal |
-| `LARGEST_VELOCITY_RATIO` | 3 | bound on `|v_go|/v_f` |
 | `CUTOFF_NEWTON_STEPS` | 2 | (9.9): quadratic convergence from an error of a few percent |
+| `LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY` | 5 | section 7: a mass ratio of 148 |
+| `SERIES_BOUND`, `SERIES_TERMS` | 0.1, 16 | (7.4) |
 
 ## 12. Interface
 
@@ -709,9 +822,12 @@ launch_azimuths(planet, position [m], orbital_speed [m/s], inclination [rad])
      LaunchAzimuth { inertial_azimuth, relative_azimuth [rad, 0..2 pi),
                      relative_speed [m/s], orbit_normal }
 attitude_along(direction, direction_rate [1/s], plane_normal) -> AttitudeCommand
+LinearTangent { vector, slope [1/s], reference_time [s] }            Eq. (8.2)
+  .direction(t), .direction_and_rate(t), .referred_to(t)             Eq. (9.8)
 
 LoadLimits::new(largest_dynamic_pressure [Pa], dynamic_pressure_fade [Pa],
                 largest_acceleration [m/s^2], throttle_fade [-])
+smooth_minimum(a, b, width)                                          Eq. (6.5)
 limited_throttle(limits, engines, mass, ambient_pressure, dynamic_pressure)
   -> ThrottleCommand { throttle, acceleration_limit_holds }
 
@@ -720,17 +836,21 @@ AscentProgram::new(downrange_azimuth [rad], pitch_over_speed [m/s],
   pitch: GravityTurn { kick_angle [rad] } or Table(angle [rad] over speed [m/s])
 AscentMemory::on_the_pad(time) ; fields phase, direction, time
 atmospheric_ascent(program, engines, planet, navigation, memory)
-  -> (AscentCommand { attitude, direction, direction_rate, throttle }, memory)
+  -> (AscentCommand { attitude, direction, direction_rate,
+                      throttle: ThrottleCommand }, memory)
 
 ThrustProfile::new(engines, mass, largest_acceleration)
   .integrals(T) -> ThrustIntegrals { velocity_change L, first_moment J,
-                                     second_moment P }
-  .duration_for(velocity_change), .mass_after(T), .acceleration(T)
+                                     second_moment P; .mean_time(), .spread() }
+  .duration_for(velocity_change), .longest_duration(), .mass_after(T),
+  .acceleration(t), .arc_duration(arc, T), .arc_acceleration(arc, s)
 InsertionTarget::new(radius, speed, flight_path_angle, plane_normal)
 InsertionTarget::at_apsis(planet, radius, opposite_radius, plane_normal)
 InsertionSettings::new(largest_acceleration, largest_turn_rate, freeze_time,
                        first_iterations, iterations)
-InsertionMemory::start()
+InsertionMemory::start() ; fields phase, steering, cutoff_time
+predicted_cutoff(planet, profile, steering, t, position, velocity, T)
+  -> (position, velocity)
 orbit_insertion(target, settings, engines, planet, navigation, memory)
   -> (InsertionCommand { attitude, direction, direction_rate, throttle,
         engine_on, time_to_go, cutoff_mass, position_miss, velocity_miss },
@@ -739,11 +859,14 @@ orbit_insertion(target, settings, engines, planet, navigation, memory)
 EigenaxisSlew::new(start_time, from, to, largest_rate, largest_acceleration)
 EigenaxisSlew::about(start_time, from, to, body_axis, largest_rate,
                      largest_acceleration)
-  .duration(), .command(time) -> AttitudeCommand
+  fields axis, angle, ramp_duration, duration, ... ; .command(time)
+  -> AttitudeCommand
 ```
 
 Constructors reject what is not finite, not positive, or out of range. The laws
-themselves do not fail.
+themselves do not fail. If navigation delivers numbers that are not finite, so
+does the law, in the command and in the memory; since it is a pure function, the
+caller can drop both and go on with the memory of the last good call.
 
 ## 13. Tests
 
@@ -756,36 +879,49 @@ retrograde orbits and the southern hemisphere; both solutions have the speed
 on the pad and the ground in level flight; ω equals the finite difference of the
 quaternion, also for a direction out of the plane; vertical flight is regular.
 
-*Atmospheric ascent.* Vertical flight against (5.5); the turn against (5.6)–(5.8)
-on a planet so large that it is flat; the time v₀/g of (5.9) for several thrusts
-and kicks; the turning rate within ω_m always; (5.3) against the finite difference
-of the direction along a flight over the rotating Earth, and with 2Ω × v_a in its
-place a visible error; a whole turn with J2, rotation, drag and mass flow against
-an independent integration (SciPy, DOP853); no angle of attack in the gravity
-turn; a pitch table followed; zero velocity on the pad; vertical flight; a turned
-inertial frame turns the command and nothing else.
+*Atmospheric ascent.* Vertical flight against (5.5); the turn against
+(5.6)–(5.8) on a planet so large that it is flat; the time v₀/g of (5.9) for
+several thrusts and kicks, in wind too; the turning rate within ω_m always;
+(5.3) against the finite difference of the direction along a flight over the
+rotating Earth, and with 2Ω × v_a in its place a visible error; a whole turn
+with J2, rotation, drag and mass flow against an independent integration (SciPy,
+DOP853); no angle of attack in the gravity turn; a pitch table followed; zero
+velocity on the pad; vertical flight; a turned inertial frame turns the command
+and nothing else.
 
-*Throttle.* q stays below q_m in flight; thrust over mass stays below a_m; (6.5) is
-below the minimum, meets it at w, and has a continuous slope; full throttle well
-below both limits; the report when a_m needs less than the least throttle.
+*Throttle.* q stays below q_m in flight; thrust over mass stays below a_m; (6.5)
+is below the minimum, meets it at w, and has a continuous slope; full throttle
+well below both limits; the report when a_m needs less than the least throttle.
 
-*Arcs.* The integrals against numerical quadrature across all three arcs; duration
-and velocity change are inverse; acceleration is continuous where arcs meet.
+*Arcs.* The integrals against numerical quadrature across all three arcs; for
+x = 10⁻³ to 10⁻¹² against the first two terms of their expansions, and in single
+precision against double; duration and velocity change are inverse; no burn is
+longer than that for 5c; acceleration is continuous where arcs meet.
 
-*Insertion.* The converged solution meets the five conditions; (9.8) keeps the
-direction; flights to 200 km from the states of section 8 end at the target, with
-orbital elements checked with `cosmos_astrodynamics`; with the thrust 3 percent
-high and low, with one of six engines lost at several times, with a plane error,
-with an acceleration limit; burn time against the optimum of section 8: never
-below it, at most 0.02 s above; the commanded rate stays small to the end; a
-turned frame turns the result.
+*Insertion.* The converged solution meets the five conditions and λ′ has no
+downrange component; (9.8) keeps the direction; the prediction against a fine
+integration; flights to 200 km from the states of section 8 end at the target,
+with orbital elements that `cosmos_astrodynamics` turns back into the state;
+every row of the table in section 9.6, with the bounds derived there; a plane
+error; an elliptic orbit and a flight-path angle that is not zero; 40 random
+starts; burn time against the optimum of section 8: never below it, at most 0.02
+s above; the commanded rate stays small to the end; a bound on `|λ′|` costs
+height and not velocity; no burn after the end; a turned frame turns the result.
+
+*The whole flight.* From a pad at 26° north through staging to a circular orbit
+at 200 km and 30°, on both azimuths, into the plane of the launch and into the
+one through the staging point: the limits hold on the way, the orbit is reached,
+and the second plane costs less propellant.
 
 *Slew.* q₀ and q₁ at the ends, at rest; rate and acceleration within the limits;
-θ′ and θ″ are the derivatives of θ; angles from 10⁻⁹ to π; both ways round a half
-turn; no slew when the attitudes are equal or differ in sign only.
+θ′ and θ″ are the derivatives of θ; angles from 10⁻⁹ to π; both ways round a
+half turn; no slew when the attitudes are equal or differ in sign only.
 
-*Extremes.* No input that the constructors accept gives a value that is not
-finite.
+*Extremes.* Random input over many orders of magnitude (thrust over mass 0.01 to
+1000 m/s², c from 300 m/s to 50 km/s, from half a planet's radius to 20, the
+pad, vacuum, times that repeat or run backward), in both precisions: every
+output is finite, every direction and quaternion has length one, every throttle
+lies in the range of the engines.
 
 ## 14. Not covered
 
@@ -808,20 +944,20 @@ finite.
   site, node and equator gives `cos δ = cos β/sin i` for the angle δ in the
   equator between node and site. By (2.41b) the left side is already
   `cos i/cos L`. Not used here.
-- **Humble (2.61)–(2.63), p. 70.** `−g cos γ/v` is the rate at which gravity turns
-  the velocity in inertial space. Relative to the local horizontal the rate is
-  `−(g/v − v/r) cos γ`. Adding (2.63), `−v cos γ/r`, to (2.62) counts the turning
-  of the horizontal with the wrong sign: in a circular orbit the angle would fall
-  at `2v/r`, where it is constant.
+- **Humble (2.61)–(2.63), p. 70.** `−g cos γ/v` is the rate at which gravity
+  turns the velocity in inertial space. Relative to the local horizontal the
+  rate is `−(g/v − v/r) cos γ`. Adding (2.63), `−v cos γ/r`, to (2.62) counts
+  the turning of the horizontal with the wrong sign: in a circular orbit the
+  angle would fall at `2v/r`, where it is constant.
 - **Wie p. 283** calls γ₀ in (4.19) the initial flight-path angle. It is the
-  initial angle of the thrust, φ(0) by the equation itself. The law is the special
-  case described in section 8.
-- **Wie p. 283** concludes from a zero angle of attack that `N = D = 0`. The drag
-  at zero angle of attack is not zero; (4.21a) leaves it out. (4.21b) is right
-  with drag, because drag is along the path.
+  initial angle of the thrust, φ(0) by the equation itself. The law is the
+  special case described in section 8.
+- **Wie p. 283** concludes from a zero angle of attack that `N = D = 0`. The
+  drag at zero angle of attack is not zero; (4.21a) leaves it out. (4.21b) is
+  right with drag, because drag is along the path.
 - **Zipfel (8.30), (8.31), p. 280.** The time constant of the throttle loop is
-  `m/(ρV G_q G_F)`, not `2m/(ρV G_q G_F)`: the change of `ρV²/2` with V is ρV, not
-  ρV/2. His loop is twice as fast as designed.
+  `m/(ρV G_q G_F)`, not `2m/(ρV G_q G_F)`: the change of `ρV²/2` with V is ρV,
+  not ρV/2. His loop is twice as fast as designed.
 - **Zipfel (10.110), p. 444.** The transition matrix is garbled in the scan. Not
   used here.
 

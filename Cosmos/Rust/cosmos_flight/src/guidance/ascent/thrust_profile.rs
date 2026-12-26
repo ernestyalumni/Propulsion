@@ -14,7 +14,8 @@ pub const LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY: f64 = 5.0;
 /// from a series, Eq. (7.4), because the closed forms lose their leading
 /// digits.
 pub const SERIES_BOUND: f64 = 0.1;
-/// Terms of that series. The first one left out is 0.1^16 of the first one.
+/// Terms of that series. The first one left out is less than 0.1^16 of the
+/// first one.
 pub const SERIES_TERMS: usize = 16;
 
 /// The acceleration that thrust will give, as a function of time only.

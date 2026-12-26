@@ -1,0 +1,80 @@
+{
+  "module": "cosmos_flight::guidance::ascent",
+  "derivation": "documents/derivations/AscentGuidance.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": ["4.9", "4.10", "4.19", "4.21a", "4.21b"],
+      "printed_pages": "280-284",
+      "supports": "speed and height of a vertical ascent; the gravity turn without angle of attack; the linear tangent law with a free final vertical velocity, a special case of the one used here"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/007-7-rotational-maneuvers-and-attitude-control.md",
+      "equations": ["7.85", "7.86a", "7.87a"],
+      "printed_pages": "435",
+      "supports": "a turn about the eigenaxis that speeds up, coasts at a limited rate and slows down"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": ["4-15", "4-16", "4-23"],
+      "printed_pages": "107-110",
+      "supports": "equations of motion of a planar ascent with thrust, drag and gravity; the acceleration is greatest just before the cut-off, the reason for a limiter"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0077.md",
+      "equations": ["2.41a", "2.41b", "2.41c", "2.42"],
+      "printed_pages": "57",
+      "supports": "launch azimuth from inclination and latitude, and its correction for the rotation of the Earth; the signs of (2.41a) and equation (2.42) are wrong as transcribed and are rederived in the note"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0090.md",
+      "equations": ["2.61", "2.62", "2.63"],
+      "printed_pages": "70",
+      "supports": "turning rate of the velocity in a gravity turn; the note says why (2.63) must not be added to it as printed"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0092.md",
+      "equations": ["2.64"],
+      "printed_pages": "72",
+      "supports": "linear tangent steering, and the end of the steering shortly before the cut-off"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["8.28", "8.30", "8.31", "8.32"],
+      "printed_pages": "279-284",
+      "supports": "thrust against throttle and ambient pressure; a throttle loop on dynamic pressure, whose time constant is a factor of two too long and is rederived in the note"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["10.104", "10.108", "10.112", "10.115"],
+      "printed_pages": "442-446",
+      "supports": "guidance from optimal control with gains that grow without bound as the time to go vanishes; compared with, not used"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19740004402",
+      "title": "Unified powered flight guidance, T. J. Brand, D. W. Brown, J. P. Higgins, NASA-CR-134149, 1973",
+      "accessed": "2026-12-25",
+      "supports": "predictor-corrector insertion of the Space Shuttle: thrust integrals, steering direction referred to the mean time of the thrust, steering no longer computed near the cut-off"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20180002035",
+      "title": "Powered Explicit Guidance Modifications & Enhancements for Space Launch System Block-1 and Block-1B Vehicles, P. Von der Porten, N. Ahmad, M. Hawkins, T. Fill, AAS 18-136, NASA, 2018",
+      "accessed": "2026-12-25",
+      "supports": "the same law with its assumptions named: the slope perpendicular to the steering direction as a choice, no downrange component when the downrange position is free; phases of constant thrust and of constant acceleration"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19680010980",
+      "title": "Guidance, flight mechanics and trajectory optimization. Volume 8 - Boost guidance equations, G. E. Townsend, A. S. Abbott, R. R. Palmer, NASA-CR-1007, 1968",
+      "accessed": "2026-12-25",
+      "supports": "the bilinear tangent law of the calculus of variations and its reduction to the linear one"
+    }
+  ]
+}
