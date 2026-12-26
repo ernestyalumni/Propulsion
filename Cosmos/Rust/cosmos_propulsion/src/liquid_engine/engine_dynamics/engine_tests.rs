@@ -352,6 +352,29 @@ fn a_shaft_alone_follows_its_closed_forms()
   }
 }
 
+/// Note, section 3: a dome that has just been filled has the pressure behind
+/// its injector, so that nothing jumps when injection begins.
+#[test]
+fn a_dome_begins_to_inject_at_the_pressure_behind_it()
+{
+  let model = gas_generator();
+  let steady = at_design(&model);
+  let before = steady.instant().unwrap();
+  let mut state = steady.state().to_vec();
+  let first = model.shafts.len() + model.lines.len();
+  for (k, line) in model.lines.iter().enumerate()
+  {
+    state[first + k] = line.priming_mass(
+      model.pumps[line.pump].density, before.lines[k].back_pressure);
+  }
+  let now = model.evaluate(steady.flags(), steady.openings(), &state).unwrap();
+  for line in &now.lines
+  {
+    close(line.dome_pressure, line.back_pressure, 1.0e-9);
+    assert!(line.injected_flow < 1.0e-3 * line.flow_rate);
+  }
+}
+
 #[test]
 fn a_supply_needs_a_place_and_a_program_a_valve_for_each_line()
 {

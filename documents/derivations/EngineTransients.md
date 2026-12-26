@@ -836,7 +836,8 @@ the slowest eigenvalue against the decay of a record on both sides of the corner
 (§11); the time constant of (11.1) within 5 % of −1/λ, and the same for twice the
 duration; a start from rest reaches the balance, for both engines; the same
 start twice gives the same bits; a start without igniter leaves unburnt mass, no
-enthalpy and no pressure, and injects nothing before a dome is full; shut valves
+enthalpy and no pressure, and injects nothing before a dome is full; a dome that
+has just been filled has the pressure behind its injector; shut valves
 pass nothing and leave full domes; refusals of the constructors.
 *Outside.* The steady state against `cycle` is the outside check of the
 equations; the eigenvalues were compared with NumPy 2.5.5 on the same matrices

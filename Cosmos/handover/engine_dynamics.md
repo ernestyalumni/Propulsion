@@ -19,7 +19,7 @@ test the equations and predict no real engine.
 
 ## State
 
-Works. 35 tests pass, the example runs both engines from rest through a start, a
+Works. 36 tests pass, the example runs both engines from rest through a start, a
 steady run and a shutdown. From `Cosmos/Rust`:
 
 ```
@@ -51,7 +51,7 @@ Checks behind these numbers:
 - Mass and gas energy are kept to 1e-9 of what flowed through a start and stop.
 - The method converges with order 2; an explicit Runge-Kutta run at 2
   microseconds agrees to 1e-3 of the scales.
-- Six or more signs and factors were changed one at a time (list below), and a
+- Fourteen signs and factors were changed one at a time (list below), and a
   test failed for each.
 
 Mutations that a test caught: sign of the enthalpy a turbine takes out; tank
@@ -60,14 +60,16 @@ dissipation; wall temperature left out of the jacket heat flow; 0.1 % of the
 injected flow lost from a dome; valve loss as 1/opening instead of its square;
 sign of the datum of the inert gas; 10 % on the turbine radius; one power of the
 sound speed in the dome compliance; the time term of the integrator; 1.2 for
-the exponent 0.8 of the heat flux; area under a response. One was **not**
-caught at first: the priming mass without the effect of the back pressure (it
-moves the instant of priming by less than a step). The test that an empty dome
-injects nothing was added then, but that mutation was not run again.
+the exponent 0.8 of the heat flux; twice the area under a response; the priming
+mass without the back pressure.
+
+One change is **not** caught: leaving the back pressure out only in
+`Simulation::until_full`, which finds the instant a dome is full. It moves that
+instant by about 1e-4 of the filling time and nothing else.
 
 ## How to run and test
 
-As above. The tests take about 6 s in a debug build, the example about 25 s of
+As above. The tests take 5 to 16 s in a debug build, the example about 25 s of
 processor time in release. After the comment lines are removed, the output of the
 example is a TSV table of the history.
 
@@ -122,7 +124,7 @@ For a flight model, the number `FlightEngine.throttle_time_constant` is what
 
 ## What was tried and failed
 
-- Weak spin gas (a tenth of the present areas) on the full-flow engine: it
+- Weak spin gas (a fifteenth of the present areas) on the full-flow engine: it
   windmills and never lights. The present sequence was found by trying random
   ones. Many others reach the balance, but with hundreds of flameouts.
 - The integrator without the time derivative: water hammer 5 % too high.
@@ -144,7 +146,7 @@ For a flight model, the number `FlightEngine.throttle_time_constant` is what
    ignition are those edges and not measured flame limits.
 3. With only the two power valves, the full-flow engine cannot be throttled below
    0.585 of its pressure: at an opening of 0.134 the oxygen-rich preburner passes
-   300 K. Real engines throttle to 40 %. Moving the main valves too was not tried.
+   300 K. Raptor has been shown at 40 % (`documents/derivations/EngineCycles.md`). Moving the main valves too was not tried.
 4. After a shutdown the gas gets as cold as 80 K. Condensation and heat from the
    walls are not modeled; those temperatures mean nothing.
 5. Priming is a fill volume. Two-phase flow, chill-down and the vapor in front of
