@@ -652,12 +652,12 @@ mod tests
     assert!(found.stops && (found.stop_height - 70.0).abs() < 1e-6);
   }
 
-  /// 1000 kg behind 550 m^2 at orbital speed near the ground: the drag changes
-  /// the speed a thousand times faster than the steps of the turn can follow.
+  /// 1000 kg behind 550 m^2 at 7.5 km/s near the ground of Mars: in one step of
+  /// the turn the drag would stop them sixteen times over.
   #[test]
   fn a_prediction_that_blows_up_does_not_stop()
   {
-    let world = World::earth();
+    let world = World::mars();
     let site = world.site(0.5, -2.0);
     let engine =
       EngineCapability::new(7.0e6, 3.9, 2100.0, 0.4, 1.0).unwrap();
@@ -665,18 +665,28 @@ mod tests
       engine, engine, 0.0, 0.6, 0.6, 4.0, 0.0,
       CrossflowDrag::new(550.0, 60.0).unwrap(), 0.0, 2.0).unwrap();
     let up = site.up;
-    let body = Body {
-      time: 0.0,
-      position: add_scaled(&site.position, 20.0, &up),
-      velocity: scale(&up, -7500.0),
-      mass: 1000.0,
-      quaternion: attitude_from_nose(&[up[1], -up[0], 0.0], &up),
-    };
-    let found = predict_landing_burn(
-      &burn, &world.planet, &world.atmosphere, &site,
-      &body.navigation(&world));
-    assert!(!found.stops, "{found:?}");
-    assert!(landing_ignition(&found, 7500.0, 10.0));
+    let mut without_height = 0;
+    for lean in 0..60
+    {
+      let nose = add_scaled(&[up[1], -up[0], 0.0], 0.05 * lean as f64, &up);
+      let body = Body {
+        time: 0.0,
+        position: add_scaled(&site.position, 20.0, &up),
+        velocity: scale(&up, 7500.0),
+        mass: 1000.0,
+        quaternion: attitude_from_nose(&nose, &up),
+      };
+      let found = predict_landing_burn(
+        &burn, &world.planet, &world.atmosphere, &site,
+        &body.navigation(&world));
+      if !found.stop_height.is_finite()
+      {
+        without_height += 1;
+        assert!(!found.stops, "{lean} {found:?}");
+        assert!(landing_ignition(&found, 1.0, 10.0));
+      }
+    }
+    assert!(without_height > 10, "{without_height}");
   }
 
   #[test]

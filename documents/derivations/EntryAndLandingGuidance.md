@@ -326,8 +326,9 @@ is not used to steer, because the heat shield and the trim decide it.
 The predictor integrates (3.1) in inertial vectors from the present state with
 classical RK4 and with `sin σ = 0`: the vertical part `l cos σ` of the lift is
 kept, the lateral part, whose sign alternates, is left out. Its unknown is
-`x = cos σ`, held for the rest of the entry. A seventh component integrates the
-heat flux (4.4).
+`x = cos σ`, held for the rest of the entry except where the limits of section 5.4
+ask for more lift: at the beginning of every step the predictor takes the greater of
+`x` and `x_l` of (5.3) for that step. A seventh component integrates the heat flux (4.4).
 
 The step is chosen from the drag, so that each step loses the same fraction of
 the speed, and is limited where there is no drag:
@@ -361,7 +362,7 @@ have no range. They count as *too long*, whatever ground they covered.
 `x` for every flight that ends by the first two ways, and flights that skip lie
 above all of those. For the glide this is (4.7). In general it is an observation
 from integrations over the whole interval, which the tests repeat for Earth and
-for Mars.
+for Mars, with the rule of section 5.4 and without it.
 
 ### 5.2 The range that is left
 
@@ -434,8 +435,21 @@ equation of a critically damped oscillator with a time constant `τ_l`,
 ```
 
 With equality, `y = [y_0 + (ẏ_0 + y_0/τ_l) t] e^(−t/τ_l)`, which never becomes negative when
-`−ẏ_0 ≤ y_0/τ_l`. The vertical part of (3.1) for the inertial velocity, with `v_h` its
-horizontal part, is `ḧ = ½ρV² l x − g + v_h²/r`. So the command has to satisfy
+`−ẏ_0 ≤ y_0/τ_l`. The altitude changes at `ḣ = n̂·v⃗`, with `n̂` the normal of the ellipsoid;
+the ground moves at right angles to it, so the inertial velocity will do. (The direction from the
+planet's centre will not: at 7.5 km/s it is wrong by up to 25 m/s on Earth and 44 m/s on Mars.) The
+vertical part of (3.1), with `v_h` the horizontal part of the inertial velocity, `L = ½ρV² l` and
+`D = ½ρV² d`, is
+
+```text
+ḧ = L x cos γ − D sin γ − g + v_h²/r .
+```
+
+While the vehicle sinks, what the inclination adds to the level case is
+`D sin|γ| − L x (1 − cos γ)`, which is upward as long as `d/l > x tan(|γ|/2)`: always for
+`l/d = 0.4`. It is gone when the path levels out, which is where the limit is met. So the rule
+does not count on it, and what it adds makes `ÿ` greater than required, as the inequality
+allows. (A rule that counted on it let a dive on Mars go 1.2 km deeper.) The command has to satisfy
 
 ```text
 x ≥ x_l = [g − v_h²/r − (2ẏ + y/τ_l)/τ_l] / (½ρV² l) .                       (5.3)
@@ -445,23 +459,30 @@ High above the limit the term in `y` makes the bound negative and it does nothin
 at the limit, `y = ẏ = 0`, it is (4.6).
 
 **The limits move.** `ρ_max ∝ V^(−n)` with `n = 2` for (4.1), (4.2) and `n = 6` for (4.3), and
-the drag lowers the speed, `V̇ ≈ −D`, `D = ½ρV² d`. So `ẏ = ḣ + n H D/V`: the altitude that is
+the speed falls, `V̇ = −a_V` with `a_V = D + g sin γ`. So `ẏ = ḣ + n H a_V/V`: the altitude that is
 allowed sinks, by 270 m/s for 3 g at 1500 m/s and `H = 7 km`. A law that takes it as fixed
 holds the vehicle up too early and makes the flight too long. The term need not be split by
 `n`. Since `ln ρ_max(V e^(−a)) = ln ρ_max(V) + n a`,
 
 ```text
-2ẏ + y/τ_l = 2ḣ + y'/τ_l,   y' = H ln[ρ_max(V e^(−2τ_l D/V))/ρ] :            (5.4)
+2ẏ + y/τ_l = 2ḣ + y'/τ_l,   y' = H ln[ρ_max(V e^(−2τ_l a_V/V))/ρ] :          (5.4)
 ```
 
-the limits are evaluated at the speed that the drag leaves after two time constants, and
-the climb rate `ḣ` stands for `ẏ`. The derivative of `D/V` itself is dropped.
+the limits are evaluated at the speed that is left after two time constants, and the climb
+rate `ḣ` stands for `ẏ`. The derivative of `a_V/V` itself is dropped. While the density grows faster than
+the speed falls, `a_V/V` grows and the allowed altitude runs away faster still: that error is on the safe side.
 
 **The floor.** The altitude `h_min` below which the predictor counts a flight as fallen short is
 a limit too, one that does not move: `y'` in (5.4) is the smaller of itself and `h − h_min`.
 
 The command is `x`, or `x_l` when that is greater, but no more than `cos σ_min`. The memory
-keeps `x`: the corrector goes on as if there were no limit.
+keeps `x`.
+
+**The predictor flies by the same rule.** Otherwise it promises dives that the law will not fly. With a
+predictor that did not know the rule, the entries at 7 km/s to Mars of section 13 ended up to 19 km too far; with
+one that does, 2 km. The bound is held over a step, so this part of a prediction is of first order in the step: with an
+eighth of the steps the end of a full dive moves by 0.7 to 3.7 km. The corrections of the following
+updates remove that.
 
 **What the rule cannot do.** It begins to act at `y = 2|ẏ|τ_l`. From there
 `y = |ẏ_0| τ_l (2 + s) e^(−s)` with `s = t/τ_l`, and the acceleration it asks for has its
@@ -471,8 +492,11 @@ maximum at `s = 1`:
 greatest ÿ = |ẏ_0|/(e τ_l),   so   τ_l ≥ |ẏ_0|/(e a_l) ,
 ```
 
-with `a_l` the net upward acceleration that the lift can give. The time to roll the lift
-upward has to fit in as well. In the thin air of Mars `a_l` is small: a dive at 370 m/s that
+with `a_l` the net upward acceleration that the lift can give. The body has to roll the lift
+upward before that, so `τ_l` should not be shorter than the roll takes: a body that needed 24 s passed a limit
+on the heat flux by 5 percent with `τ_l = 15 s` and kept it with 20 s. A longer `τ_l` acts earlier and keeps a
+greater distance, 3.0 g instead of 3.6 g under a limit of 4 g with 35 s instead of 20 s. In the thin air of
+Mars `a_l` is small: a dive at 370 m/s that
 is stopped with 5 m/s² needs `τ_l ≥ 27 s`, or a floor that lies well above the ground. And a
 limit that is tighter than a glide allows cannot be kept: at low speed the lift must carry the
 weight, so `n_max ≥ (g/g_0) √(1 + d²/l²)/cos σ_min`, 2.9 for `l/d = 0.38` and
@@ -525,7 +549,15 @@ n ≈ 1 + ½ ∫ dC/b(V) .                                                      
 corridor. A corridor that is a fixed part `β` of what is left, `b = β C(V)`, gives
 `1 + ln(C_0/C_end)/(2β)` reversals and leaves a miss of the order of `β C_end`. The corridor of
 the tests, 60 km at 8 km/s down to 1 km at 0.7 km/s, gives 4.5 by (5.9) on Earth and 6.5 on
-Mars at `σ = 45°`; the flights make 2 to 5 and 3 to 6.
+Mars at `σ = 45°`; the flights make 2 to 6 and 3 to 7.
+
+**What a reversal costs.** A body that rolls at `ω_r` from `−σ` to `σ` over the top takes `2σ/ω_r`, and
+its lift points upward by `sin σ/σ` on the average instead of `cos σ`: by 0.64 instead of 0 for
+`σ = 90°`. The predictor does not know this. The corrector makes up for it afterwards as long as there is
+range left, but near circular speed the range is so sensitive that it may not be able to. Of 200 entries at
+7 km/s to Mars with `ω_r = 0.1 rad/s`, two were lifted from 36 to 43 km by one reversal and ended 157 and
+176 km too far. With 0.15 rad/s the worst of the 200 was 4 km. The roll rate is a requirement
+on the vehicle, not a detail.
 
 ### 5.6 The command
 
@@ -1238,12 +1270,16 @@ EquilibriumGlide { radius, gravity, vertical_lift, drag }
   .heat_load(from_speed, to_speed, coefficient, nose_radius)  .flight_path_angle(speed, scale_height)
 ballistic_entry_speed(entry_speed, entry_angle, density, scale_height, drag) -> T   // (4.11)
 
-// entry_prediction: sections 3 and 5.1
+// entry_prediction: sections 3, 5.1 and 5.4
 EntryVehicle::<T, N>::new(lift_and_drag, nose_radius, heat_flux_coefficient)
 entry_motion(planet, atmosphere, vehicle, position, velocity, bank_cosine, bank_sine)
-  -> EntryMotion { acceleration, air_speed, altitude, density, dynamic_pressure, lift, drag }
+  -> EntryMotion { acceleration, air_speed, altitude, density, ambient_pressure, dynamic_pressure,
+       lift, drag }                                            // the last two in m/s^2
 EntryBounds::new(end_speed, floor_altitude, ceiling_altitude)
-predict_entry(planet, atmosphere, vehicle, bounds, position, velocity, lift_fraction)
+EntryProtection { limits, floor_altitude, limit_time, greatest_lift_fraction }
+  .least_lift_fraction(planet, position, velocity, altitude, air_speed, ambient_pressure,
+    dynamic_pressure, lift /*m^2/kg*/, drag /*m^2/kg*/) -> T   // x_l of (5.3), <= the greatest
+predict_entry(planet, atmosphere, vehicle, bounds, protection, position, velocity, lift_fraction)
   -> EntryPrediction { end: SpeedReached | FellShort | SkippedOut | StepsUsedUp, duration, position,
        velocity, heat_load, peak_heat_flux, peak_dynamic_pressure, peak_load_factor }
 planet_relative_energy(planet, position, velocity) -> T        // E of (3.3)
@@ -1319,28 +1355,32 @@ the body points, not from what was commanded.
    quadrature to 10⁻⁹ and against the predictor to 3 percent; the slope (4.10); ballistic entry, (4.11), to
    0.05 percent.
 4. **Limits.** At each density of (4.1)–(4.3) the quantity it bounds has its limit value.
-5. **Predictor.** Range increases with `cos σ`, on Earth and on Mars, and flights that skip lie above; steps
-   an eighth as long move the end by less than 30 m and the peaks by less than one percent.
+5. **Predictor.** Range increases with `cos σ`, on Earth and on Mars, with the rule of section 5.4 and without
+   it, and flights that skip lie above; steps an eighth as long move the end by less than 30 m and the peaks by
+   less than one percent. The vertical acceleration under the bound (5.3) is, by integration, the one of the
+   damped oscillator plus what the rule leaves out, for each limit and the floor. Full dives that reach 10 to
+   31 g without the rule stay within every limit and use nine tenths of it.
 6. **Entry guidance, call by call.** (5.2) and (5.5) against spherical trigonometry; the corrector on
    functions that bend, saturate and have no value; hysteresis; the attitude has the commanded wind angles.
-7. **Whole entries,** eight for each line, with the density up to 15 percent off, known to the guidance as from
-   air data, lift and drag up to 10 percent off. The body turns at 0.1 rad/s, the update period is 20 s. The
-   miss is that of a point 20 km before the site, along and across the track.
+7. **Whole entries,** with the density up to 15 percent off, known to the guidance as from air data, lift and
+   drag up to 10 percent off. The body turns at 0.15 rad/s, the update period is 20 s, `τ_l = 20 s`. The miss is
+   that of a point 20 km before the site, along and across the track. The table is the worst of 200 flights a
+   line, in brackets what nine of ten stay within; the tests fly eight of each.
 
-   | From | Lift and drag | Beyond | Short | Aside | Reversals |
-   |---|---|---|---|---|---|
-   | Earth, 7.5 km/s, to 700 m/s | known | 5.3 km | 0 | 2.8 km | 4 to 5 |
-   | | up to 10 percent wrong | 32.5 km | 35.3 km | 9.8 km | 2 to 4 |
-   | Mars, 4.7 km/s, to 900 m/s | known | 5.4 km | 2.5 km | 1.5 km | 5 |
-   | | up to 10 percent wrong | 2.7 km | 4.3 km | 2.2 km | 5 to 6 |
-   | Mars, 7.0 km/s, to 900 m/s | known | 16.7 km | 0 | 4.5 km | 3 to 6 |
-   | | up to 10 percent wrong | 7.9 km | 6.4 km | 9.9 km | 4 to 5 |
+   | From | Lift and drag | Beyond | Short | (90 %) | Aside | (90 %) | Reversals |
+   |---|---|---|---|---|---|---|---|
+   | Earth, 7.5 km/s, to 700 m/s | known | 4.1 km | 0.9 km | (2.3) | 4.7 km | (3.1) | 3 to 6 |
+   | | up to 10 percent wrong | 47 km | 112 km | (26) | 11.5 km | (3.2) | 2 to 5 |
+   | Mars, 4.7 km/s, to 900 m/s | known | 1.7 km | 4.9 km | (2.1) | 5.5 km | (3.6) | 5 to 6 |
+   | | up to 10 percent wrong | 7.5 km | 23 km | (4.8) | 5.8 km | (2.2) | 3 to 7 |
+   | Mars, 7.0 km/s, to 900 m/s | known | 2.3 km | 4.0 km | (2.3) | 4.5 km | (2.2) | 4 to 6 |
+   | | up to 10 percent wrong | 9.7 km | 7.7 km | (6.0) | 7.5 km | (2.3) | 4 to 6 |
 
-   From 7 km/s at Mars, twice the circular speed, the limit of 4 g keeps the vehicle too high to brake as
-   early as the range asks, whether or not the tables are right.
-8. **Limits in flight.** A site 1.5 times too near: the range alone dives at 9.5 g, 22.7 kPa and
-   449 kW/m². With limits of 4 g, 9 kPa or 300 kW/m² the peaks are 3.8 g, 8.5 kPa and 289 kW/m². On Mars the
-   floor of 5 km is passed, the lowest point is at 2.6 km, and without the rule the flight ends underground.
+   The load stays below 3.6 g under a limit of 4 g. The floor of 5 km on Mars is passed once, by 0.4 km, with a
+   wrong table. The roll rate is an assumption: the reports cited here give none for a vehicle of this size.
+8. **Limits in flight.** A site nearer than the vehicle can come down within its limits: the range alone dives
+   at 8.0 g, 19 kPa and 435 kW/m². With limits of 4 g, 9 kPa or 300 kW/m² the peaks are 3.6 g, 8.2 kPa and
+   290 kW/m². On Mars a dive levels out at 7.7 km above a floor of 5 km, and without the rule it ends underground.
 9. **Belly-flop.** (6.2), (6.5) and the steady glide against integration of (6.1); the double
    pole of (6.7); (6.4b): a body at rest in a wind turns its nose along it.
 10. **Burn prediction.** Against the rocket equation in vacuum, against (8.14) with drag and ambient pressure,
@@ -1385,8 +1425,7 @@ the body points, not from what was commanded.
 - Start-up of the engines. A delay can be put into the turn time.
 - An estimate of density, lift, drag or thrust errors from accelerometers. The laws correct such errors
   through position and velocity only; sections 8.5 and 13 show the price.
-- The limits of section 5.4 and the time that a reversal of the bank angle takes, in the prediction of the
-  entry.
+- The time that a reversal of the bank angle takes, in the prediction of the entry (section 5.5).
 - Obstacles, a slope of the ground, a glide-slope constraint. The law may approach low when
   it starts low.
 - Single precision for the last metres: an inertial position has a resolution of 0.5 m in 32 bits.

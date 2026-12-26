@@ -7,18 +7,19 @@
 
 use super::entry_corridor::EntryLimits;
 use super::entry_prediction::{
-  predict_entry, EntryBounds, EntryEnd, EntryPrediction, EntryVehicle};
+  predict_entry, EntryBounds, EntryEnd, EntryPrediction, EntryProtection,
+  EntryVehicle};
 use super::landing_site::{
   site_motion, turned_about_spin_axis, LandingSite};
 use super::{not_negative, positive, within, DescentError};
 use crate::guidance::attitude_reference::attitude_from_wind_angles;
 use crate::guidance::navigation_state::NavigationState;
-use cosmos_atmosphere::planet::{gravitational_acceleration, Planet};
+use cosmos_atmosphere::planet::Planet;
 use cosmos_atmosphere::planetary_atmosphere::PlanetaryAtmosphere;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::interpolation::fixed_table::FixedTable;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  cross, dot, norm, norm_squared, Quaternion, Vector3};
+  cross, dot, norm, Quaternion, Vector3};
 
 /// The number of predictions at every update of the bank angle.
 pub const CORRECTIONS: usize = 3;
@@ -46,10 +47,8 @@ pub struct EntryGuidance<T: RealField, const N: usize>
   /// Where the entry ends, and the floor above which the law stays.
   pub bounds: EntryBounds<T>,
   pub limits: EntryLimits<T>,
-  /// s, the time constant with which the altitude may approach the one where
-  /// a limit or the floor is reached: section 5.4. It must be longer than the
-  /// body needs to turn its lift upward, and than the sink speed over `e` times
-  /// the acceleration that the lift gives.
+  /// s, with which the altitude may approach the one where a limit or the
+  /// floor is reached: [`EntryProtection::limit_time`].
   pub limit_time: T,
   /// m, the distance before the site at which the entry is to end. Negative
   /// for an end beyond the site.
@@ -293,6 +292,13 @@ pub fn entry_guidance<T: RealField, const N: usize>(
   let cross_range = cross_range(
     position, &navigation.air_relative_velocity, &site_position);
 
+  let protection = EntryProtection {
+    limits: guidance.limits,
+    floor_altitude: guidance.bounds.floor_altitude,
+    limit_time: guidance.limit_time,
+    greatest_lift_fraction: greatest,
+  };
+
   let ended = !(speed > guidance.bounds.end_speed);
   if !ended
   {
@@ -301,8 +307,8 @@ pub fn entry_guidance<T: RealField, const N: usize>(
       let error = |lift_fraction: T| range_error(
         planet, position, &site_position, guidance.final_range,
         &predict_entry(
-          planet, atmosphere, vehicle, &guidance.bounds, position,
-          &navigation.velocity, lift_fraction));
+          planet, atmosphere, vehicle, &guidance.bounds, &protection,
+          position, &navigation.velocity, lift_fraction));
       let (lift_fraction, range_slope) = corrected_lift_fraction(
         &error, least, greatest, memory.lift_fraction, memory.range_slope);
       memory.lift_fraction = lift_fraction;
@@ -332,32 +338,14 @@ pub fn entry_guidance<T: RealField, const N: usize>(
   let pressure = navigation.dynamic_pressure;
   if !ended && lift * pressure > zero
   {
-    // Equation (5.3): the altitude may approach the lowest one that the limits
-    // and the floor allow like a critically damped oscillator, and no faster.
-    let two = T::from_f64(2.0);
-    let drag = vehicle.lift_and_drag.drag(navigation.mach);
-    let radius = norm(position);
-    let density = two * pressure / (speed * speed);
-    let gravity = norm(&gravitational_acceleration(planet, position));
-    let climb = dot(position, &navigation.velocity) / radius;
-    let relief =
-      (norm_squared(&navigation.velocity) - climb * climb) / radius;
-    let time = guidance.limit_time;
-    // The limits move down while the drag slows the vehicle: equation (5.4).
-    let slowed =
-      speed * (-two * time * drag * pressure / speed).exponential();
-    let scale_height = navigation.ambient_pressure / (density * gravity);
-    let above_limits = scale_height
-      * (guidance.limits.greatest_density(slowed, lift, drag) / density)
-        .natural_logarithm();
-    let above = above_limits
-      .minimum(navigation.altitude - guidance.bounds.floor_altitude);
-    let bound = (gravity - relief - (two * climb + above / time) / time)
-      / (lift * pressure);
+    let bound = protection.least_lift_fraction(
+      planet, position, &navigation.velocity, navigation.altitude, speed,
+      navigation.ambient_pressure, pressure, lift,
+      vehicle.lift_and_drag.drag(navigation.mach));
     if bound > lift_fraction
     {
       held_by_limits = true;
-      lift_fraction = bound.minimum(greatest);
+      lift_fraction = bound;
     }
   }
 

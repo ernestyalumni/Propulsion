@@ -23,6 +23,11 @@ use cosmos_numerical::linear_algebra::fixed_size::{
   add, add_scaled, cross, dot, norm, scale, transpose_vector_product};
 
 const NOSE_RADIUS: f64 = 4.5;
+/// rad/s, an assumption: it turns the lift from straight down to straight up in
+/// 21 s. At 0.1 rad/s two of 200 entries from afar to Mars end 160 to 180 km
+/// too far, because a reversal at circular speed lifts them out of the air that
+/// they need.
+const ROLL_RATE: f64 = 0.15;
 /// rad and rad, of the place below which every entry starts, and rad from north
 /// to east, its direction.
 const LATITUDE: f64 = 0.35;
@@ -98,7 +103,7 @@ fn guidance(earth: bool, limits: [f64; 3]) -> EntryGuidance<f64, 4>
     0.2, 2.6, bounds.unwrap(),
     EntryLimits::new(
       limits[0], limits[1], limits[2], NOSE_RADIUS, heating(earth)).unwrap(),
-    15.0, 2.0e4, 20.0).unwrap()
+    20.0, 2.0e4, 20.0).unwrap()
 }
 
 /// 20 kPa, 4 g, 800 kW/m^2: only the load is ever near its limit.
@@ -177,7 +182,7 @@ impl EntryCase
     world.site(direction[2].asin(), direction[1].atan2(direction[0]))
   }
 
-  /// Fly down to the end speed with a body that turns at 0.1 rad/s.
+  /// Fly down to the end speed with a body that turns at `ROLL_RATE`.
   fn fly(&self, errors: Errors) -> EntryResult
   {
     let world = self.world(errors.density);
@@ -224,7 +229,7 @@ impl EntryCase
         break;
       }
       let step = 0.5;
-      body.turn_toward(&command.quaternion, 0.1, step);
+      body.turn_toward(&command.quaternion, ROLL_RATE, step);
       let (nose, mass) = (body.nose(), body.mass);
       body.advance(&world, step, 0.0,
         &|density: f64, _pressure, sound: f64, _position: &Vector, air| {
@@ -276,20 +281,22 @@ fn assert_within(found: &[f64], bounds: &[f64])
   }
 }
 
-/// 20 km before the site after 4600 km. The worst of eight: 5.3 km too far and
-/// 2.8 km aside when lift and drag are known. When the tables are up to 10
-/// percent wrong and nobody corrects them it is 35 km, because the vehicle
-/// learns of its error only when little range is left to correct.
+/// 20 km before the site after 4600 km. The worst of eight: 2.8 km too far and
+/// 3.8 km aside when lift and drag are known (4.1 km and 4.7 km of 200). When
+/// the tables are up to 10 percent wrong and nobody corrects them it is 28 km
+/// too far or 36 km short (47 km and 112 km of 200, nine of ten within 26 km),
+/// because the vehicle learns of its error only when little range is left to
+/// correct.
 #[test]
 fn an_entry_from_orbit_to_the_earth_ends_near_the_point_asked_for()
 {
   let case = earth_from_orbit();
   let one = case.fly(NO_ERRORS);
-  assert_within(&[one.beyond.abs(), one.aside.abs()], &[2000.0, 1500.0]);
+  assert_within(&[one.beyond.abs(), one.aside.abs()], &[1500.0, 4000.0]);
   let known = fly_with_errors(&case, true);
-  assert_within(&misses(&known), &[7.0, 2.0, 3.5]);
+  assert_within(&misses(&known), &[4.0, 1.0, 5.0]);
   let unknown = fly_with_errors(&case, false);
-  assert_within(&misses(&unknown), &[40.0, 42.0, 12.0]);
+  assert_within(&misses(&unknown), &[33.0, 42.0, 5.5]);
   for one in known.iter().chain(&unknown)
   {
     // (5.9) gives about four for this corridor and a bank angle of 45 degrees.
@@ -298,16 +305,15 @@ fn an_entry_from_orbit_to_the_earth_ends_near_the_point_asked_for()
   }
 }
 
-/// The same on Mars at 900 m/s, from an orbit and from afar. From orbit the
-/// worst is 5.4 km along and 2.2 km aside, even with wrong tables. From afar it
-/// is 17 km and 10 km: the limit on the load keeps the vehicle too high to
-/// brake as early as the range asks.
+/// The same on Mars at 900 m/s, from an orbit and from afar. The worst of eight
+/// is 5.4 km along and 2.9 km aside, even with wrong tables. Of 200 it is 4.9
+/// and 5.5 km when they are right, 23 and 7.5 km when they are wrong.
 #[test]
 fn entries_to_mars_end_near_the_point_asked_for()
 {
   for (case, bounds) in [
-    (mars_from_orbit(), [7.0, 6.0, 3.0]),
-    (mars_from_afar(), [20.0, 8.0, 12.0])]
+    (mars_from_orbit(), [2.0, 6.0, 4.0]),
+    (mars_from_afar(), [2.0, 6.5, 4.0])]
   {
     for known in [true, false]
     {
@@ -316,14 +322,15 @@ fn entries_to_mars_end_near_the_point_asked_for()
       for one in &results
       {
         assert!(one.reversals >= 3 && one.reversals <= 7, "{one:?}");
-        assert!(one.greatest_load < 4.0 && one.lowest > 3.0e3, "{one:?}");
+        assert!(one.greatest_load < 4.0 && one.lowest > 5.0e3, "{one:?}");
       }
     }
   }
 }
 
-/// A site 1200 km short of the shortest flight that anyone survives. The range
-/// alone would dive at 9.4 g, 22 kPa and 450 kW/m^2; each limit in turn holds.
+/// A site 170 to 640 km nearer than the vehicle can come down within its
+/// limits. The range alone would dive at 8.0 g, 19 kPa and 435 kW/m^2; each
+/// limit holds.
 #[test]
 fn the_limits_hold_against_a_site_that_is_too_near()
 {
@@ -332,7 +339,7 @@ fn the_limits_hold_against_a_site_that_is_too_near()
   let base = earth_from_orbit();
   let free = EntryCase { site, guidance: guidance(true, wide), ..base }
     .fly(NO_ERRORS);
-  assert!(free.greatest_load > 9.0 && free.greatest_pressure > 2.0e4
+  assert!(free.greatest_load > 7.5 && free.greatest_pressure > 1.8e4
     && free.greatest_flux > 4.0e5, "{free:?}");
   for limits in [[2.0e4, 4.0, 8.0e5], [9.0e3, 6.0, 8.0e5], [2.0e4, 4.0, 3.0e5]]
   {
@@ -341,22 +348,22 @@ fn the_limits_hold_against_a_site_that_is_too_near()
     assert!(one.greatest_pressure < limits[0], "{limits:?} {one:?}");
     assert!(one.greatest_load < limits[1], "{limits:?} {one:?}");
     assert!(one.greatest_flux < limits[2], "{limits:?} {one:?}");
-    // And one of them is used well: the flight comes within 10 percent.
+    // And one of them is used well: the flight comes within 13 percent.
     let used = (one.greatest_pressure / limits[0])
       .max(one.greatest_load / limits[1])
       .max(one.greatest_flux / limits[2]);
-    assert!(used > 0.9, "{limits:?} {one:?}");
+    assert!(used > 0.87, "{limits:?} {one:?}");
   }
 }
 
-/// On Mars the thin air cannot stop every dive above the floor of 5 km, but the
-/// law pulls the vehicle up before the ground, which it would hit without it.
+/// At a site only 700 km away on Mars the vehicle dives. The law levels it out
+/// above the floor of 5 km; without the law it would hit the ground.
 #[test]
 fn the_floor_keeps_a_dive_on_mars_off_the_ground()
 {
   let near = EntryCase { site: [7.0e5, 2.0e4], ..mars_from_orbit() };
   let one = near.fly(NO_ERRORS);
-  assert!(one.lowest > 2.0e3, "{one:?}");
+  assert!(one.lowest > 5.0e3, "{one:?}");
   let mut blind = EntryCase {
     guidance: guidance(false, [1.0e6, 1.0e3, 1.0e9]), ..near };
   blind.guidance.bounds.floor_altitude = -1.0e5;

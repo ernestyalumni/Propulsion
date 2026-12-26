@@ -3,13 +3,14 @@
 //!
 //! Sections 3 and 5.1 of `documents/derivations/EntryAndLandingGuidance.md`.
 
-use super::entry_corridor::stagnation_point_heat_flux;
+use super::entry_corridor::{stagnation_point_heat_flux, EntryLimits};
 use super::lift_and_drag::LiftAndDrag;
 use super::{positive, DescentError};
 use crate::guidance::attitude_reference::closest_perpendicular;
 use cosmos_atmosphere::planet::{
-  geodetic_position, gravitational_acceleration, gravitational_potential,
-  surface_frame_velocity, Planet, EARTH_STANDARD_GRAVITY};
+  east_north_up, geodetic_position, gravitational_acceleration,
+  gravitational_potential, surface_frame_velocity, Planet,
+  EARTH_STANDARD_GRAVITY};
 use cosmos_atmosphere::planetary_atmosphere::PlanetaryAtmosphere;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::{
@@ -71,6 +72,8 @@ pub struct EntryMotion<T: RealField>
   /// kg/m^3
   pub density: T,
   /// Pa
+  pub ambient_pressure: T,
+  /// Pa
   pub dynamic_pressure: T,
   /// m/s^2, of the lift, whatever its direction.
   pub lift: T,
@@ -117,6 +120,7 @@ pub fn entry_motion<T: RealField, const N: usize>(
     air_speed,
     altitude,
     density: air.density,
+    ambient_pressure: air.pressure,
     dynamic_pressure,
     lift,
     drag,
@@ -156,6 +160,72 @@ impl<T: RealField> EntryBounds<T>
   }
 }
 
+/// How the vehicle keeps above the altitudes that its limits and the floor
+/// forbid, whatever the range asks for: section 5.4. The law flies by it, and
+/// the prediction knows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EntryProtection<T: RealField>
+{
+  pub limits: EntryLimits<T>,
+  /// m
+  pub floor_altitude: T,
+  /// s, the time constant with which the altitude may approach the lowest one
+  /// that is allowed. About as long as the body needs to turn its lift upward,
+  /// and longer than the sink speed over `e` times the acceleration that the
+  /// lift gives.
+  pub limit_time: T,
+  /// The greatest `cos(bank)` that the vehicle may fly.
+  pub greatest_lift_fraction: T,
+}
+
+impl<T: RealField> EntryProtection<T>
+{
+  /// The least `cos(bank)` with which the altitude approaches the lowest one
+  /// allowed like a critically damped oscillator, or slower: equation (5.3).
+  /// No more than the greatest one, and negative while there is nothing to
+  /// fear. Inertial position in m and velocity in m/s, the altitude in m, the
+  /// speed relative to the air in m/s, the ambient pressure and the dynamic
+  /// pressure in Pa, all three above zero, lift and drag per dynamic pressure
+  /// and mass in m^2/kg, the lift above zero.
+  #[allow(clippy::too_many_arguments)]
+  pub fn least_lift_fraction(
+    &self,
+    planet: &Planet<T>,
+    position: &Vector3<T>,
+    velocity: &Vector3<T>,
+    altitude: T,
+    air_speed: T,
+    ambient_pressure: T,
+    dynamic_pressure: T,
+    lift: T,
+    drag: T) -> T
+  {
+    let two = T::from_f64(2.0);
+    let density = two * dynamic_pressure / (air_speed * air_speed);
+    let gravity = norm(&gravitational_acceleration(planet, position));
+    // The altitude grows along the normal of the ellipsoid, to which the
+    // velocity of the ground is perpendicular.
+    let vertical = east_north_up(&geodetic_position(planet, position))[2];
+    let climb = dot(&vertical, velocity);
+    let relief = (norm_squared(velocity) - climb * climb) / norm(position);
+    let time = self.limit_time;
+    // The limits move down while the vehicle slows down: equation (5.4).
+    let deceleration =
+      drag * dynamic_pressure + gravity * climb / air_speed;
+    let slowed = air_speed
+      * (-two * time * deceleration / air_speed).exponential();
+    let scale_height = ambient_pressure / (density * gravity);
+    let above_limits = scale_height
+      * (self.limits.greatest_density(slowed, lift, drag) / density)
+        .natural_logarithm();
+    let above = above_limits.minimum(altitude - self.floor_altitude);
+    // The upward part of the drag is not counted on.
+    let bound = (gravity - relief - (two * climb + above / time) / time)
+      / (lift * dynamic_pressure);
+    bound.minimum(self.greatest_lift_fraction)
+  }
+}
+
 /// How a predicted entry ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntryEnd
@@ -192,19 +262,23 @@ pub struct EntryPrediction<T: RealField>
 }
 
 /// Fly on from an inertial position in m and velocity in m/s with the vertical
-/// part `lift_fraction = cos(bank)` of the lift and no lateral part, until one
-/// of the bounds is met: section 5.1.
+/// part `lift_fraction = cos(bank)` of the lift, or more in the steps at whose
+/// beginning the protection asks for it, and no lateral part, until one of the
+/// bounds is met: section 5.1.
+#[allow(clippy::too_many_arguments)]
 pub fn predict_entry<T: RealField, const N: usize>(
   planet: &Planet<T>,
   atmosphere: &PlanetaryAtmosphere<T>,
   vehicle: &EntryVehicle<T, N>,
   bounds: &EntryBounds<T>,
+  protection: &EntryProtection<T>,
   position: &Vector3<T>,
   velocity: &Vector3<T>,
   lift_fraction: T) -> EntryPrediction<T>
 {
   predict_entry_refined(
-    planet, atmosphere, vehicle, bounds, position, velocity, lift_fraction, 1)
+    planet, atmosphere, vehicle, bounds, protection, position, velocity,
+    lift_fraction, 1)
 }
 
 fn position_of<T: RealField>(state: &[T; 7]) -> Vector3<T>
@@ -224,28 +298,23 @@ pub(super) fn predict_entry_refined<T: RealField, const N: usize>(
   atmosphere: &PlanetaryAtmosphere<T>,
   vehicle: &EntryVehicle<T, N>,
   bounds: &EntryBounds<T>,
+  protection: &EntryProtection<T>,
   position: &Vector3<T>,
   velocity: &Vector3<T>,
   lift_fraction: T,
   refinement: usize) -> EntryPrediction<T>
 {
   let (zero, one) = (T::zero(), T::one());
-  let motion_at = |state: &[T; 7]| entry_motion(
+  let motion_at = |state: &[T; 7], lift_fraction: T| entry_motion(
     planet, atmosphere, vehicle, &position_of(state), &velocity_of(state),
     lift_fraction, zero);
   let flux = |motion: &EntryMotion<T>| stagnation_point_heat_flux(
     vehicle.heat_flux_coefficient, vehicle.nose_radius, motion.density,
     motion.air_speed);
-  let derivative = |_time: T, state: &[T; 7]| {
-    let motion = motion_at(state);
-    let a = motion.acceleration;
-    [state[3], state[4], state[5], a[0], a[1], a[2], flux(&motion)]
-  };
-
   let mut state = [
     position[0], position[1], position[2],
     velocity[0], velocity[1], velocity[2], zero];
-  let mut now = motion_at(&state);
+  let mut now = motion_at(&state, lift_fraction);
   let mut prediction = EntryPrediction {
     end: EntryEnd::StepsUsedUp,
     duration: zero,
@@ -277,16 +346,30 @@ pub(super) fn predict_entry_refined<T: RealField, const N: usize>(
     prediction.peak_dynamic_pressure =
       prediction.peak_dynamic_pressure.maximum(now.dynamic_pressure);
 
+    let (place, moving) = (position_of(&state), velocity_of(&state));
+    let mut flown = lift_fraction;
+    if now.lift > zero
+    {
+      let pressure = now.dynamic_pressure;
+      flown = flown.maximum(protection.least_lift_fraction(
+        planet, &place, &moving, now.altitude, now.air_speed,
+        now.ambient_pressure, pressure, now.lift / pressure,
+        now.drag / pressure));
+    }
+    let derivative = |_time: T, state: &[T; 7]| {
+      let motion = motion_at(state, flown);
+      let a = motion.acceleration;
+      [state[3], state[4], state[5], a[0], a[1], a[2], flux(&motion)]
+    };
+
     // Equation (5.1).
-    let place = position_of(&state);
-    let climb =
-      (dot(&place, &velocity_of(&state)) / norm(&place)).absolute_value();
+    let climb = (dot(&place, &moving) / norm(&place)).absolute_value();
     let longest = if climb * longest_step > greatest_climb
       { greatest_climb / climb } else { longest_step };
     let loss = relative_loss * now.air_speed;
     let step = if now.drag * longest > loss { loss / now.drag } else { longest };
     let next = runge_kutta_4_step_state(&derivative, zero, &state, step);
-    let after = motion_at(&next);
+    let after = motion_at(&next, lift_fraction);
 
     // The part of the step before the first of the two ends inside it.
     let mut part = one;
@@ -379,6 +462,18 @@ mod tests
     (position, add_scaled(&velocity, 1.0, &carried))
   }
 
+  /// Limits and a floor that no flight comes near.
+  fn without_limits() -> EntryProtection<f64>
+  {
+    EntryProtection {
+      limits:
+        EntryLimits::new(1.0e12, 1.0e12, 1.0e12, 4.5, HEATING).unwrap(),
+      floor_altitude: -1.0e9,
+      limit_time: 15.0,
+      greatest_lift_fraction: 1.0,
+    }
+  }
+
   /// m, over the ground of a planet at rest.
   fn ground(from: &Vector3<f64>, to: &Vector3<f64>, radius: f64) -> f64
   {
@@ -444,7 +539,8 @@ mod tests
         start(&planet, altitude, first, angle.to_degrees());
       let bounds = EntryBounds::new(last, 0.0, 2.0e5).unwrap();
       let found = predict_entry(
-        &planet, &air, &vehicle, &bounds, &position, &velocity, 1.0);
+        &planet, &air, &vehicle, &bounds, &without_limits(), &position,
+        &velocity, 1.0);
       assert_eq!(found.end, EntryEnd::SpeedReached);
       let range = ground(&position, &found.position, middle);
       // It leaves the slope of the path out, which is worth a percent or two.
@@ -470,7 +566,8 @@ mod tests
     let (position, velocity) = start(&planet, 9.0e4, 7000.0, -40.0);
     let bounds = EntryBounds::new(1500.0, 0.0, 2.0e5).unwrap();
     let found = predict_entry(
-      &planet, &air, &vehicle(0.0, drag), &bounds, &position, &velocity, 1.0);
+      &planet, &air, &vehicle(0.0, drag), &bounds, &without_limits(),
+      &position, &velocity, 1.0);
     assert_eq!(found.end, EntryEnd::SpeedReached);
     let surface: f64 = 1.0e5 * 0.029 / (8.314462618 * 225.0);
     let density = |altitude: f64| surface * (-altitude / scale_height).exp();
@@ -501,42 +598,175 @@ mod tests
     ]
   }
 
+  /// What the corrector relies on, without limits and with a rule that levels
+  /// every dive.
   #[test]
   fn the_range_grows_with_the_upward_part_of_the_lift()
   {
     let vehicle = vehicle(1.52e-3, 3.8e-3);
+    let held = EntryProtection {
+      limits: EntryLimits::new(2.0e4, 4.0, 8.0e5, 4.5, HEATING).unwrap(),
+      floor_altitude: 5000.0,
+      limit_time: 20.0,
+      greatest_lift_fraction: 0.98,
+    };
     let mut skipped = 0;
     let mut short = 0;
-    for (world, [altitude, speed, degrees], bounds) in entries()
+    for protection in [without_limits(), held]
     {
-      let (position, velocity) =
-        start(&world.planet, altitude, speed, degrees);
-      let mut before = 0.0;
-      let mut gone = false;
-      let mut flights = 0;
-      for i in 0..=40
+      for (world, [altitude, speed, degrees], bounds) in entries()
       {
-        let fraction = -1.0 + 0.05 * i as f64;
-        let found = predict_entry(
-          &world.planet, &world.atmosphere, &vehicle, &bounds, &position,
-          &velocity, fraction);
-        if matches!(found.end, EntryEnd::SkippedOut | EntryEnd::StepsUsedUp)
+        let (position, velocity) =
+          start(&world.planet, altitude, speed, degrees);
+        let mut before = 0.0;
+        let mut gone = false;
+        let mut flights = 0;
+        for i in 0..=40
         {
-          skipped += 1;
-          gone = true;
-          continue;
+          let fraction = -1.0 + 0.05 * i as f64;
+          let found = predict_entry(
+            &world.planet, &world.atmosphere, &vehicle, &bounds, &protection,
+            &position, &velocity, fraction);
+          if matches!(found.end, EntryEnd::SkippedOut | EntryEnd::StepsUsedUp)
+          {
+            skipped += 1;
+            gone = true;
+            continue;
+          }
+          // Once a flight leaves the atmosphere, all with more lift do.
+          assert!(!gone, "{speed} {fraction}");
+          short += usize::from(found.end == EntryEnd::FellShort);
+          flights += 1;
+          let range = ground(&position, &found.position, 1.0);
+          assert!(range > before, "{speed} {fraction} {range} {before}");
+          before = range;
         }
-        // Once a flight leaves the atmosphere, all with more lift do.
-        assert!(!gone, "{speed} {fraction}");
-        short += usize::from(found.end == EntryEnd::FellShort);
-        flights += 1;
-        let range = ground(&position, &found.position, 1.0);
-        assert!(range > before, "{speed} {fraction} {range} {before}");
-        before = range;
+        assert!(flights > 10);
       }
-      assert!(flights > 10);
     }
     assert!(skipped > 5 && short > 0, "{skipped} {short}");
+  }
+
+  /// Fly on with the least lift that the protection asks for, and measure how
+  /// the altitude moves: equation (5.3), with (5.4) for limits that sink with
+  /// the speed. The air of the Mars of the tests has one temperature, so the
+  /// height above a limit is known exactly.
+  #[test]
+  fn the_altitude_approaches_a_limit_like_a_damped_oscillator()
+  {
+    let world = World::mars();
+    let (lift, drag) = (1.6e-3, 3.9e-3);
+    let vehicle = vehicle(lift, drag);
+    let wide = 1.0e12;
+    // Altitude, speed, angle, then what the limits allow over what is there,
+    // and the floor below the vehicle.
+    for (altitude, angle, [pressure, load, flux], room) in [
+      (5.0e4, -2.0, [1.29, wide, wide], wide),
+      (5.0e4, -2.0, [wide, 1.33, wide], wide),
+      (5.5e4, -3.0, [wide, wide, 1.22], wide),
+      (5.0e4, -2.0, [wide; 3], 4500.0)]
+    {
+      let (position, velocity) =
+        start(&world.planet, altitude, 5500.0, angle);
+      let motion_at = |y: &[f64; 6], x: f64| entry_motion(
+        &world.planet, &world.atmosphere, &vehicle, &[y[0], y[1], y[2]],
+        &[y[3], y[4], y[5]], x, 0.0);
+      let (r, v) = (position, velocity);
+      let first = [r[0], r[1], r[2], v[0], v[1], v[2]];
+      let now = motion_at(&first, 0.0);
+      let square = now.air_speed * now.air_speed;
+      let force = now.dynamic_pressure * lift.hypot(drag) / 9.80665;
+      let protection = EntryProtection {
+        limits: EntryLimits::new(
+          pressure * now.dynamic_pressure, load * force,
+          flux * HEATING * (now.density / 4.5).sqrt() * square * now.air_speed,
+          4.5, HEATING).unwrap(),
+        floor_altitude: now.altitude - room,
+        limit_time: 15.0,
+        greatest_lift_fraction: 1.0,
+      };
+      let x = protection.least_lift_fraction(
+        &world.planet, &position, &velocity, now.altitude, now.air_speed,
+        now.ambient_pressure, now.dynamic_pressure, lift, drag);
+      assert!(x.abs() < 0.95, "{altitude} {x}");
+
+      let gravity =
+        norm(&gravitational_acceleration(&world.planet, &position));
+      let scale_height = now.ambient_pressure / (now.density * gravity);
+      // m, the altitude and the height above the lowest one allowed.
+      let measure = |time: f64| {
+        let y = runge_kutta_4_step_state(
+          &|_: f64, y: &[f64; 6]| {
+            let a = motion_at(y, x).acceleration;
+            [y[3], y[4], y[5], a[0], a[1], a[2]]
+          }, 0.0, &first, time);
+        let then = motion_at(&y, x);
+        let allowed =
+          protection.limits.greatest_density(then.air_speed, lift, drag);
+        let above = scale_height * (allowed / then.density).ln();
+        (then.altitude, above.min(then.altitude - protection.floor_altitude))
+      };
+      let (step, time) = (0.5, protection.limit_time);
+      let (before, middle, next) =
+        (measure(-step), measure(0.0), measure(step));
+      let acceleration =
+        (next.0 - 2.0 * middle.0 + before.0) / (step * step);
+      let rate = (next.1 - before.1) / (2.0 * step);
+      let wanted = -(2.0 * rate + middle.1 / time) / time;
+      // What the rule leaves out: the drag along the vertical, and the lift
+      // that the inclination of the path takes away.
+      let sine = -angle.to_radians().sin();
+      let help = now.dynamic_pressure
+        * (drag * sine - lift * x * (1.0 - (1.0 - sine * sine).sqrt()));
+      assert!((acceleration - wanted - help).abs() < 0.1,
+        "{acceleration} {wanted} {help}");
+      assert!(help > 0.3);
+      // Both terms count: the test would see either one missing.
+      assert!((2.0 * rate / time).abs() > 1.0
+        && (middle.1 / (time * time)).abs() > 1.0, "{rate} {middle:?}");
+    }
+  }
+
+  /// Full lift down into the air of the Earth and of Mars: 31, 10 and 21 g
+  /// without limits. The rule holds them, and the flight uses nine tenths of
+  /// what they allow. With an eighth of the steps, which follow the rule more
+  /// closely, the end moves by up to 3.7 km.
+  #[test]
+  fn a_protected_prediction_stays_within_its_limits()
+  {
+    let vehicle = vehicle(1.52e-3, 3.8e-3);
+    for ((world, [altitude, speed, degrees], bounds), limits) in
+      entries().into_iter().zip([
+        [2.0e4, 4.0, 8.0e5], [2.0e4, 3.0, 8.0e5], [2.0e4, 6.0, 8.0e5]])
+    {
+      let protection = EntryProtection {
+        limits: EntryLimits::new(
+          limits[0], limits[1], limits[2], 4.5, HEATING).unwrap(),
+        floor_altitude: 5000.0,
+        limit_time: 20.0,
+        greatest_lift_fraction: 1.0,
+      };
+      let (position, velocity) =
+        start(&world.planet, altitude, speed, degrees);
+      let fly = |protection: &EntryProtection<f64>, refinement: usize|
+        predict_entry_refined(
+          &world.planet, &world.atmosphere, &vehicle, &bounds, protection,
+          &position, &velocity, -1.0, refinement);
+      let free = fly(&without_limits(), 1);
+      let held = fly(&protection, 1);
+      assert!(free.peak_load_factor > 9.0, "{free:?}");
+      let used = [
+        held.peak_dynamic_pressure / limits[0],
+        held.peak_load_factor / limits[1], held.peak_heat_flux / limits[2]]
+        .into_iter().fold(0.0, f64::max);
+      assert!(used > 0.85 && used < 1.0, "{used} {held:?}");
+      assert_eq!(held.end, EntryEnd::SpeedReached);
+      let end = geodetic_position(&world.planet, &held.position);
+      assert!(end.altitude > protection.floor_altitude);
+      let fine = fly(&protection, 8);
+      let apart = norm(&subtract(&held.position, &fine.position));
+      assert!(apart < 5000.0, "{speed} {apart}");
+    }
   }
 
   #[test]
@@ -553,8 +783,8 @@ mod tests
       for fraction in [0.2, 0.5, 0.8]
       {
         let predict = |refinement: usize| predict_entry_refined(
-          &world.planet, &world.atmosphere, &vehicle, &bounds, &position,
-          &velocity, fraction, refinement);
+          &world.planet, &world.atmosphere, &vehicle, &bounds,
+          &without_limits(), &position, &velocity, fraction, refinement);
         let (coarse, fine) = (predict(1), predict(8));
         assert_eq!(coarse.end, EntryEnd::SpeedReached);
         let apart = norm(&subtract(&coarse.position, &fine.position));
@@ -581,8 +811,8 @@ mod tests
         start(&world.planet, state[0], state[1], state[2]);
       predict_entry(
         &world.planet, &world.atmosphere, &vehicle,
-        &EntryBounds::new(700.0, floor, 1.3e5).unwrap(), &position, &velocity,
-        fraction)
+        &EntryBounds::new(700.0, floor, 1.3e5).unwrap(), &without_limits(),
+        &position, &velocity, fraction)
     };
     let altitude = |found: &EntryPrediction<f64>|
       geodetic_position(&world.planet, &found.position).altitude;
