@@ -18,8 +18,8 @@ pub enum BeamTheory
 {
   /// Sections stay normal to the axis. The rotary inertia is kept.
   EulerBernoulli,
-  /// Sections also shear. For a full tank the first frequency of a vehicle
-  /// with a slenderness of 13 is some 2 percent lower than without.
+  /// Sections also shear. In the stack of the note's section 13 this lowers the
+  /// first three frequencies by 2.5, 8 and 15 percent.
   Timoshenko,
 }
 
@@ -108,7 +108,6 @@ impl<T: RealField> BendingSystem<T>
     use EndCondition::{Clamped, Free, Pinned};
 
     let mesh = Mesh::new(beam, model.maximum_element_length, Vec::new())?;
-    mesh.check_round_off_in_bending()?;
     let block = values_per_element(model.theory);
     let last = block * mesh.elements.len();
     let mut supported = Vec::new();

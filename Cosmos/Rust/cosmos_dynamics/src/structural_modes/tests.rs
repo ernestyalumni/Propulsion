@@ -1463,3 +1463,751 @@ fn another_loading_of_the_same_vehicle_softens_the_same_shapes()
     }
   }
 }
+
+// T17. Units.
+
+#[test]
+fn frequencies_and_shapes_scale_with_the_units()
+{
+  // One new metre, kilogram and second in old ones.
+  let (metre, kilogram, second) = (0.37, 5.1, 2.3);
+  let newton = kilogram * metre / (second * second);
+  let beam = small_vehicle();
+  let stations = beam.stations().iter().map(|row| BeamStation
+  {
+    station: row.station / metre,
+    section: SectionProperties
+    {
+      bending_stiffness:
+        row.section.bending_stiffness / (newton * metre * metre),
+      shear_stiffness: row.section.shear_stiffness / newton,
+      axial_stiffness: row.section.axial_stiffness / newton,
+      torsional_stiffness:
+        row.section.torsional_stiffness / (newton * metre * metre),
+      mass_per_length: row.section.mass_per_length * metre / kilogram,
+      rotary_inertia_per_length:
+        row.section.rotary_inertia_per_length / (kilogram * metre),
+    },
+  }).collect();
+  let inertia = kilogram * metre * metre;
+  let points = beam.point_masses().iter().map(|p| PointMass
+  {
+    station: p.station / metre,
+    mass: p.mass / kilogram,
+    transverse_inertia: p.transverse_inertia / inertia,
+    axial_inertia: p.axial_inertia / inertia,
+  }).collect();
+  let columns = beam.liquid_columns().iter().map(|c| LiquidColumn
+  {
+    bottom_station: c.bottom_station / metre,
+    height: c.height / metre,
+    area: c.area / (metre * metre),
+    density: c.density * metre * metre * metre / kilogram,
+    effective_bulk_modulus:
+      c.effective_bulk_modulus * metre * metre / newton,
+    wall_poisson_ratio: c.wall_poisson_ratio,
+    bottom_stiffness: c.bottom_stiffness * metre / newton,
+  }).collect();
+  let scaled = VehicleBeam::new(stations, points, columns).unwrap();
+  let coordinates = [
+    AssumedShape::BendingY(0), AssumedShape::BendingY(2),
+    AssumedShape::Axial(0), AssumedShape::Axial(3), AssumedShape::Torsion(1)];
+  let old = ModalBasis::new(
+    &beam, &BeamModel::in_flight(0.1), coordinates).unwrap();
+  let new = ModalBasis::new(
+    &scaled, &BeamModel::in_flight(0.1 / metre), coordinates).unwrap();
+  let root = kilogram.sqrt();
+  let (here, there) = (0.23, 0.23 / metre);
+  let (section, scaled_section) =
+    (old.structure_section(here).unwrap(), new.structure_section(there).unwrap());
+  for i in 0..5
+  {
+    assert_close(
+      new.angular_frequencies()[i], second * old.angular_frequencies()[i],
+      1.0e-10, "frequency");
+    let small = 1.0e-10 * root;
+    assert!((scaled_section.lateral_y[i] - root * section.lateral_y[i]).abs()
+      < small);
+    assert!((scaled_section.axial[i] - root * section.axial[i]).abs() < small);
+    assert!((scaled_section.slope_y[i] - root * metre * section.slope_y[i])
+      .abs() < small);
+    assert!((scaled_section.torsion[i] - root * metre * section.torsion[i])
+      .abs() < small);
+  }
+  let load = |acceleration: f64, force: f64| AxialLoad
+  {
+    acceleration,
+    forces: vec![AxialForce { station: here, force }],
+  };
+  let old_model = BeamModel::in_flight(0.1);
+  let old_factor = critical_load_factor(
+    &beam, &old_model, &AxialLoad { ..load(20.0, -3.0) }).unwrap().unwrap();
+  let mut scaled_load =
+    load(20.0 * second * second / metre, -3.0 / newton);
+  scaled_load.forces[0].station = there;
+  let new_factor = critical_load_factor(
+    &scaled, &BeamModel::in_flight(0.1 / metre), &scaled_load)
+    .unwrap().unwrap();
+  assert_close(new_factor, old_factor, 1.0e-10, "load factor");
+}
+
+// T18. Refusals.
+
+#[test]
+fn a_shell_that_is_not_thin_or_not_physical_is_refused()
+{
+  use StructuralModesError::*;
+
+  let shell = ThinCircularShell
+  {
+    radius: 4.5,
+    thickness: 0.004,
+    youngs_modulus: 2.0e11,
+    poisson_ratio: 0.3,
+    density: 7900.0,
+  };
+  for wrong in [0.0, -1.0, f64::NAN, f64::INFINITY]
+  {
+    for shell in [
+      ThinCircularShell { radius: wrong, ..shell },
+      ThinCircularShell { thickness: wrong, ..shell },
+      ThinCircularShell { youngs_modulus: wrong, ..shell },
+      ThinCircularShell { density: wrong, ..shell },
+    ]
+    {
+      assert_eq!(shell.section(), Err(NonPositiveShellProperty));
+      assert_eq!(
+        shell.hemispherical_bottom_stiffness(), Err(NonPositiveShellProperty));
+      assert_eq!(
+        LiquidColumn::in_shell(&shell, 0.0, 1.0, 1.0, 1.0, 1.0),
+        Err(NonPositiveShellProperty));
+    }
+    for (height, density, bulk, bottom) in [
+      (wrong, 1.0, 1.0, 1.0), (1.0, wrong, 1.0, 1.0), (1.0, 1.0, wrong, 1.0),
+      (1.0, 1.0, 1.0, wrong)]
+    {
+      assert_eq!(
+        LiquidColumn::in_shell(&shell, 0.0, height, density, bulk, bottom),
+        Err(NonPositiveLiquidProperty));
+    }
+  }
+  // Four millimetres given as 4.
+  assert_eq!(
+    ThinCircularShell { thickness: 4.0, ..shell }.section(),
+    Err(ShellNotThin));
+  for poisson_ratio in [-0.01, 0.51, f64::NAN]
+  {
+    assert_eq!(
+      ThinCircularShell { poisson_ratio, ..shell }.section(),
+      Err(PoissonRatioOutOfRange));
+  }
+  assert!(ThinCircularShell { poisson_ratio: 0.0, ..shell }.section().is_ok());
+  assert!(ThinCircularShell { poisson_ratio: 0.5, ..shell }.section().is_ok());
+}
+
+#[test]
+fn a_table_that_does_not_describe_a_vehicle_is_refused()
+{
+  use StructuralModesError::*;
+
+  let section = unit_section();
+  let beam = |rows: Vec<BeamStation<f64>>| {
+    VehicleBeam::new(rows, Vec::new(), Vec::new()).err()
+  };
+  assert_eq!(beam(Vec::new()), Some(TooFewStations));
+  assert_eq!(beam(vec![row(0.0, section)]), Some(TooFewStations));
+  for (stations, index) in [
+    (vec![0.0, -1.0], 1), (vec![0.0, 2.0, 1.0], 2), (vec![f64::NAN, 1.0], 0),
+    (vec![0.0, f64::NAN], 1), (vec![0.0, f64::INFINITY], 1),
+    (vec![0.0, 1.0, 1.0, 1.0, 2.0], 3)]
+  {
+    let rows = stations.iter().map(|&x| row(x, section)).collect();
+    assert_eq!(beam(rows), Some(StationsNotAscending { index }));
+  }
+  for stations in [vec![0.0, 0.0, 1.0], vec![0.0, 1.0, 1.0], vec![0.0, 0.0]]
+  {
+    let rows = stations.iter().map(|&x| row(x, section)).collect();
+    assert_eq!(beam(rows), Some(JumpAtEnd));
+  }
+  for wrong in [0.0, -1.0, f64::NAN, f64::INFINITY]
+  {
+    for section in [
+      SectionProperties { bending_stiffness: wrong, ..section },
+      SectionProperties { shear_stiffness: wrong, ..section },
+      SectionProperties { axial_stiffness: wrong, ..section },
+      SectionProperties { torsional_stiffness: wrong, ..section },
+      SectionProperties { mass_per_length: wrong, ..section },
+    ]
+    {
+      assert_eq!(
+        beam(vec![row(0.0, unit_section()), row(1.0, section)]),
+        Some(NonPositiveSectionProperty { index: 1 }));
+    }
+  }
+  for rotary_inertia_per_length in [-1.0, f64::NAN, f64::INFINITY]
+  {
+    let section = SectionProperties { rotary_inertia_per_length, ..section };
+    assert_eq!(
+      beam(vec![row(0.0, section), row(1.0, section)]),
+      Some(NegativeRotaryInertia { index: 0 }));
+  }
+
+  let rows = vec![row(0.0, section), row(1.0, section)];
+  let fine = point(0.5, 1.0, 1.0);
+  for wrong in [-1.0, f64::NAN, f64::INFINITY]
+  {
+    for bad in [
+      PointMass { mass: wrong, ..fine },
+      PointMass { transverse_inertia: wrong, ..fine },
+      PointMass { axial_inertia: wrong, ..fine },
+    ]
+    {
+      assert_eq!(
+        VehicleBeam::new(rows.clone(), vec![fine, bad], Vec::new()).err(),
+        Some(InvalidPointMass { index: 1 }));
+    }
+  }
+  for station in [-0.001, 1.001, f64::NAN]
+  {
+    assert_eq!(
+      VehicleBeam::new(
+        rows.clone(), vec![PointMass { station, ..fine }], Vec::new()).err(),
+      Some(PointMassOutsideBeam { index: 0 }));
+  }
+
+  let column = LiquidColumn
+  {
+    bottom_station: 0.2,
+    height: 0.5,
+    area: 1.0,
+    density: 1.0,
+    effective_bulk_modulus: 1.0,
+    wall_poisson_ratio: 0.3,
+    bottom_stiffness: 1.0,
+  };
+  let with = |column: LiquidColumn<f64>| {
+    VehicleBeam::new(rows.clone(), Vec::new(), vec![column]).err()
+  };
+  assert_eq!(with(column), None);
+  for wrong in [0.0, -1.0, f64::NAN, f64::INFINITY]
+  {
+    for bad in [
+      LiquidColumn { height: wrong, ..column },
+      LiquidColumn { area: wrong, ..column },
+      LiquidColumn { density: wrong, ..column },
+      LiquidColumn { effective_bulk_modulus: wrong, ..column },
+      LiquidColumn { bottom_stiffness: wrong, ..column },
+    ]
+    {
+      assert_eq!(with(bad), Some(InvalidLiquidColumn { index: 0 }));
+    }
+  }
+  for bad in [
+    LiquidColumn { wall_poisson_ratio: 0.6, ..column },
+    LiquidColumn { wall_poisson_ratio: -0.1, ..column },
+    LiquidColumn { bottom_station: f64::NAN, ..column },
+  ]
+  {
+    assert_eq!(with(bad), Some(InvalidLiquidColumn { index: 0 }));
+  }
+  for (bottom_station, height) in [(-0.1, 0.5), (0.6, 0.5)]
+  {
+    assert_eq!(
+      with(LiquidColumn { bottom_station, height, ..column }),
+      Some(LiquidColumnOutsideBeam { index: 0 }));
+  }
+  // Shorter than sqrt(epsilon) lengths of the beam: both ends are one node.
+  let film = VehicleBeam::new(
+    rows, Vec::new(), vec![LiquidColumn { height: 1.0e-9, ..column }]).unwrap();
+  assert_eq!(
+    AxialModes::new(&film, &BeamModel::in_flight(0.2), 1).err(),
+    Some(LiquidColumnTooShort { index: 0 }));
+  assert!(BendingModes::new(&film, &BeamModel::in_flight(0.2), 1).is_ok());
+}
+
+#[test]
+fn a_mesh_or_a_mode_that_cannot_be_trusted_is_refused()
+{
+  use StructuralModesError::*;
+
+  let beam = uniform_beam(unit_section(), 1.0);
+  let hermite =
+    |length: f64| model(EulerBernoulli, Free, Free, length);
+  for length in [0.0, -1.0, f64::NAN, f64::INFINITY]
+  {
+    assert_eq!(
+      BendingModes::new(&beam, &hermite(length), 1).err(),
+      Some(NonPositiveElementLength));
+  }
+  assert_eq!(
+    BendingModes::new(&beam, &hermite(1.0 / 501.0), 1).err(),
+    Some(TooManyElements));
+  assert_eq!(
+    BendingModes::new(&beam, &hermite(1.0e-300), 1).err(),
+    Some(TooManyElements));
+  // One element has two elastic modes, and a shaft without inertia none.
+  assert!(BendingModes::new(&beam, &hermite(1.0), 2).is_ok());
+  assert_eq!(
+    BendingModes::new(&beam, &hermite(1.0), 3).err(), Some(TooManyModes));
+  // Four values of the shear strain have no inertia of their own without J.
+  assert_eq!(
+    BendingModes::new(&beam, &BeamModel::in_flight(1.0), 5).err(),
+    Some(TooManyModes));
+  assert_eq!(
+    TorsionalModes::new(&beam, &hermite(0.5), 1).err(), Some(TooManyModes));
+  // No mode asked for, no question about inertia.
+  assert!(TorsionalModes::new(&beam, &hermite(0.5), 0).is_ok());
+  assert_eq!(
+    ModalBasis::new(&beam, &hermite(0.5), [AssumedShape::BendingY(0)])
+      .unwrap().angular_frequencies()[0],
+    BendingModes::new(&beam, &hermite(0.5), 1).unwrap()
+      .angular_frequencies()[0]);
+
+  // An element of 1e-5 at the far end from the suppressed values, and a part
+  // that is 1e14 times stiffer than the rest.
+  let sliver = VehicleBeam::new(
+    vec![
+      row(0.0, unit_section()), row(1.0 - 1.0e-5, unit_section()),
+      row(1.0, unit_section())],
+    Vec::new(), Vec::new()).unwrap();
+  assert_eq!(
+    BendingModes::new(&sliver, &hermite(0.25), 1).err(), Some(LostToRoundOff));
+  let hard = SectionProperties
+  {
+    bending_stiffness: 1.0e14,
+    ..unit_section()
+  };
+  let block = VehicleBeam::new(
+    vec![
+      row(0.0, unit_section()), row(0.5, unit_section()), row(0.5, hard),
+      row(1.0, hard)],
+    Vec::new(), Vec::new()).unwrap();
+  for error in [
+    BendingModes::new(&block, &hermite(0.25), 1).err(),
+    critical_load_factor(
+      &block, &hermite(0.25), &AxialLoad::from_acceleration(1.0)).err()]
+  {
+    assert!(
+      error == Some(LostToRoundOff)
+        || error == Some(StiffnessNotPositiveDefinite),
+      "{error:?}");
+  }
+  // An overflow: 12 EI / l^3 is infinite.
+  let huge = SectionProperties
+  {
+    bending_stiffness: 1.0e307,
+    ..unit_section()
+  };
+  assert_eq!(
+    BendingModes::new(&uniform_beam(huge, 1.0), &hermite(0.1), 1).err(),
+    Some(EigenvaluesNotFound));
+
+  let modes = BendingModes::new(&beam, &hermite(0.25), 2).unwrap();
+  assert_eq!(modes.displacement(2, 0.5), Err(ModeOutOfRange));
+  for station in [-1.0e-9, 1.0 + 1.0e-9, f64::NAN]
+  {
+    assert_eq!(modes.displacement(0, station), Err(StationOutsideBeam));
+    assert_eq!(modes.rotation(0, station), Err(StationOutsideBeam));
+    assert_eq!(modes.slope(0, station), Err(StationOutsideBeam));
+    assert_eq!(modes.slope_products(0.0, station), Err(StationOutsideBeam));
+    assert_eq!(modes.slope_products(station, 1.0), Err(StationOutsideBeam));
+  }
+  let vehicle = small_vehicle();
+  let axial = AxialModes::new(&vehicle, &BeamModel::in_flight(0.2), 1).unwrap();
+  assert_eq!(axial.displacement(1, 0.0), Err(ModeOutOfRange));
+  assert_eq!(axial.displacement(0, 0.8), Err(StationOutsideBeam));
+  assert_eq!(axial.liquid_displacement(1, 0, 0.0), Err(ModeOutOfRange));
+  assert_eq!(axial.liquid_displacement(0, 2, 0.0), Err(LiquidColumnOutOfRange));
+  for station in [0.129, 0.331, f64::NAN]
+  {
+    assert_eq!(
+      axial.liquid_displacement(0, 1, station), Err(StationOutsideLiquid));
+  }
+  let torsion =
+    TorsionalModes::new(&vehicle, &BeamModel::in_flight(0.2), 1).unwrap();
+  assert_eq!(torsion.twist(1, 0.0), Err(ModeOutOfRange));
+  assert_eq!(torsion.twist(0, 0.8), Err(StationOutsideBeam));
+  assert_eq!(
+    ModalBasis::new(
+      &vehicle, &BeamModel::in_flight(0.2),
+      [AssumedShape::Axial(0), AssumedShape::Axial(0)]).err(),
+    Some(RepeatedShape));
+}
+
+#[test]
+fn a_load_that_does_not_fit_the_beam_is_refused()
+{
+  use StructuralModesError::*;
+
+  let beam = uniform_beam(unit_section(), 1.0);
+  let hermite = model(EulerBernoulli, Free, Free, 0.25);
+  let modes = BendingModes::new(&beam, &hermite, 1).unwrap();
+  let load = |acceleration: f64, station: f64, force: f64| AxialLoad
+  {
+    acceleration,
+    forces: vec![AxialForce { station, force }],
+  };
+  for (wrong, error) in [
+    (load(f64::NAN, 0.5, 1.0), NonFiniteLoad),
+    (load(1.0, 0.5, f64::INFINITY), NonFiniteLoad),
+    (load(1.0, 1.1, 1.0), LoadOutsideBeam),
+    (load(1.0, f64::NAN, 1.0), LoadOutsideBeam),
+  ]
+  {
+    assert_eq!(modes.geometric_stiffness(&beam, &wrong).err(), Some(error));
+    assert_eq!(
+      critical_load_factor(&beam, &hermite, &wrong).err(), Some(error));
+  }
+  for (aft, fore) in [(0.1, 1.0), (0.0, 0.9), (0.0, 1.1)]
+  {
+    let other = VehicleBeam::new(
+      vec![row(aft, unit_section()), row(fore, unit_section())],
+      Vec::new(), Vec::new()).unwrap();
+    assert_eq!(
+      modes.geometric_stiffness(&other, &AxialLoad::from_acceleration(1.0))
+        .err(),
+      Some(DifferentEnds));
+  }
+  // Mass 1, and a pull of 1/2 at the nose: the integral of N(x) = 1 - x - 1/2
+  // is zero, and nothing says how far the beam turns.
+  assert_eq!(
+    critical_load_factor(&beam, &hermite, &load(1.0, 1.0, 0.5)).err(),
+    Some(LoadWithoutNetCompression));
+}
+
+// T19. Limits of the arithmetic.
+
+#[test]
+fn single_precision_keeps_the_first_modes()
+{
+  let section = SectionProperties::<f32>
+  {
+    bending_stiffness: 1.0,
+    shear_stiffness: 1.0,
+    axial_stiffness: 1.0,
+    torsional_stiffness: 1.0,
+    mass_per_length: 1.0,
+    rotary_inertia_per_length: 0.5,
+  };
+  let beam = VehicleBeam::<f32>::new(
+    vec![
+      BeamStation { station: 0.0, section },
+      BeamStation { station: 1.0, section }],
+    Vec::new(), Vec::new()).unwrap();
+  let model = BeamModel::<f32>
+  {
+    theory: EulerBernoulli,
+    aft_end: Free,
+    fore_end: Free,
+    maximum_element_length: 0.125,
+  };
+  let without_inertia = VehicleBeam::<f32>::new(
+    beam.stations().iter().map(|row| BeamStation
+    {
+      station: row.station,
+      section: SectionProperties
+      {
+        rotary_inertia_per_length: 0.0,
+        ..row.section
+      },
+    }).collect(),
+    Vec::new(), Vec::new()).unwrap();
+  let bending = BendingModes::new(&without_inertia, &model, 2).unwrap();
+  let axial = AxialModes::new(&beam, &model, 2).unwrap();
+  let torsion = TorsionalModes::new(&beam, &model, 2).unwrap();
+  for mode in 0..2
+  {
+    assert_close(
+      bending.angular_frequencies()[mode].into(), FREE_FREE[mode].powi(2),
+      1.0e-3, "bending");
+    let exact = (mode + 1) as f64 * PI;
+    assert_close(
+      axial.angular_frequencies()[mode].into(), exact, 1.0e-3, "axial");
+    assert_close(
+      torsion.angular_frequencies()[mode].into(), exact, 1.0e-3, "torsion");
+  }
+  // Forty elements are too short for 24 bits.
+  let fine = BeamModel { maximum_element_length: 0.025, ..model };
+  assert_eq!(
+    BendingModes::new(&without_inertia, &fine, 1).err(),
+    Some(StructuralModesError::LostToRoundOff));
+}
+
+#[test]
+fn short_elements_and_stiff_parts_keep_the_frequencies()
+{
+  // An element of a ten-thousandth of the beam: 12 EI / l^3 = 1.2e13 is wrong
+  // by 1e-3 in the 16th digit, against lambda = 500.
+  let sliver = VehicleBeam::new(
+    vec![
+      row(0.0, unit_section()), row(0.5, unit_section()),
+      row(0.5001, unit_section()), row(1.0, unit_section())],
+    Vec::new(), Vec::new()).unwrap();
+  let modes =
+    frequencies(&sliver, &model(EulerBernoulli, Free, Free, 0.05), 3);
+  for mode in 0..3
+  {
+    assert_close(modes[mode], FREE_FREE[mode].powi(2), 1.0e-4, "sliver");
+  }
+
+  // A part that is a million times stiffer, against transfer matrices.
+  let hard = SectionProperties
+  {
+    bending_stiffness: 1.0e6,
+    shear_stiffness: 1.0e8,
+    ..deep_section()
+  };
+  let beam = VehicleBeam::new(
+    vec![
+      row(0.0, deep_section()), row(0.6, deep_section()), row(0.6, hard),
+      row(1.0, hard)],
+    Vec::new(), Vec::new()).unwrap();
+  let piece = |length: f64, section: SectionProperties<f64>| Piece::Uniform
+  {
+    length,
+    bending_stiffness: section.bending_stiffness,
+    shear_compliance: 1.0 / section.shear_stiffness,
+    mass_per_length: 1.0,
+    rotary_inertia_per_length: 0.005,
+  };
+  let pieces = [piece(0.6, deep_section()), piece(0.4, hard)];
+  for omega in frequencies(&beam, &BeamModel::in_flight(0.05), 2)
+  {
+    let exact = frequency_below(free_free, &pieces, omega, 1.0e-3);
+    // Shear adds as much to (22) as bending in so deep a beam.
+    assert_close(
+      omega, exact, 3.0 * (0.05 * omega.sqrt()).powi(4) / 1440.0, "stiff part");
+  }
+}
+
+#[test]
+fn a_film_of_liquid_leaves_the_axial_frequencies_of_the_dry_vehicle()
+{
+  let empty = small_vehicle();
+  let film = LiquidColumn { height: 1.0e-6, ..empty.liquid_columns()[1] };
+  let dry = VehicleBeam::new(
+    empty.stations().to_vec(), empty.point_masses().to_vec(), Vec::new())
+    .unwrap();
+  let wet = VehicleBeam::new(
+    empty.stations().to_vec(), empty.point_masses().to_vec(), vec![film])
+    .unwrap();
+  let with = |beam: &VehicleBeam<f64>| {
+    AxialModes::new(beam, &BeamModel::in_flight(0.05), 3).unwrap()
+      .angular_frequencies().to_vec()
+  };
+  for (dry, wet) in with(&dry).into_iter().zip(with(&wet))
+  {
+    assert_close(wet, dry, 2.0e-5, "film");
+  }
+}
+
+// T20. A stack like Starship.
+
+/// Station of the skirt of the ship above the gimbal plane of the booster, m.
+const SHIP: f64 = 69.85;
+
+/// Both stages full, or the booster with a fraction of its propellant left.
+///
+/// Every number is an estimate: section 13 of the note lists them with their
+/// sources. Nothing here is a figure of the maker except propellant, thrust,
+/// engine mass and thickness of the rings.
+fn starship_like_stack(booster_fill: f64, payload: f64) -> VehicleBeam<f64>
+{
+  let shell = |radius: f64, youngs_modulus: f64, density: f64| {
+    ThinCircularShell
+    {
+      radius,
+      thickness: 0.00397,
+      youngs_modulus,
+      poisson_ratio: 0.3,
+      density,
+    }
+  };
+  // 304 steel at 90 K and at 293 K.
+  let (cold, warm) = (214.1e9, 199.5e9);
+  // Every mass besides engines and propellant is spread over the wall: the
+  // factor on the density of steel gives each stage its dry mass.
+  let engine = 1720.0;
+  let booster_density =
+    (319.0e3 - 33.0 * engine) / (2.0 * PI * 4.5 * 0.00397 * SHIP);
+  // Barrel 38.4 m, and the nose by the trapezoids of the table below.
+  let nose = [
+    (0.0, 4.5), (3.425, 4.245), (6.85, 3.461), (10.275, 2.090), (13.0, 0.496)];
+  let nose_area: f64 = nose.windows(2)
+    .map(|pair| PI * (pair[1].0 - pair[0].0) * (pair[0].1 + pair[1].1))
+    .sum();
+  let ship_density = (126.0e3 - 6.0 * engine)
+    / (0.00397 * (2.0 * PI * 4.5 * 38.4 + nose_area));
+  let wall = |radius: f64, youngs_modulus: f64, density: f64| {
+    shell(radius, youngs_modulus, density).section().unwrap()
+  };
+  let mut stations = vec![
+    row(0.0, wall(4.5, cold, booster_density)),
+    row(65.85, wall(4.5, cold, booster_density)),
+    row(65.85, wall(4.5, warm, booster_density)),
+    row(SHIP, wall(4.5, warm, booster_density)),
+    row(SHIP, wall(4.5, warm, ship_density)),
+    row(SHIP + 5.9, wall(4.5, warm, ship_density)),
+    row(SHIP + 5.9, wall(4.5, cold, ship_density)),
+    row(SHIP + 31.9, wall(4.5, cold, ship_density)),
+    row(SHIP + 31.9, wall(4.5, warm, ship_density)),
+  ];
+  stations.extend(nose.iter().map(|&(station, radius)| {
+    row(SHIP + 38.4 + station, wall(radius, warm, ship_density))
+  }));
+  let bottom =
+    shell(4.5, cold, 7900.0).hemispherical_bottom_stiffness().unwrap();
+  // Oxygen at 70 K and methane at 95 K, both at 6 bar: CoolProp 8.1.0.
+  let oxygen = (1237.8, 1.412e9);
+  let methane = (446.1, 1.008e9);
+  let column = |bottom_station: f64, mass: f64, (density, bulk): (f64, f64)| {
+    LiquidColumn::in_shell(
+      &shell(4.5, cold, 7900.0), bottom_station, mass / (density * PI * 20.25),
+      density, bulk, bottom).unwrap()
+  };
+  let ship = 1600.0e3 / 4.6;
+  let mut columns = vec![
+    column(SHIP + 4.4, 3.6 * ship, oxygen),
+    column(SHIP + 20.7, ship, methane)];
+  if booster_fill > 0.0
+  {
+    // The oxygen surrounds a tube of 3 m that holds methane.
+    let booster = 3650.0e3 / 4.6 * booster_fill;
+    let tube = PI * 2.25;
+    let tube_mass = (methane.0 * tube * 42.6).min(booster);
+    let annulus = column(0.25, 3.6 * booster, oxygen);
+    let area = PI * 20.25 - tube;
+    columns.push(LiquidColumn
+    {
+      area,
+      height: 3.6 * booster / (oxygen.0 * area),
+      ..annulus
+    });
+    columns.push(LiquidColumn
+    {
+      area: tube,
+      height: tube_mass / (methane.0 * tube),
+      wall_poisson_ratio: 0.0,
+      ..column(0.25, booster, methane)
+    });
+    if booster > tube_mass
+    {
+      columns.push(column(42.85, booster - tube_mass, methane));
+    }
+  }
+  let ring = |station: f64, mass: f64| PointMass
+  {
+    station,
+    mass,
+    transverse_inertia: 0.0,
+    axial_inertia: 0.0,
+  };
+  VehicleBeam::new(
+    stations,
+    vec![
+      ring(0.0, 33.0 * engine), ring(SHIP + 3.2, 6.0 * engine),
+      ring(SHIP + 35.15, payload)],
+    columns).unwrap()
+}
+
+/// The beam as uniform pieces for the transfer matrices, with the properties of
+/// the middle of each; `parts` more cuts than the table asks for.
+fn uniform_pieces(beam: &VehicleBeam<f64>, parts: usize) -> Vec<Piece>
+{
+  let mut cuts: Vec<f64> =
+    beam.stations().iter().map(|row| row.station).collect();
+  for column in beam.liquid_columns()
+  {
+    cuts.extend([column.bottom_station, column.surface_station()]);
+  }
+  cuts.extend(beam.point_masses().iter().map(|point| point.station));
+  cuts.extend((1..parts).map(|k| {
+    beam.aft_station() + beam.length() * k as f64 / parts as f64
+  }));
+  cuts.sort_by(f64::total_cmp);
+  cuts.dedup();
+  let mut pieces = Vec::new();
+  for (k, &cut) in cuts.iter().enumerate()
+  {
+    pieces.extend(beam.point_masses().iter()
+      .filter(|point| point.station == cut)
+      .map(|point| Piece::Point
+        { mass: point.mass, inertia: point.transverse_inertia }));
+    let Some(&next) = cuts.get(k + 1) else { break };
+    let middle = 0.5 * (cut + next);
+    let pair = beam.stations().windows(2)
+      .find(|pair| pair[0].station < middle && middle < pair[1].station)
+      .unwrap();
+    let section = SectionProperties::blend(
+      &pair[0].section, &pair[1].section,
+      (middle - pair[0].station) / (pair[1].station - pair[0].station));
+    pieces.push(Piece::Uniform
+    {
+      length: next - cut,
+      bending_stiffness: section.bending_stiffness,
+      shear_compliance: 1.0 / section.shear_stiffness,
+      mass_per_length:
+        section.mass_per_length + beam.liquid_mass_per_length(middle),
+      rotary_inertia_per_length: section.rotary_inertia_per_length,
+    });
+  }
+  pieces
+}
+
+#[test]
+fn a_stack_like_starship_bends_at_seven_tenths_of_a_hertz()
+{
+  let hertz = 2.0 * PI;
+  let full = starship_like_stack(1.0, 0.0);
+  assert_close(full.total_mass(), 5695.0e3, 1.0e-6, "mass");
+  let model = BeamModel::in_flight(10.0);
+  let modes = BendingModes::new(&full, &model, 5).unwrap();
+  // The numbers of section 13 of the note, estimates.
+  for (omega, expected) in
+    modes.angular_frequencies().iter().zip([0.7193, 1.786, 3.103])
+  {
+    assert_close(omega / hertz, expected, 1.0e-3, "bending");
+  }
+  // The same vehicle by transfer matrices. The nose tapers, so its pieces are
+  // short: the error falls with the square of their length.
+  let pieces = uniform_pieces(&full, 200);
+  for &omega in &modes.angular_frequencies()[..2]
+  {
+    let exact = frequency_below(free_free, &pieces, omega, 0.01);
+    assert_close(omega, exact, 2.0e-4, "transfer matrices");
+  }
+  let slender = BendingModes::new(
+    &full, &BeamModel { theory: EulerBernoulli, ..model }, 1).unwrap();
+  assert_close(
+    slender.angular_frequencies()[0] / hertz, 0.7381, 5.0e-4, "no shear");
+
+  // Lift-off: thrust over the load of static divergence, and the first
+  // frequency with the compression alone and with the thrust that follows.
+  let thrust = 80.806796e6;
+  let load = AxialLoad::from_acceleration(thrust / full.total_mass());
+  let factor = critical_load_factor(&full, &model, &load).unwrap().unwrap();
+  assert_close(1.0 / factor, 0.132, 5.0e-3, "thrust over critical");
+  let load_matrix = modes.geometric_stiffness(&full, &load).unwrap();
+  for (following, expected) in [(0.0, 0.654), (thrust, 0.7005)]
+  {
+    let squares = roots_between(
+      |lambda| {
+        follower_determinant(&modes, &load_matrix, following, 0.0, lambda)
+      },
+      1.0, 50.0, 5.0);
+    assert_close(squares[0].sqrt() / hertz, expected, 1.0e-3, "loaded");
+  }
+
+  // A payload lowers the first frequency, a drained booster raises it.
+  for (fill, payload, expected) in
+    [(1.0, 100.0e3, 0.691), (0.5, 0.0, 0.954), (0.05, 0.0, 1.223)]
+  {
+    let beam = starship_like_stack(fill, payload);
+    assert_close(
+      frequencies(&beam, &model, 1)[0] / hertz, expected, 1.0e-3, "loading");
+  }
+
+  let axial = AxialModes::new(&full, &model, 1).unwrap();
+  assert_close(
+    axial.angular_frequencies()[0] / hertz, 1.846, 1.0e-3, "axial");
+}

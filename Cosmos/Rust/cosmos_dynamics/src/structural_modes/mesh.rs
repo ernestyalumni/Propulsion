@@ -13,10 +13,6 @@ pub const MAXIMUM_ELEMENT_COUNT: usize = 500;
 /// Exact to degree 7, that of a linear mass times two cubic shapes.
 const QUADRATURE_POINTS: usize = 4;
 
-/// Largest `epsilon (beam / shortest element)^3` in bending. The first
-/// frequency of a free beam then keeps four digits.
-const LARGEST_ROUND_OFF: f64 = 1.0e-3;
-
 /// One element, with the properties linear between its two ends.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Element<T: RealField>
@@ -147,25 +143,6 @@ impl<T: RealField> Mesh<T>
   {
     self.aft_station == beam.aft_station()
       && self.fore_station == beam.fore_station()
-  }
-
-  /// Refuses a mesh on which rounding of the bending stiffness would reach the
-  /// first frequency: note, section 9.3.
-  pub fn check_round_off_in_bending(&self) -> Result<(), StructuralModesError>
-  {
-    let length = self.fore_station - self.aft_station;
-    let shortest = self.elements.iter()
-      .fold(length, |least, element| least.minimum(element.length));
-    let ratio = length / shortest;
-    let round_off = T::machine_epsilon() * ratio * ratio * ratio;
-    if round_off <= T::from_f64(LARGEST_ROUND_OFF)
-    {
-      Ok(())
-    }
-    else
-    {
-      Err(StructuralModesError::ElementTooShort)
-    }
   }
 
   /// The element that holds `station` (m) and the position in it. A node

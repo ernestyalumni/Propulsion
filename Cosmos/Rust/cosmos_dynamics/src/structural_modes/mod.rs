@@ -83,13 +83,14 @@ pub enum StructuralModesError
   NonPositiveElementLength,
   /// More than [`MAXIMUM_ELEMENT_COUNT`].
   TooManyElements,
-  /// An element so short against the beam that rounding would spoil the first
-  /// frequency: note, section 9.3.
-  ElementTooShort,
-  /// More modes than the mesh has values with inertia.
+  /// More modes than the mesh has values with inertia, or one so far above the
+  /// first that the solver cannot tell it from a value without inertia.
   TooManyModes,
-  /// The stiffness matrix lost its definiteness to rounding: the stiffnesses
-  /// span too many orders of magnitude.
+  /// By equation (49) rounding may have changed a squared frequency or a load
+  /// factor by a part in 1000: elements too short, or stiffnesses or masses too
+  /// many orders of magnitude apart, for this precision.
+  LostToRoundOff,
+  /// The stiffness matrix lost even its definiteness to rounding.
   StiffnessNotPositiveDefinite,
   /// A matrix entry overflowed, or the eigenvalues did not settle.
   EigenvaluesNotFound,

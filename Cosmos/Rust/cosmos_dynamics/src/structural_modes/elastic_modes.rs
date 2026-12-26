@@ -9,6 +9,10 @@ use cosmos_numerical::linear_algebra::symmetric_eigen::{
 
 use super::StructuralModesError;
 
+/// Largest relative error of a squared frequency or of a load factor that
+/// rounding may leave, by the estimate (49).
+const LARGEST_ROUND_OFF: f64 = 1.0e-3;
+
 /// A motion without strain, and one value that is zero only when it is absent.
 pub(super) struct RigidMotion<T: RealField>
 {
@@ -38,46 +42,117 @@ fn add_multiple<T: RealField>(target: &mut [T], factor: T, source: &[T])
   }
 }
 
-/// `matrix - sum_j vectors_j vectors_j^T`, rows and columns `kept` only.
-fn reduced<T: RealField>(
-  matrix: &DenseMatrix<T>,
-  vectors: &[Vec<T>],
-  kept: &[usize]) -> DenseMatrix<T>
+/// `work q = mu stiffness q` in the values that stay, equations (38) and (44).
+struct ReducedProblem<T: RealField>
 {
-  let mut result = DenseMatrix::zeros(kept.len(), kept.len());
-  for (row, &i) in kept.iter().enumerate()
+  /// Places of the values that stay.
+  kept: Vec<usize>,
+  stiffness: DenseMatrix<T>,
+  /// Sum of the magnitudes of what was added up to form `work`.
+  work_magnitude: DenseMatrix<T>,
+  decomposition: SymmetricEigenDecomposition<T>,
+}
+
+impl<T: RealField> ReducedProblem<T>
+{
+  /// `work = matrix - sum_k weight_k vector_k vector_k^T`. The eigenvalues
+  /// ascend. The reduced stiffness must be positive definite.
+  fn solve(
+    stiffness: &DenseMatrix<T>,
+    matrix: &DenseMatrix<T>,
+    subtracted: &[(T, &[T])],
+    kept: Vec<usize>) -> Result<Self, StructuralModesError>
   {
-    for (column, &j) in kept.iter().enumerate()
+    let size = kept.len();
+    let mut reduced_stiffness = DenseMatrix::zeros(size, size);
+    let mut work = DenseMatrix::zeros(size, size);
+    let mut work_magnitude = DenseMatrix::zeros(size, size);
+    for (row, &i) in kept.iter().enumerate()
     {
-      let entry = vectors.iter()
-        .fold(matrix.get(i, j), |entry, vector| entry - vector[i] * vector[j]);
-      result.set(row, column, entry);
+      for (column, &j) in kept.iter().enumerate()
+      {
+        reduced_stiffness.set(row, column, stiffness.get(i, j));
+        work.set(row, column, matrix.get(i, j));
+        work_magnitude.set(row, column, matrix.get(i, j).absolute_value());
+        for &(weight, vector) in subtracted
+        {
+          let term = weight * (vector[i] * vector[j]);
+          work.add_to(row, column, -term);
+          work_magnitude.add_to(row, column, term.absolute_value());
+        }
+      }
+    }
+    let decomposition =
+      generalized_symmetric_eigen_decomposition(&work, &reduced_stiffness)
+        .map_err(|error| match error
+        {
+          SymmetricEigenError::MassNotPositiveDefinite(_) =>
+            StructuralModesError::StiffnessNotPositiveDefinite,
+          _ => StructuralModesError::EigenvaluesNotFound,
+        })?;
+    Ok(Self
+    {
+      kept,
+      stiffness: reduced_stiffness,
+      work_magnitude,
+      decomposition,
+    })
+  }
+
+  /// The eigenvalue in place `order` from the largest one, if it is positive.
+  /// Below `size epsilon` times the largest it is the solver's rounding error.
+  fn positive_eigenvalue(&self, order: usize) -> Option<T>
+  {
+    let values = &self.decomposition.values;
+    let largest = values.iter()
+      .fold(T::zero(), |largest, x| largest.maximum(x.absolute_value()));
+    let zero =
+      T::from_f64(values.len() as f64) * T::machine_epsilon() * largest;
+    let value = values[values.len() - 1 - order];
+    if value > zero { Some(value) } else { None }
+  }
+
+  /// Refuses the eigenvector in place `order` if rounding of the two matrices
+  /// may have changed its eigenvalue by more than [`LARGEST_ROUND_OFF`] of
+  /// itself, equation (49).
+  fn check_round_off(&self, order: usize) -> Result<(), StructuralModesError>
+  {
+    let column = self.kept.len() - 1 - order;
+    let eigenvalue = self.decomposition.values[column];
+    let mut squares = T::zero();
+    for i in 0..self.kept.len()
+    {
+      let x = self.decomposition.vectors.get(i, column);
+      for j in 0..self.kept.len()
+      {
+        let product = x * self.decomposition.vectors.get(j, column);
+        let strain = product * self.stiffness.get(i, j);
+        let work = product * self.work_magnitude.get(i, j) / eigenvalue;
+        squares = squares + strain * strain + work * work;
+      }
+    }
+    let round_off = T::machine_epsilon() * squares.square_root();
+    if round_off <= T::from_f64(LARGEST_ROUND_OFF)
+    {
+      Ok(())
+    }
+    else
+    {
+      Err(StructuralModesError::LostToRoundOff)
     }
   }
-  result
-}
 
-/// Solves `W q = mu K q` for all `mu`, `K` positive definite.
-fn inverse_eigenproblem<T: RealField>(
-  work: &DenseMatrix<T>,
-  stiffness: &DenseMatrix<T>)
-  -> Result<SymmetricEigenDecomposition<T>, StructuralModesError>
-{
-  generalized_symmetric_eigen_decomposition(work, stiffness)
-    .map_err(|error| match error
+  /// All values of the eigenvector in place `order`, the others zero.
+  fn vector(&self, order: usize, size: usize) -> Vec<T>
+  {
+    let mut vector = vec![T::zero(); size];
+    for (row, &i) in self.kept.iter().enumerate()
     {
-      SymmetricEigenError::MassNotPositiveDefinite(_) =>
-        StructuralModesError::StiffnessNotPositiveDefinite,
-      _ => StructuralModesError::EigenvaluesNotFound,
-    })
-}
-
-/// Below this an eigenvalue is the rounding error of the largest one.
-fn round_off<T: RealField>(values: &[T]) -> T
-{
-  let largest = values.iter()
-    .fold(T::zero(), |largest, x| largest.maximum(x.absolute_value()));
-  T::from_f64(values.len() as f64) * T::machine_epsilon() * largest
+      vector[i] =
+        self.decomposition.vectors.get(row, self.kept.len() - 1 - order);
+    }
+    vector
+  }
 }
 
 /// The `count` lowest modes of `stiffness q = lambda mass q` that are not
@@ -90,19 +165,17 @@ pub(super) fn lowest_elastic_modes<T: RealField>(
   rigid_motions: Vec<RigidMotion<T>>,
   count: usize) -> Result<ElasticModes<T>, StructuralModesError>
 {
+  let mut angular_frequencies = Vec::with_capacity(count);
+  let mut shapes = Vec::with_capacity(count);
+  if count == 0
+  {
+    return Ok(ElasticModes { angular_frequencies, shapes });
+  }
   let size = stiffness.rows();
   let kept: Vec<usize> = (0..size)
     .filter(|i| !supported.contains(i)
       && rigid_motions.iter().all(|motion| motion.suppressed != *i))
     .collect();
-  if count == 0
-  {
-    return Ok(ElasticModes
-    {
-      angular_frequencies: Vec::new(),
-      shapes: Vec::new(),
-    });
-  }
   if count > kept.len()
   {
     return Err(StructuralModesError::TooManyModes);
@@ -133,24 +206,16 @@ pub(super) fn lowest_elastic_modes<T: RealField>(
     motions.push(values);
   }
 
-  let decomposition = inverse_eigenproblem(
-    &reduced(mass, &momenta, &kept), &reduced(stiffness, &[], &kept))?;
-  let smallest = round_off(&decomposition.values);
-  let mut angular_frequencies = Vec::with_capacity(count);
-  let mut shapes = Vec::with_capacity(count);
+  let subtracted: Vec<(T, &[T])> = momenta.iter()
+    .map(|momentum| (T::one(), momentum.as_slice()))
+    .collect();
+  let problem = ReducedProblem::solve(stiffness, mass, &subtracted, kept)?;
   for mode in 0..count
   {
-    let column = kept.len() - 1 - mode;
-    let inverse_eigenvalue = decomposition.values[column];
-    if !(inverse_eigenvalue > smallest)
-    {
-      return Err(StructuralModesError::TooManyModes);
-    }
-    let mut shape = vec![T::zero(); size];
-    for (row, &i) in kept.iter().enumerate()
-    {
-      shape[i] = decomposition.vectors.get(row, column);
-    }
+    let inverse_eigenvalue = problem.positive_eigenvalue(mode)
+      .ok_or(StructuralModesError::TooManyModes)?;
+    problem.check_round_off(mode)?;
+    let mut shape = problem.vector(mode, size);
     for _ in 0..2
     {
       for (motion, momentum) in motions.iter().zip(&momenta)
@@ -204,10 +269,11 @@ pub(super) fn smallest_load_factor<T: RealField>(
     .filter(|i| !supported.contains(i) && translation != Some(*i)
       && rotation.as_ref().is_none_or(|motion| motion.suppressed != *i))
     .collect();
-  let mut work = reduced(load, &[], &kept);
+  let moment: Vec<T>;
+  let mut subtracted: Vec<(T, &[T])> = Vec::new();
   if let Some(motion) = &rotation
   {
-    let moment = load.multiply_vector(&motion.values);
+    moment = load.multiply_vector(&motion.values);
     let product = dot(&motion.values, &moment);
     let scale = motion.values.iter().zip(&moment)
       .fold(T::zero(), |sum, (&x, &y)| sum + (x * y).absolute_value());
@@ -217,20 +283,16 @@ pub(super) fn smallest_load_factor<T: RealField>(
     {
       return Err(StructuralModesError::LoadWithoutNetCompression);
     }
-    for (row, &i) in kept.iter().enumerate()
+    subtracted.push((T::one() / product, &moment));
+  }
+  let problem = ReducedProblem::solve(stiffness, load, &subtracted, kept)?;
+  match problem.positive_eigenvalue(0)
+  {
+    None => Ok(None),
+    Some(eigenvalue) =>
     {
-      for (column, &j) in kept.iter().enumerate()
-      {
-        work.add_to(row, column, -(moment[i] * moment[j]) / product);
-      }
+      problem.check_round_off(0)?;
+      Ok(Some(T::one() / eigenvalue))
     }
   }
-  let decomposition =
-    inverse_eigenproblem(&work, &reduced(stiffness, &[], &kept))?;
-  let largest = decomposition.values[kept.len() - 1];
-  if !(largest > round_off(&decomposition.values))
-  {
-    return Ok(None);
-  }
-  Ok(Some(T::one() / largest))
 }
