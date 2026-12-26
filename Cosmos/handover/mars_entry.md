@@ -78,7 +78,9 @@ Whole flights are `#[ignore]`: they take a few seconds in release and minutes in
   the ship by more than 100 m/s during the turn.
 - Attitude loop at 1.5 and 2 rad/s, greater turning acceleration: more lean at touchdown; one engine has not the torque.
 - Switch to one engine at 50 m/s instead of 30; `T_m` of 5.5 to 7 s: worse.
-- These comparisons used four entries each (interface range and hand-over range 1500/46, 1600/43, 1600/49, 1700/40 km). In view of the sensitivity
+- `LandingGuidance::with_least_sideways_time(7 s)`: 63 of 100 land with `T_m` = 4 s and 65 with 2.5 s, against 63 without it. The lean falls
+  (median 5.1° instead of 9.4° with 2.5 s), the sideways speed rises (5.3 instead of 2.5 m/s). No gain beyond chance (about ±5), so not used.
+- The other landing comparisons used four entries each (interface range and hand-over range 1500/46, 1600/43, 1600/49, 1700/40 km). In view of the sensitivity
   to the last digits, only differences seen in all four count.
 
 ## Known problems, and estimates without a source
@@ -107,7 +109,7 @@ Whole flights are `#[ignore]`: they take a few seconds in release and minutes in
    reason why it cannot is in the note.
 4. **C++ twin**, below.
 5. Trends with elevation and dust, 100 scattered flights at each point, on the GPU.
-6. Share the scatter and statistics helpers with the other scenarios, if `src/scenarios/mission.rs` of the ascent scenario has been merged.
+6. Use the ensemble statistics of `src/scenarios/mission.rs` in the campaign of the example, instead of its count alone.
 
 ## What the C++ version needs
 

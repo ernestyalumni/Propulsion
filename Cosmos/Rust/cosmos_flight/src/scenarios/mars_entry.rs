@@ -15,7 +15,7 @@ use cosmos_atmosphere::mars::{
   mars_density_uncertainty, DensityDispersion, DensityUncertainty,
   MarsDensityBase, MarsError, MarsSeason};
 use cosmos_atmosphere::planet::{
-  geodetic_position, gravitational_acceleration, gravitational_potential,
+  geodetic_position, gravitational_acceleration,
   position_from_geodetic, surface_frame_velocity, GeodeticPosition, Planet};
 use cosmos_atmosphere::planetary_atmosphere::PlanetaryAtmosphere;
 use cosmos_atmosphere::wind::WindError;
@@ -1965,17 +1965,6 @@ pub fn fly_mars_entry<T: RealField>(
   }
 }
 
-/// The inertial energy of the centre of mass per mass, J/kg: kinetic less the
-/// potential of the planet with its second zonal harmonic.
-pub fn orbital_energy<T: RealField>(
-  planet: &Planet<T>,
-  position: &Vector3<T>,
-  velocity: &Vector3<T>) -> T
-{
-  T::from_f64(0.5) * dot(velocity, velocity)
-    - gravitational_potential(planet, position)
-}
-
 /// The angles at the interface between which the ship can be flown to the
 /// ground. Section 4 of the note.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2076,6 +2065,7 @@ mod tests
   use std::sync::OnceLock;
 
   use super::*;
+  use crate::scenarios::mission::specific_orbital_energy;
   use crate::simulation::{FlightSample, NoRecorder, TimeHistory};
 
   type Vector = Vector3<f64>;
@@ -2476,7 +2466,7 @@ mod tests
     }
     let (first, last) = (&samples[0], &samples[samples.len() - 1]);
     let energy = |s: &FlightSample<f64, COORDINATES>|
-      orbital_energy(planet, &s.position, &s.velocity);
+      specific_orbital_energy(planet, &s.position, &s.velocity);
     let change = energy(last) - energy(first);
     assert!(change < -2.6e7 && change > -2.9e7, "{change}");
     assert!(close(work, change, 1.0e-4), "work {work} energy {change}");
