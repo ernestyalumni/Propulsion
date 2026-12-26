@@ -1330,9 +1330,9 @@ fn a_beam_that_is_pulled_does_not_buckle()
 fn a_free_beam_in_net_tension_buckles_where_it_is_compressed()
 {
   // A thrust P at the aft end is held by a force P + T at 0.7, and the nose is
-  // pulled by T = 4 P. The integral of N is 0.7 P - 0.3 T < 0. With EI = l = 1 a
-  // free end has theta' = 0, so theta = cos kx below and cosh q(1 - x) above,
-  // k^2 = f P, q^2 = f T: k tan 0.7 k = q tanh 0.3 q.
+  // pulled by T = 4 P. The integral of N is 0.7 P - 0.3 T < 0. With EI = l = 1
+  // a free end has theta' = 0, so theta = cos kx below and cosh q(1 - x)
+  // above, k^2 = f P, q^2 = f T: k tan 0.7 k = q tanh 0.3 q.
   let load = AxialLoad
   {
     acceleration: 0.0,
@@ -1706,8 +1706,8 @@ fn particles_of_the_reference_loading_have_unit_modal_mass_and_no_coupling()
 #[test]
 fn another_loading_of_the_same_vehicle_softens_the_same_shapes()
 {
-  // Drained tanks, a table with one more row, and a payload where the modes have
-  // no node: the right side of (41) with the masses of the moment.
+  // Drained tanks, a table with one more row, and a payload where the modes
+  // have no node: the right side of (41) with the masses of the moment.
   let full = small_vehicle();
   let modes = BendingModes::new(&full, &BeamModel::in_flight(0.1), 3).unwrap();
   let mut columns = full.liquid_columns().to_vec();

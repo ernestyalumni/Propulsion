@@ -655,23 +655,23 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 |---|---|---|
 | T1 | Uniform free–free, clamped–free, pinned, clamped beams, and one pinned at one end only (tan β = tanh β), against (13)–(15); halving the elements divides the error by 16, and the error is (kl)⁴/720 of λ | (13)–(15), (22) |
 | T2 | One free element gives 720 and 8400 | Wie (8.45) |
-| T3 | Modes are orthogonal to each other and to v = 1, v = x under an integration over the vehicle that uses only the public shapes; each has the sign of section 8 | (36) |
+| T3 | Modes are orthogonal to each other and to v = 1, v = x under an integration over the vehicle that uses only the public shapes; each has the sign of section 8, also when a heavy engine leaves its end nearly at rest | (36) |
 | T4 | Timoshenko tends to Euler–Bernoulli at order (R/ℓ)²; no locking at κGAℓ²/EI = 10⁸ with four elements; exact frequencies by (16), with the error that (22) predicts; a pinned beam against the wave that fits it, (κGAk² − mω²)(EIk² + κGA − Jω²) = (κGAk)² with k = nπ/ℓ | 3.3, (12), (22) |
 | T5 | A stepped beam with engines, an interior mass, liquid and shear against (16); a mass between stations keeps the fourth order, and one too near a station for a node costs (22a); a tapered beam against (16) in many uniform pieces | (16), (22a) |
 | T6 | Frequencies lie above the exact ones and fall on bisection | 3.3 |
 | T7 | Rotary inertia alone: 18.275705881 and 42.592497149 for J/m = (ℓ/10)² | flexible-body note |
 | T8 | A very heavy mass at one end turns the free beam into a cantilever | (14) |
 | T9 | Shaft and bar: nπ, or odd multiples of π/2 with one end held (a pin holds the bar and not the shaft); a shaft with end inertias against its transcendental equation | section 4 |
-| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν, also round a core; tank between dry walls and two tanks against (32) | (25a), (31), (32) |
+| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν, also round a core; tank between dry walls and two tanks against (32); the liquid at both of its ends | (25a), (31), (32) |
 | T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
-| T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations; a rigid rotation gives the first moment of the mass | (41) |
-| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below; a stubby column shears off at its foot; a hanging beam never buckles, on any mesh | 7.4, (22a) |
+| T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations and a payload that the modes have no node for; a rigid rotation gives the first moment of the mass | (41) |
+| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below; a stubby column shears off at its foot; a hanging beam never buckles, on any mesh; a free beam in net tension buckles where it is compressed, k tan 0.7k = q tanh 0.3q | 7.4, (22a) |
 | T14 | Follower thrust: the one-mode terms and the table of section 7.3 from (43) in all elastic modes of 20 elements; the two frequencies meet between 109 and 110.5 | (43) |
 | T15 | The shell helper against the exact annulus and the growth of a sphere; (8) and (9) against the waves of the membrane shell with liquid | (1), (8), (9) |
 | T16 | The particles of `flexible_body` built from the sections have M = 1 and no coupling to rigid motion | section 8 |
 | T17 | Lengths, masses and times scaled by arbitrary factors scale frequencies, shapes and load factor | units |
 | T18 | Every refusal of section 10 | section 10 |
-| T19 | Single precision; an element of 10⁻⁴ ℓ; a part 10⁶ times stiffer, against (16); a film of liquid leaves the dry axial frequencies | 9.3 |
+| T19 | Single precision, which carries ten elements and not fifteen; an interval of three limits up to rounding has three elements; an element of 10⁻⁴ ℓ; a part 10⁶ times stiffer, against (16); a film of liquid leaves the dry axial frequencies | 9.3 |
 | T20 | The numbers of section 13, and the same stack against (16) | section 13 |
 
 ## 12. Constants
