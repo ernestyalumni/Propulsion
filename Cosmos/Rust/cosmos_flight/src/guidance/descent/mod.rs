@@ -35,6 +35,8 @@ mod entry_flight_tests;
 #[cfg(test)]
 mod flight_tests;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod precision_tests;
 #[cfg(test)]
 mod test_flight;
