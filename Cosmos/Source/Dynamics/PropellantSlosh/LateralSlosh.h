@@ -30,6 +30,7 @@
 #include "Dynamics/PropellantSlosh/Damping.h"
 #include "Dynamics/PropellantSlosh/Tank.h"
 #include "Utilities/HostDevice.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
@@ -98,7 +99,8 @@ LiquidState<Field> make_liquid_state_with_mass(
     throw std::invalid_argument("surface tension must not be negative");
   }
   const Field round_off {
-    static_cast<Field>(1) + static_cast<Field>(2) * machine_epsilon<Field>};
+    static_cast<Field>(1) +
+    static_cast<Field>(2) * Utilities::MACHINE_EPSILON<Field>};
   if (!(mass >= zero) || !(mass / density <= tank.capacity() * round_off))
   {
     throw std::invalid_argument("liquid mass does not fit in the tank");

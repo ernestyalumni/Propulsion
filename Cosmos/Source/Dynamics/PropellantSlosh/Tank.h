@@ -12,10 +12,10 @@
 #define DYNAMICS_PROPELLANT_SLOSH_TANK_H
 
 #include "Utilities/HostDevice.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
-#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -23,11 +23,6 @@ namespace Dynamics
 {
 namespace PropellantSlosh
 {
-
-/// The machine epsilon as a constant. std::numeric_limits has it as a function,
-/// and that is a host function.
-template <std::floating_point Field>
-inline constexpr Field machine_epsilon {std::numeric_limits<Field>::epsilon()};
 
 /// Where the free surface is.
 enum class SurfaceLocation
@@ -221,7 +216,7 @@ struct TankGeometry
     const Field two_thirds {static_cast<Field>(2) / three};
     const Field area {cross_section()};
     const Field total {capacity()};
-    const Field negligible {machine_epsilon<Field> * total};
+    const Field negligible {Utilities::MACHINE_EPSILON<Field> * total};
     const Field lower {lower_dome_height};
     const Field upper {upper_dome_height};
     if (volume <= negligible)
