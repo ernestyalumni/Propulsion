@@ -18,7 +18,9 @@ use super::{not_negative, positive, DynamicsError};
 /// fails the step. Chosen: round-off of a difference of flows.
 pub const NEGLIGIBLE_MASS: f64 = 1.0e-9;
 
-/// Halvings of a step that fails.
+/// Halvings in a row of a step that fails. The most common reason is a gas
+/// that arrives in a volume behind another: the method gives it a mass below
+/// zero of the third order in the step.
 pub const MOST_HALVINGS: usize = 12;
 
 /// Distance to the full dome, over its capacity, that counts as full. Chosen:
@@ -443,7 +445,9 @@ impl<T: RealField> Simulation<T>
           self.time = start_time + done;
           self.openings = between(self.time);
           self.accept(new)?;
-          piece = step - done;
+          // after halvings the pieces grow again by a factor of two
+          piece = if halvings == 0 { step - done } else { piece + piece };
+          halvings = 0;
         }
         Err(error) =>
         {
