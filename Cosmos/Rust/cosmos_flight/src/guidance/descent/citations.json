@@ -1,0 +1,170 @@
+{
+  "module": "cosmos_flight::guidance::descent",
+  "derivation": "documents/derivations/EntryAndLandingGuidance.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "8.1",
+        "8.3",
+        "8.4",
+        "8.9"
+      ],
+      "printed_pages": "260-264",
+      "supports": "The motion of a point mass over a rotating planet, of which (3.1) and (3.2) of the note are the inertial and the planar form."
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "8.21",
+        "8.22"
+      ],
+      "printed_pages": "271-272",
+      "supports": "The lift turned about the velocity by a bank angle."
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "9.52",
+        "9.57",
+        "9.60",
+        "9.68"
+      ],
+      "printed_pages": "316-325",
+      "supports": "Guidance as the loop around the autopilot (9.2.4), which sees the vehicle as a point mass and returns what the autopilot is to follow."
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "10.106",
+        "10.110",
+        "10.115"
+      ],
+      "printed_pages": "438-447",
+      "supports": "A guidance law as the solution of an optimal control problem (10.2.5). It meets a position only; section 8.1 of the note adds the velocity and the final thrust. The first entry of the upper right block of (10.110) is misprinted in the scan: t^2 for t^3."
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": [
+        "4.3"
+      ],
+      "printed_pages": "278-279",
+      "supports": "Vertical flight with thrust, gravity and a mass that falls."
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": [
+        "4.9",
+        "4.10"
+      ],
+      "printed_pages": "279-280",
+      "supports": "Speed and height under constant thrust, which read from the ground upward give the cheapest vertical landing, (10.2) of the note, and the test of the burn prediction in vacuum."
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": [
+        "4.13",
+        "4.19",
+        "4.21a",
+        "4.21b"
+      ],
+      "printed_pages": "281-282",
+      "supports": "The gravity turn, thrust along or against the velocity, on which the prediction of the landing burn rests."
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [
+        "4-10",
+        "4-11"
+      ],
+      "printed_pages": "104",
+      "supports": "Lift and drag as coefficient, dynamic pressure and area."
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [
+        "4-13",
+        "4-14",
+        "4-15",
+        "4-16"
+      ],
+      "printed_pages": "107-108",
+      "supports": "Planar flight with thrust, lift, drag and gravity."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930091020",
+      "title": "A Study of the Motion and Aerodynamic Heating of Ballistic Missiles Entering the Earth's Atmosphere at High Supersonic Speeds (NACA TR 1381)",
+      "accessed": "2026-12-25",
+      "supports": "Ballistic entry in exponential air: speed (13), greatest deceleration (15) to (17)."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19930092363",
+      "title": "A Comparative Analysis of the Performance of Long-Range Hypervelocity Vehicles (NACA TR 1382)",
+      "accessed": "2026-12-25",
+      "supports": "Equilibrium glide and its range, (31) and (33)."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19720003329",
+      "title": "A General Stagnation-Point Convective-Heating Equation for Arbitrary Gas Mixtures (NASA TR R-376)",
+      "accessed": "2026-12-25",
+      "supports": "The heating constants 0.1113 for air and 0.1210 for carbon dioxide (Table II), their unit, and the sum rule (44) for mixtures."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770026166",
+      "title": "Prediction of Static Aerodynamic Characteristics for Slender Bodies Alone and With Lifting Surfaces to Very High Angles of Attack (NASA TR R-474)",
+      "accessed": "2026-12-25",
+      "supports": "The normal force of a slender body in crossflow, (2.9) and (2.10)."
+    },
+    {
+      "url": "https://www.ibiblio.org/apollo/Documents/Apollo%20Lunar%20Descent%20Guidance.pdf",
+      "title": "Apollo Lunar-Descent Guidance (MIT Charles Stark Draper Laboratory R-695)",
+      "accessed": "2026-12-25",
+      "supports": "The quartic guidance law (7) with the gains 12 and 6, its transport delay (11) and its time to go (12)."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19800016873",
+      "title": "MCC Level C Formulation Requirements: Entry Guidance and Entry Autopilot (JSC-16516)",
+      "accessed": "2026-12-25",
+      "supports": "The division of the Shuttle entry: angle of attack preselected, range by the size of the bank angle, cross-range by its sign."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20160014029",
+      "title": "Automated Re-entry System using FNPEG",
+      "accessed": "2026-12-25",
+      "supports": "A numerical predictor-corrector for entry and the thresholds of its bank reversals."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20190001192",
+      "title": "Mid-Lift-to-Drag Ratio Rigid Vehicle 6-DoF EDL Performance Using Tunable Apollo Powered Guidance",
+      "accessed": "2026-12-25",
+      "supports": "The family of laws around that of Apollo for landings on Mars that begin supersonic, and the open question of the time to go."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20200000240",
+      "title": "Mid Lift-to-Drag Ratio Rigid Vehicle 6-DoF Performance for Human Mars Entry, Descent, and Landing: A Fractional Polynomial Powered Descent Guidance Approach",
+      "accessed": "2026-12-25",
+      "supports": "Powered descent that begins supersonic, and the drag that is left while the engines fire."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20200002904",
+      "title": "Overview of a Generalized Numerical Predictor-Corrector Targeting Guidance with Application to Human-Scale Mars Entry, Descent, and Landing",
+      "accessed": "2026-12-25",
+      "supports": "Prediction and correction through the whole descent, landing burn included."
+    },
+    {
+      "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html",
+      "title": "Mars Fact Sheet",
+      "accessed": "2026-12-25",
+      "supports": "Surface pressure, mean temperature, molar mass and composition for the isothermal Mars atmosphere of the tests and for the mixture rule of the heating constant."
+    }
+  ]
+}
