@@ -66,16 +66,21 @@ MIL-F-8785C was not obtained. Nothing here is taken from it.
 | z0 | roughness length | m | `roughness_length` |
 | u* | friction velocity, sqrt(surface stress / density) | m/s | `friction_velocity` |
 | kappa | von Karman's constant, 0.4 | – | `VON_KARMAN_CONSTANT` |
-| A, delta, P | gust speed on the plateau, length of each edge, length of the plateau | m/s, m, m | `amplitude`, `edge_length`, `plateau_length` |
+| v_g, A | speed of a gust; its value on the plateau | m/s | `speed`, `amplitude` |
+| delta, b | length of each edge of a gust; length of its plateau | m | `edge_length`, `plateau_length` |
 | sigma_i, L_i | standard deviation and scale length of turbulence on axis i | m/s, m | `standard_deviations`, `scale_lengths` |
 | V | speed of the vehicle relative to the *mean* air | m/s | – |
 | s, a | path in scale lengths, integral of V dt / L; its increase in a step, V dt / L | – | `path_length / scale_length` |
 | xi, zeta | unit turbulence of the longitudinal and the transverse kind | – | – |
 | z1, z2 | the two states of an axis, each a vector over the axes | – | `first`, `second` |
+| P, F, Q | covariance of (z1, z2); transition matrix and noise covariance of a step | – | – |
+| eta1, eta2, ... | independent standard normal numbers | – | `normals` |
+| B | Brownian motion in s: the variance of an increment is ds | – | – |
+| f, g | correlation of the components along and across a separation | – | – |
 | n | unit vector of the vehicle's velocity relative to the mean air | – | `path_direction` |
 | Omega_w | wave number along the path | rad/m | – |
 | v, r | inertial velocity and position of the vehicle | m/s, m | `velocity`, `position` |
-| q, M | dynamic pressure, Mach number | Pa, – | `dynamic_pressure`, `mach` |
+| q, M, a_s | dynamic pressure, Mach number, speed of sound | Pa, –, m/s | `dynamic_pressure`, `mach`, `speed_of_sound` |
 | alpha, beta | angle of attack, sideslip | rad | `angle_of_attack`, `sideslip` |
 
 ## 2. Random numbers from a counter
@@ -83,18 +88,19 @@ MIL-F-8785C was not obtained. Nothing here is taken from it.
 ### 2.1 The generator
 
 Philox4x32-10 maps a counter of four 32-bit words to four random words, under a
-key of two words (Salmon, section 4.3). With `W = 2^32`, a round of
-`(x0, x1, x2, x3)` with key `(k0, k1)` is
+key of two words (Salmon, section 4.3). With `hi` and `lo` for the upper and
+lower 32 bits of a 64-bit product, a round of `(x0, x1, x2, x3)` with key
+`(k0, k1)` is
 
 ```text
-x0' = floor(x2 A / W) XOR x1 XOR k0         A = 0xCD9E8D57
-x1' = x2 A mod W
-x2' = floor(x0 B / W) XOR x3 XOR k1         B = 0xD2511F53
-x3' = x0 B mod W
+x0' = hi(m0 x2) XOR x1 XOR k0               m0 = 0xCD9E8D57
+x1' = lo(m0 x2)
+x2' = hi(m1 x0) XOR x3 XOR k1               m1 = 0xD2511F53
+x3' = lo(m1 x0)
 ```
 
 There are ten rounds. After each round but the last the key grows by the Weyl
-constants, modulo W: `k0 += 0x9E3779B9` (golden ratio) and `k1 += 0xBB67AE85`
+constants, modulo 2^32: `k0 += 0x9E3779B9` (golden ratio) and `k1 += 0xBB67AE85`
 (sqrt 3 − 1).
 
 The paper gives the two multipliers, the swap and the 64-bit constants. It does
@@ -103,10 +109,10 @@ constants. The published vectors settle both: of the four ways to pair the
 multipliers and the increments, only the one above reproduces all six vectors
 for 7 and 10 rounds (separate script).
 
-**A round is a bijection.** A and B are odd, so they have inverses modulo W, and
-`x2 = A^-1 x1'` and `x0 = B^-1 x3'`. Then `x1 = x0' XOR floor(x2 A / W) XOR k0`,
-and `x3` likewise. Therefore two different counters never give the same four
-words under one key.
+**A round is a bijection.** m0 and m1 are odd, so they have inverses modulo
+2^32, and `x2 = m0^-1 x1'` and `x0 = m1^-1 x3'`. Then
+`x1 = x0' XOR hi(m0 x2) XOR k0`, and `x3` likewise. Therefore two different
+counters never give the same four words under one key.
 
 ### 2.2 Which word means what
 
@@ -143,12 +149,12 @@ uniform, and `P(r > R) = exp(-R^2/2)`. For uniform `u1` set
 the right law. Hence (Box and Muller)
 
 ```text
-n1 = sqrt(-2 ln u1) cos(2 pi u2)
-n2 = sqrt(-2 ln u1) sin(2 pi u2)
+eta1 = sqrt(-2 ln u1) cos(2 pi u2)
+eta2 = sqrt(-2 ln u1) sin(2 pi u2)
 ```
 
-Four words give four normal numbers: `(n1, n2)` from the first two uniform
-numbers and `(n3, n4)` from the last two.
+Four words give four normal numbers: `(eta1, eta2)` from the first two uniform
+numbers and `(eta3, eta4)` from the last two.
 
 The largest value possible is `sqrt(66 ln 2) = 6.764`. The part of the normal
 law beyond it, 1.3e-11, is missing.
@@ -187,8 +193,9 @@ axis.
 
 ### 3.2 The table
 
-A profile is W and psi at increasing altitudes, each linear between them and
-constant beyond them.
+A profile is W and psi at increasing altitudes, 32 at most, each linear between
+them and constant beyond them. Above the last altitude that is a guess.
+`last_altitude` tells a caller where it begins.
 
 Directions are angles, so the table must turn the short way. The constructor
 stores a continued angle:
@@ -317,21 +324,21 @@ logarithmic law.
 With d the distance into the gust,
 
 ```text
-V(d) = 0                                          d <= 0
-V(d) = (A/2) [1 - cos(pi d / delta)]              0 < d < delta
-V(d) = A                                          delta <= d <= delta + P
-V(d) = (A/2) [1 - cos(pi (2 delta + P - d)/delta)]  delta + P < d < 2 delta + P
-V(d) = 0                                          d >= 2 delta + P
+v_g = 0                                             d <= 0
+v_g = (A/2) [1 - cos(pi d / delta)]                 0 < d < delta
+v_g = A                                             delta <= d <= delta + b
+v_g = (A/2) [1 - cos(pi (2 delta + b - d)/delta)]   delta + b < d < 2 delta + b
+v_g = 0                                             d >= 2 delta + b
 ```
 
-With P = 0 it is the pure one-minus-cosine gust of half-width delta (DSNE p. 63;
-G08 Eq. 2.77). With delta = 30 m and `2 delta + P` between 60 and 300 m it is
+With b = 0 it is the pure one-minus-cosine gust of half-width delta (DSNE p. 63;
+G08 Eq. 2.77). With delta = 30 m and `2 delta + b` between 60 and 300 m it is
 NASA's quasi-square gust (G08 Eqs. 2.73, 2.74, p. 2-77).
 
 The slope on the leading edge is `(pi A / 2 delta) sin(pi d / delta)`. It is
-zero at both ends of the edge, so V is continuously differentiable everywhere.
+zero at both ends of the edge, so v_g is continuously differentiable everywhere.
 Its greatest value is `pi A / (2 delta)`. The gust is symmetric about its middle
-and its area is `A (delta + P)`.
+and its area is `A (delta + b)`.
 
 The distance is along the path. A gust meant to act at an altitude takes the
 altitude instead, as NASA does for a vehicle that climbs steeply.
@@ -349,21 +356,23 @@ A = 9                          H > 1000
 
 Combined with a design wind shear it is multiplied by 0.85 (G08 p. 2-138).
 
-**From turbulence.** A one-minus-cosine gust of half-width d is the excursion of
-continuous turbulence over that distance (Leahy). Take a stationary Gaussian
-velocity with standard deviation sigma and correlation rho. Given that it is
-zero where the gust starts, its value a distance d further on is normal with
-mean zero and variance `sigma^2 (1 - rho(d)^2)`. So the magnitude exceeded with
-probability r is
+**From turbulence.** A one-minus-cosine gust of half-width delta is the
+excursion of continuous turbulence over that distance (Leahy). Take a stationary
+Gaussian velocity with standard deviation sigma and correlation rho. Given that
+it is zero where the gust starts, its value a distance delta further on is
+normal with mean zero and variance `sigma^2 (1 - rho(delta)^2)`. So the
+magnitude exceeded with a probability called risk is
 
 ```text
-V = Phi^-1(1 - r/2) sigma sqrt(1 - rho(d)^2),     rho(d) = exp(-d/L)
+A = Phi^-1(1 - risk/2) sigma sqrt(1 - rho(delta)^2)
+rho(delta) = exp(-delta/L)
 ```
 
-`Phi^-1(0.995) = 2.575829303548901` for one percent. This `rho` is Dryden's
-longitudinal correlation (section 5.2). `1 - exp(-2d/L)` loses its digits for a
-short gust. With `t = tanh(d/L)` it equals `2t / (1 + t)`, which does not, and
-which no long gust can overflow.
+with Phi the normal distribution function. `Phi^-1(0.995) = 2.575829303548901`
+for one percent. This `rho` is Dryden's longitudinal correlation (section 5.2).
+`1 - exp(-2 delta/L)` loses its digits for a short gust. With
+`t = tanh(delta/L)` it equals `2t / (1 + t)`, which does not, and which no long
+gust can overflow.
 
 With the severe intensities and horizontal scales of section 5.9 this formula
 gives DSNE Table 3.2.5-3, NASA's present design gusts, to the last printed
@@ -434,8 +443,8 @@ transverse one, taken over both signs of omega.
 
 ### 5.4 The linear stochastic differential equation
 
-Measure the path in scale lengths, `ds = V dt / L`, and let W be a Wiener
-process in s. A filter H driven by its unit white noise, whose two-sided density
+Measure the path in scale lengths, `ds = V dt / L`, and let B be a Brownian
+motion in s. A filter H driven by its unit white noise, whose two-sided density
 is `1/(2 pi)`, has density `|H|^2/(2 pi)`. For unit variance that must be half
 the one-sided densities above, so
 
@@ -447,8 +456,8 @@ the one-sided densities above, so
 with p the derivative with respect to s. Two states serve both:
 
 ```text
-dz1 = -z1 ds + sqrt2 dW                     z1 = sqrt2 /(1 + p)   dW/ds
-dz2 = (z1 - z2) ds                          z2 = sqrt2 /(1 + p)^2 dW/ds
+dz1 = -z1 ds + sqrt2 dB                     z1 = sqrt2 /(1 + p)   dB/ds
+dz2 = (z1 - z2) ds                          z2 = sqrt2 /(1 + p)^2 dB/ds
 ```
 
 Since `1 + sqrt3 p = sqrt3 (1 + p) + (1 - sqrt3)`,
@@ -508,14 +517,14 @@ to step. With the Cholesky factor
 l11 = sqrt(Q11),   l21 = Q12/l11,   l22 = sqrt(Q22 - l21^2)
 ```
 
-and two independent normal numbers n1, n2 for each axis:
+and two independent normal numbers eta1, eta2 for each axis:
 
 ```text
-z1' = exp(-a) z1            + l11 n1
-z2' = exp(-a) (a z1 + z2)   + l21 n1 + l22 n2
+z1' = exp(-a) z1            + l11 eta1
+z2' = exp(-a) (a z1 + z2)   + l21 eta1 + l22 eta2
 ```
 
-A stationary start is `z1 = n1`, `z2 = (n1 + n2)/2`.
+A stationary start is `z1 = eta1`, `z2 = (eta1 + eta2)/2`.
 
 As a grows the factor tends to (1, 1/2, 1/2), which is that start.
 
@@ -544,7 +553,8 @@ most. The products are formed as `x (x exp(-x))`, which stays zero for an
 enormous x where `x^2` would overflow.
 
 `Q22 - l21^2` tends to `2a^3/3 - a^3/2 = a^3/6`, a quarter of its larger term,
-so it costs a factor of 4.
+so it costs a factor of 4. Where `a^3` underflows, rounding could leave a
+negative number, so the difference is not allowed below zero.
 
 At a = 0 the step does nothing. That case is separate, because l21 would be 0/0.
 
@@ -569,7 +579,8 @@ that is, `xi` along the path and `zeta` across it.
 *Proposition 1. Whatever n is, the three components are uncorrelated with
 variances sigma_i².* Write `c = cov(xi, zeta)` on one axis:
 `c = [sqrt3 + (1 - sqrt3)/2]/sqrt2 = (1 + sqrt3)/(2 sqrt2) = cos 15° = 0.96593`.
-With `d = xi - zeta`, `var d = 2 - 2c` and `cov(zeta, d) = c - 1`. For axes i, k
+With `chi = xi - zeta`, `var chi = 2 - 2c` and `cov(zeta, chi) = c - 1`. For
+axes i, k
 
 ```text
 E[u_i u_k]/(sigma_i sigma_k)
@@ -588,7 +599,7 @@ the path by the angle t changes a component by at most
 directions n and m,
 
 ```text
-change of u_i = sigma_i sum_j (n_i n_j - m_i m_j) d_j
+change of u_i = sigma_i sum_j (n_i n_j - m_i m_j) chi_j
 variance      = sigma_i^2 (2 - 2c) |row i of (n n^T - m m^T)|^2
 ```
 
@@ -731,7 +742,9 @@ at 18.3 m, which over palmetto with z0 = 0.2 m makes u* = 1.03 m/s.
 
 **From 304.8 m to 1 km** the library joins the two linearly. In G08 Table 2-70
 sigma jumps there, by 11 percent at 304.8 m and 30 percent at 762 m. A jump in
-sigma would be a jump in the wind.
+sigma would be a jump in the wind. The values at 304.8 m therefore stand
+before the first row of the table above. That makes 32 altitudes, all that a
+table holds.
 
 ### 5.10 Which model for which path
 
@@ -748,13 +761,14 @@ The air at r moves with the turning planet and with the wind, so
 
 ```text
 v_rel = v - Omega x r - w_I                     inertial components
-V = |v_rel|,   q = rho V^2 / 2,   M = V / a
+V = |v_rel|,   q = rho V^2 / 2,   M = V / a_s
 Re = rho V D / mu,   Kn = lambda / D            D a reference length
 ```
 
-with rho, a, mu and lambda from `state_at_altitude` at the geodetic altitude. On
-Mars the altitude comes from `Planet::mars().with_level_flattening()`. A caller
-that already has the altitude passes it, and the geodetic problem is not solved
+with the density rho, the speed of sound a_s, the viscosity mu and the mean free
+path lambda from `state_at_altitude` at the geodetic altitude. On Mars the
+altitude comes from `Planet::mars().with_level_flattening()`. A caller that
+already has the altitude passes it, and the geodetic problem is not solved
 twice.
 
 `w_I` is the whole wind: mean plus gust plus turbulence.
@@ -786,7 +800,10 @@ pi, and a subtraction can leave -0.
   4.2, worst difference 0.005 m/s.
 - **DSNE Tables 3.2.1-1, 3.2.1-2** (launch, 10 to 270 m) and **3.1.3-1,
   3.1.3-2** (three pad cases, 10 to 150 m): the laws of section 3.4 give the 64
-  numbers to 0.09 m/s, the rounding of the reference speed.
+  numbers to 0.09 m/s. All are printed to one decimal, the reference speed too.
+  With reference speeds inside that rounding, such as 24.175 for 24.2 m/s, the
+  worst difference is 0.06 m/s, where the rounding of the numbers themselves
+  explains 0.05 (separate script).
 - **SciPy's estimate of the spectrum.** 2,097,152 steps of the Rust module, a
   level flight oblique to the axes with L = (1230, 1230, 1100) m and 307.5 m per
   step. Welch's estimate of each component, over the folded spectrum of the
@@ -835,7 +852,7 @@ pi, and a subtraction can leave -0.
 
 *Gust.*
 12. Zero before and after, amplitude at the middle, slope zero at the four ends
-    by difference quotients, area `A (delta + P)` by quadrature, greatest slope,
+    by difference quotients, area `A (delta + b)` by quadrature, greatest slope,
     symmetry.
 13. DSNE Table 3.2.5-3 from sigma, L and one percent. The quantile 2.5758 by
     quadrature of the normal density.
@@ -858,9 +875,9 @@ pi, and a subtraction can leave -0.
 21. At zero airspeed the state does not change. Reversing the direction changes
     nothing, and turning it by t changes a component by at most
     `0.261 sigma sin t`.
-22. NASA's table values at their altitudes, G08 Table 2-70 to 1 percent,
-    continuity at 18.3, 304.8 and 1000 m, the isotropy condition at every height
-    below 304.8 m.
+22. NASA's table values at their altitudes. G08 Table 2-70 to 1 percent in sigma
+    and 4.5 percent in L. Continuity at 18.3, 304.8 and 1000 m. The isotropy
+    condition at every height below 304.8 m.
 
 *Flight condition.*
 23. At rest on the ground: airspeed exactly zero at the equator, and the wind's
@@ -915,14 +932,16 @@ wind
   SurfaceLayer: one of these two                          .mean_speed(z)
   WindProfile::new(altitudes, speeds, directions)
   WindProfile::from_velocities(altitudes, east, north)
-    .with_surface_layer(h_g, surface layer)               .wind_at(altitude)
+    .with_surface_layer(h_g, surface layer)
+    .wind_at(altitude)  .last_altitude()
   kennedy_wind_envelope(percentile, direction)
   kennedy_launch_wind(percentile, direction, h_g)
   mars_gram_2001_wind()
   wind_axes(psi), local_to_inertial(geodetic, local)
-  OneMinusCosineGust::new(A, start, delta, P)             .speed(position)
+  OneMinusCosineGust::new(A, start, delta, b)
+    .speed(position)  .end()
   design_gust_speed(H)
-  gust_speed_in_turbulence(sigma, L, d, quantile)
+  gust_speed_in_turbulence(sigma, L, delta, quantile)
   DrydenState::stationary(six normals)
     .advanced(V dt, scale lengths, six normals)
     .velocity(relative velocity, standard deviations)
