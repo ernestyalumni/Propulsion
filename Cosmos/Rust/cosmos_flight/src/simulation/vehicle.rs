@@ -223,6 +223,8 @@ pub struct LoadStation<T, const N: usize>
   pub section: BeamSection<T, N>,
   /// kg.
   pub structure_mass: T,
+  /// See [`StationMasses::rotary_inertia`], kg m^2.
+  pub structure_rotary_inertia: T,
 }
 
 /// A vehicle ready to fly. The builder is [`FlightVehicle::new`]; the fields are
@@ -272,23 +274,52 @@ pub(super) fn slope_products_of_mass<T: RealField, const N: usize>(
   Ok(())
 }
 
-/// Splits `mass` between the two load stations around `station`, so that mass
-/// and first moment stay what they are: equation (9.1) of the note.
-pub(super) fn distribute_mass<T: RealField>(
-  total: &mut [T; LOAD_STATION_CAPACITY],
-  mass: T,
-  station: T,
-  load_stations: &[T])
+/// Mass and transverse inertia at the load stations, entry by entry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StationMasses<T>
 {
-  let mut index = 0;
-  while index + 2 < load_stations.len() && station >= load_stations[index + 1]
+  /// kg.
+  pub mass: [T; LOAD_STATION_CAPACITY],
+  /// What a station needs besides its mass so that the inertia of the whole
+  /// across the axis is right, kg m^2. It can be negative: masses moved apart to
+  /// two stations have too much.
+  pub rotary_inertia: [T; LOAD_STATION_CAPACITY],
+}
+
+impl<T: RealField> StationMasses<T>
+{
+  pub(super) fn zero() -> Self
   {
-    index += 1;
+    let zero = [T::zero(); LOAD_STATION_CAPACITY];
+    Self { mass: zero, rotary_inertia: zero }
   }
-  let (lower, upper) = (load_stations[index], load_stations[index + 1]);
-  let fraction = (station - lower) / (upper - lower);
-  total[index] = total[index] + mass * (T::one() - fraction);
-  total[index + 1] = total[index + 1] + mass * fraction;
+
+  /// Splits `mass` (kg) at `station` (m) between the two load stations around
+  /// it. Mass, first moment and moment of inertia stay what they are: equation
+  /// (9.1) of the note. `rotary_inertia` (kg m^2) is that of the mass about its
+  /// own centre.
+  pub(super) fn add(
+    &mut self,
+    mass: T,
+    rotary_inertia: T,
+    station: T,
+    load_stations: &[T])
+  {
+    let mut index = 0;
+    while index + 2 < load_stations.len()
+      && station >= load_stations[index + 1]
+    {
+      index += 1;
+    }
+    let (lower, upper) = (load_stations[index], load_stations[index + 1]);
+    let fraction = (station - lower) / (upper - lower);
+    let rotary = rotary_inertia - mass * (station - lower) * (upper - station);
+    for (j, share) in [(index, T::one() - fraction), (index + 1, fraction)]
+    {
+      self.mass[j] = self.mass[j] + mass * share;
+      self.rotary_inertia[j] = self.rotary_inertia[j] + rotary * share;
+    }
+  }
 }
 
 impl<T: RealField, const N: usize> FlightVehicle<T, N>
@@ -338,19 +369,25 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
       })
       .collect::<Result<Vec<_>, _>>()?;
 
-    let mut structure_mass = [zero; LOAD_STATION_CAPACITY];
+    let mut lumped = StationMasses::zero();
     if !parts.load_stations.is_empty()
     {
       for particle in &parts.structure
       {
-        distribute_mass(
-          &mut structure_mass, particle.mass, particle.position[0],
-          &parts.load_stations);
+        let [x, y, z] = particle.position;
+        let rotary =
+          particle.mass * (y * y + z * z) / (T::one() + T::one());
+        lumped.add(particle.mass, rotary, x, &parts.load_stations);
       }
     }
-    let load_stations = parts.load_stations.iter().zip(&structure_mass)
-      .map(|(&station, &structure_mass)| {
-        Ok(LoadStation { section: section_at(station)?, structure_mass })
+    let load_stations = parts.load_stations.iter().enumerate()
+      .map(|(j, &station)| {
+        Ok(LoadStation
+        {
+          section: section_at(station)?,
+          structure_mass: lumped.mass[j],
+          structure_rotary_inertia: lumped.rotary_inertia[j],
+        })
       })
       .collect::<Result<Vec<_>, FlightVehicleError>>()?;
 

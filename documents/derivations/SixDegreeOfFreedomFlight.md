@@ -179,10 +179,21 @@ First-order lag (NP), command P_c from the throttle, zero for engines that are o
 
 - (5.1) P(t + τ) = P_c + (P(t) − P_c) e^(−τ/τ_e).
 
-At the start of a control period an engine without throttle whose pressure is below 10⁻³ of
-the design value is set to zero, so that it ends (a choice). An engine is *lost* when its
-failure time has come or a tank it draws from would end the step below its first knot. Lost
-means P = 0 at once and for good: a hard cut.
+At the start of a control period, after the law has given its throttle, an engine without
+throttle whose pressure is below 10⁻³ of the design value is set to zero, so that it ends (a
+choice).
+
+Two things stop an engine at once, P = 0, a hard cut:
+
+- *Failure.* Its failure time has come: it is lost for good.
+- *A dry tank.* A tank that some engine draws from would end the step below its first knot.
+  The tank is marked dry at the start of that step and stays so. An engine runs only if it is
+  not lost and neither tank of its present feed is dry, so an engine that starved on the main
+  tanks can run again on the landing tanks. Stopping engines spares the other tank, so the
+  flows are computed again with the new mark, until no further tank is found dry: at most one
+  pass more than there are tanks. What stays in the tank is less than the step would have
+  used. The mark is tested with the mass at the end of the step, ≥ the first knot, and only
+  for a tank with flow.
 
 ### 5.2 Flow and propellant
 
@@ -317,7 +328,8 @@ J_c the inertia about c without products:
 The model holds (PS section 13) if
 
 - (6.11) a_s > 0, a_s ≥ a_min (Bond number 100), (b_y² + b_z²)^½ ≤ ¼a_s, and neither knot of
-  the blend has its surface near an inverted dome.
+  the blend *that has a share* has its surface near an inverted dome. a_min is the larger of
+  the values of the knots with a share.
 
 Then, for both coordinates of the tank, Q_s = −κa_sη_s − c(a_s)η̇_s, FB (16) with (4.8).
 The coupling with bending and the tilt of the liquid are in G.
@@ -347,7 +359,10 @@ section 4.4, with the flows of the middle of the step.
 - (7.3) mass properties, G, slosh parameters and InternalFlow at μ(h/2), once;
 - (7.4) RK4 of FB section 9 on (r, v, q, ω, η, η̇) with the loads of section 6 at each
   stage, then the projection of q;
-- (7.5) turbulence advanced along V h, with the numbers of this step.
+- (7.5) turbulence advanced along Vh with the next numbers of the random stream, V and the
+  altitude (for the parameters) those of the first stage. Number 0 of the stream makes the
+  stationary start, when a phase begins and none has been drawn; then one number per step.
+  The gust that acts in a step is that of its start, the same at all four stages.
 
 **Order.** Commands, turbulence and the mass distribution are constant inside the step, the
 effectors are read at the exact stage times, and all loads are smooth. So the step has
@@ -360,8 +375,10 @@ A relative error of (ṁh/m)²/12: 5·10⁻⁹ for ṁ/m = 5·10⁻³ 1/s and h 
 acceleration a(t) = a_½ + a′(t − h/2) gives −a′h³/12 per step that the step does not see, so
 the path is too long by h²/12 times the change of the acceleration, less the integral of
 the lost speed: 2 mm for a change of 10 m/s² at h = 0.05 s. Formally the order is two, with
-these coefficients. Tables of the atmosphere and of coefficients are
-piecewise: at a knot the order drops for one step.
+these coefficients. Tables of the atmosphere and of coefficients are piecewise: at a knot
+the order drops for one step. So it does when a gimbal meets its rate limit, a kink in the
+motion of the actuator: seen as an error of second order, 10⁻⁶ m/s for three engines of 1 MN
+that turn a vehicle of 160 t at h = 3 ms.
 
 **With control.** The command of period k uses the state at its start. Refining h at fixed Δ
 converges with order four to the sampled system. Refining Δ converges to the continuous
@@ -393,13 +410,15 @@ axis, plus feed-forward, limit, then
 Filters begin in the steady state of their first input. Their sample time must be Δ.
 
 If the settings ask for it, the aerodynamic torque about the centre of mass at the present
-deflections is subtracted from τ. It is computed from the undeformed vehicle with all
-factors one: what an autopilot with the nominal model knows.
+deflections is subtracted from τ. It is computed for the undeformed vehicle, turning with
+ω_m, in the true air of the instant (density factor, wind and turbulence included: an
+autopilot measures its air), without engine exhaust and with f_A = f_C = 1: the coefficients
+it can only take from its model.
 
 ### 8.3 Engines
 
-The allocation of TV with the thrust at the middle of the period, from (5.1). Lost engines
-have none. What the engines give at the allocated angles is subtracted.
+The allocation of TV with the nominal thrust (factor one) at the middle of the period, from
+(5.1), at the present ambient pressure, zero if negative. Engines that cannot run have none. What the engines give at the allocated angles is subtracted.
 
 ### 8.4 Surfaces
 
@@ -432,40 +451,79 @@ What is left goes to `average_torque` of TV, with its smallest pulse and its lim
 
 Free body of everything ahead of station x_s, about the axis point p_s:
 
-- (9.1) masses at load stations: a mass m at x between stations x_j and x_j+1 is split into
-  (1 − φ)m and φm, φ = (x − x_j)/(x_j+1 − x_j), which keeps mass and first moment. Structure
-  particles once; the liquid of each knot in 64 slices of its depth.
+- (9.1) masses at load stations: a mass m at x between stations x_j and x_j+1, with the
+  inertia i about its own centre across the axis, is split into shares 1 − φ and φ,
+  φ = (x − x_j)/(x_j+1 − x_j), of m and of the rotary inertia i − m(x − x_j)(x_j+1 − x). Then
+  mass, first moment and moment of inertia of the two shares are those of the mass, since
+  (1 − φ)x_j² + φx_j+1² = x² + (x − x_j)(x_j+1 − x). The rotary inertia may be negative.
+  A particle of the structure has i = ½m(y² + z²), the mean of the two axes. The liquid of
+  each knot is taken in 64 slices of its depth, i = 0; what its inertia J_yy in the equations
+  of motion (4.2) differs from that of the slices, Δ = J_yy − Σm_ix_i², is added to the
+  stations in proportion to their share of the liquid: liquid turns with less than its rigid
+  inertia.
 - (9.2) each station mass, at its displaced position p, has the apparent weight
-  w = m(g − a_O − ω̇ × p − ω × (ω × p) − 2ω × ṗ − p̈), ṗ, p̈ = Σ(u_i, v_i, w_i)η̇_i, η̈_i.
+  w = m(g − a_O − ω̇ × p − ω × (ω × p) − 2ω × ṗ − p̈), ṗ, p̈ = Σ(u_i, v_i, w_i)η̇_i, η̈_i,
+  and the couple −I_j(ω̇ + Σ_i(0, −w_i′, v_i′)η̈_i) on y and z, I_j its rotary inertia.
 - (9.3) M(x_s) = Σ_ahead [(p − p_s) × (f + w) + C] = M_O − p_s × F_ahead, with M_O and
   F_ahead the sums about O of all loads and weights at stations greater than x_s.
 
 The slosh mass is taken out of the station masses at x₁, split as in (9.1), and put back
-as one item at its displaced position with its own η̈. The sums run once from the nose to the
-tail. What is recorded is (M_y² + M_z²)^½. The accelerations are those of FB (8) for the
-same loads, so the sum over the whole vehicle vanishes, up to the rotary inertia of rings
-and the width of a station interval, which (9.1) replaces by m d(ℓ − d) (a mass between two
-stations a distance ℓ apart, d from one of them, gains that inertia).
+as one item at its displaced position with its own η̈; its section is interpolated between
+the stations around it. The sums run once from the nose to the tail. What is recorded is
+(M_y² + M_z²)^½. The accelerations are those of FB (8) for the same loads, so the sum over the
+whole vehicle vanishes, but for
+
+- the liquid of a bending vehicle: in the equations of motion it takes part in the bending at
+  its three particles, here along its depth. This left 3 percent of the greatest moment at
+  the tail of the test vehicle with 160 t of liquid, 0.2 percent with 3 t;
+- the forces of drain and exhaust, InternalFlow, which are not put on stations: 2 percent of
+  the greatest moment for a rigid test vehicle that turns in a vacuum with 930 kg/s, less in
+  the air, where the moments are larger;
+- half the rotary inertia of one interval h of the stations, which sits at the station itself:
+  Fh³/(2ℓ²) for the beam of T12.
 
 ## 10. Phases
 
 `fly_phase` repeats for each control period, in this order:
 
-1. flight condition, measurement, navigation; not finite: end.
-2. end condition of the phase; time limit; number of periods allowed in this call (pause).
-3. engines whose failure time has come are lost; extinction, section 5.1.
-4. guidance: attitude command and throttle of every engine; not finite: end.
+1. engines whose failure time has come are lost.
+2. mass properties, flight condition, measurement, navigation; not finite: NavigationNotFinite.
+3. the end condition: Ended. t ≥ latest time: TimeLimit. The number of periods allowed in this
+   call is flown: Paused. In this order.
+4. guidance: attitude command and throttle of every engine; not finite, or an attitude
+   quaternion without length: CommandNotFinite. Then extinction, section 5.1.
 5. demand and allocation, section 8.
-6. sample: loads and accelerations at this instant, bending moment, peaks, recorder.
-7. n steps, section 7.
+6. sample: loads and accelerations at this instant with the effectors as they stand and the
+   new jet couple, bending moment, peaks, recorder.
+7. n steps, section 7, with the ambient pressure of 2 for the flows. The state is that of the
+   last good step if one fails.
+
+Before the first period the input is checked: a positive finite period, at least one step,
+filters whose sample time equals the period exactly, finite neutral deflections; factors
+finite, those of density, wind, thrust, aerodynamic force and crossflow drag not negative,
+those of specific impulse and dry mass positive; failures of engines that exist, at a finite
+time; a latest time that is a number (it may be infinite); every tank between its first and
+last knot. Otherwise InvalidSettings, and nothing is changed. Errors of navigation that are not
+finite show as NavigationNotFinite.
 
 Everything that lasts is in the vehicle state (motion, propellant, pressures, angles, lost
 engines, filters, turbulence, counters), the memory of guidance and the summary. A paused
-flight goes on with the same bits, since 1 is computed again from the same numbers and 2 is
-the last thing done before a pause.
+flight goes on with the same bits, since 1 and 2 are computed again from the same numbers and
+nothing else is done before a pause. A law whose end condition or memory changes when asked
+would break this: the end condition may only read.
 
-End of a phase: Ended, TimeLimit, Paused, NavigationNotFinite, CommandNotFinite,
-SingularMassMatrix (FB finds no accelerations), StateNotFinite.
+**Summary.** At the start of every period, with the time: the greatest dynamic pressure, Mach
+number, altitude, |f_x|/m and (f_y² + f_z²)^½/m of the external force f (engines, air, no
+gravity), stagnation heat flux at the equilibrium wall temperature, bending moment with its
+station, and the envelope of the bending moment per station. The heat load is the trapezoid
+sum of the flux between periods. The impulse of the jets is Σ|couple|Δ. The propellant used is
+Σ(μ − μ(h)) over tanks and steps. The time with held liquid counts a step if any tank was
+held at its first stage. The time in an extrapolated atmosphere counts a period if the altitude
+at its start is above the last node of the atmosphere and there is still air.
+
+End of a phase: Ended, TimeLimit, Paused, InvalidSettings, NavigationNotFinite,
+CommandNotFinite, SingularMassMatrix (finite loads, but FB finds no accelerations: since the
+builder has checked the mass matrix, only displacements that ran away), StateNotFinite.
 
 **Not here.** No law, no end condition and no helper of this module predicts where an
 unpowered vehicle comes down.
@@ -503,16 +561,18 @@ counters are copied. The impulse of the separation itself is not modelled.
 | T9 | Slosh pole of Wie (9.3a), and its motion in flight | (4.5), (6.7) |
 | T10 | Attitude loop with bending and slosh: stable and unstable on the two sides of the gain that `PlanarVehicle` gives | section 8 |
 | T11 | Propellant used equals the integral of (5.1) | (5.2) |
-| T12 | Bending moment of a uniform free beam pushed sideways at one end: Fx(1 − x/ℓ)², greatest 4Fℓ/27 at ℓ/3 | (9.3) |
+| T12 | Bending moment of a uniform free beam pushed sideways at one end: Fx(1 − x/ℓ)², greatest 4Fℓ/27 at ℓ/3; none left at the tail of a vehicle with all its loads | (9.3) |
 | T13 | Allocation: demand met inside the limits, neutral without demand, stops respected | (8.4) |
 | T14 | Pausing after any period gives the same bits; so does repeating | section 10 |
 | T15 | Separation keeps momentum | section 12 |
-| T16 | Every named status occurs for the input that causes it | section 10 |
+| T16 | Every named status occurs for the input that causes it; any legal start ends with a status | section 10 |
+| T17 | Crossflow drag, density and force factors scale their loads; an engine failure, a dry tank, held liquid, jets with a dead zone | (6.5), 5.1, (6.12), 8.5 |
 
 T7, T8: the lateral motion of the beam in body axes, with the thrust T turning with the end
 at x = 0 and a = T/(m̄ℓ), is EIv⁗ + T[(1 − x/ℓ)v′]′ + m̄v̈ = (rigid terms), free ends. FM solves
-it by power series; the table there is used here. Checked again with a Galerkin method of
-its own (Legendre polynomials to degree 21, SciPy): see the comment at the test.
+it by power series; the table there is used here. Checked again with a Chebyshev tau method of
+30 terms (NumPy 2.5.5, SciPy 1.18.1): the same to eight digits, merge at 109.689192. Twelve
+Legendre shapes in the vehicle give the frequencies to 2·10⁻⁵ of ω².
 
 T12: free uniform beam, mass M, force F at x = 0. The centre has F/M, the angular
 acceleration is F(ℓ/2)/(Mℓ²/12), so the lateral acceleration is (F/M)(4 − 6x/ℓ), and the

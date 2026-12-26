@@ -15,7 +15,7 @@ use super::loads::LoadItems;
 use super::mass_properties::MassProperties;
 use super::section_load::SectionMotion;
 use super::vehicle::{
-  distribute_mass, FlightVehicle, LoadStation, LOAD_STATION_CAPACITY,
+  FlightVehicle, LoadStation, StationMasses, LOAD_STATION_CAPACITY,
   TANK_CAPACITY,
 };
 
@@ -125,25 +125,33 @@ pub fn bending_moments<T: RealField, const N: usize>(
     return result;
   }
   let mut loads = *loads;
-  let mut lumped: [T; LOAD_STATION_CAPACITY] = core::array::from_fn(|j| {
-    stations.get(j).map_or(zero, |s| dry_mass_factor * s.structure_mass)
-  });
+  let mut lumped = StationMasses::zero();
+  for (j, station) in stations.iter().enumerate()
+  {
+    lumped.mass[j] = dry_mass_factor * station.structure_mass;
+    lumped.rotary_inertia[j] =
+      dry_mass_factor * station.structure_rotary_inertia;
+  }
   for (k, tank) in vehicle.tanks.iter().enumerate()
   {
     let (index, fraction) = tank.locate(propellant[k]);
-    let (lower, upper) = (&tank.knots[index], &tank.knots[index + 1]);
-    for (j, total) in lumped.iter_mut().enumerate()
+    for (knot, share) in [(index, T::one() - fraction), (index + 1, fraction)]
     {
-      *total = *total + (T::one() - fraction) * lower.load_station_mass[j]
-        + fraction * upper.load_station_mass[j];
+      let liquid = &tank.knots[knot].load_stations;
+      for j in 0..stations.len()
+      {
+        lumped.mass[j] = lumped.mass[j] + share * liquid.mass[j];
+        lumped.rotary_inertia[j] =
+          lumped.rotary_inertia[j] + share * liquid.rotary_inertia[j];
+      }
     }
   }
 
   // Each slosh mass as an item of its own, at its displaced place.
   for slosh in mass.slosh.iter().flatten()
   {
-    distribute_mass(
-      &mut lumped, -slosh.mass, slosh.station, &loads.station[..loads.count]);
+    lumped.add(
+      -slosh.mass, zero, slosh.station, &loads.station[..loads.count]);
     let nearest = section_near(stations, slosh.station);
     let (y, z) = (slosh.coordinates.y, slosh.coordinates.z);
     let extra = [
@@ -163,14 +171,26 @@ pub fn bending_moments<T: RealField, const N: usize>(
   {
     force = add(&force, &loads.force[j + 1]);
     torque = add(&torque, &loads.torque[j + 1]);
+    let section = &stations[j].section;
     let (position, specific) = apparent_gravity(
-      &stations[j].section, state, acceleration, gravity,
+      section, state, acceleration, gravity,
       &[zero_vector(); 3]);
     let [_, moment_y, moment_z] = subtract(&torque, &cross(&position, &force));
     result[j] = (moment_y * moment_y + moment_z * moment_z).square_root();
-    let weight = scale(&specific, lumped[j]);
+    let weight = scale(&specific, lumped.mass[j]);
     force = add(&force, &weight);
     torque = add(&torque, &cross(&position, &weight));
+    let mut turning = acceleration.angular;
+    for i in 0..N
+    {
+      let rate = acceleration.generalized[i];
+      turning[1] = turning[1] - section.slope_z[i] * rate;
+      turning[2] = turning[2] + section.slope_y[i] * rate;
+    }
+    for axis in 1..3
+    {
+      torque[axis] = torque[axis] - lumped.rotary_inertia[j] * turning[axis];
+    }
   }
   result
 }

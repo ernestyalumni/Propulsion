@@ -61,9 +61,9 @@ fn a_tank_keeps_the_rigid_body_integrals_of_its_liquid()
       assert!(close(knot.integrals.inertia[2][2], inertia, 1.0e-12));
       // Liquid does not follow the roll of its tank.
       assert!(knot.integrals.inertia[0][0].abs() < 1.0e-9);
-      let lumped: f64 = knot.load_station_mass.iter().sum();
+      let lumped: f64 = knot.load_stations.mass.iter().sum();
       assert!(close(lumped, given.mass, 1.0e-12));
-      let moment: f64 = knot.load_station_mass.iter().enumerate()
+      let moment: f64 = knot.load_stations.mass.iter().enumerate()
         .map(|(k, mass)| 2.0 * k as f64 * mass).sum();
       // The slices are 1/64 of the depth.
       assert!(close(moment, given.mass * center, 1.0e-3));

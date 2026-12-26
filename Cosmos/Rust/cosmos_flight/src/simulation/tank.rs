@@ -10,7 +10,7 @@ use cosmos_dynamics::propellant_slosh::{
 use cosmos_numerical::field::RealField;
 
 use super::vehicle::{
-  distribute_mass, slope_products_of_mass, LOAD_STATION_CAPACITY,
+  slope_products_of_mass, StationMasses,
 };
 use super::vehicle_shapes::VehicleShapes;
 use super::FlightVehicleError;
@@ -101,8 +101,8 @@ pub struct TankKnot<T, const N: usize>
   pub viscous_damping: T,
   /// `2 m_s zeta_b sqrt(Lambda)`: damping by baffles per `a^(1/2)`.
   pub baffle_damping: T,
-  /// All of the liquid, slosh mass included, at the load stations, kg.
-  pub load_station_mass: [T; LOAD_STATION_CAPACITY],
+  /// All of the liquid, slosh mass included, at the load stations.
+  pub load_stations: StationMasses<T>,
   /// The particles behind the sums. Host only: separation needs them.
   pub particles: [MassParticle<T, N>; TANK_PARTICLE_COUNT],
   /// Axial acceleration below which surface tension matters, m/s^2.
@@ -317,22 +317,30 @@ impl<T: RealField, const N: usize> TankKnot<T, N>
       }
     }
 
-    let mut load_station_mass = [zero; LOAD_STATION_CAPACITY];
+    let integrals = ShapeIntegrals::from_particles(&particles);
+    let mut lumped = StationMasses::zero();
     if !load_stations.is_empty()
     {
       let surface = slosh.surface.station;
       let slice = surface / T::from_f64(LIQUID_SLICES as f64);
       let half = T::from_f64(0.5);
+      let mut second_moment = zero;
       for i in 0..LIQUID_SLICES
       {
         let lower = slice * T::from_f64(i as f64);
         let volume = parts.geometry.volume_below(lower + slice)
           - parts.geometry.volume_below(lower);
-        distribute_mass(
-          &mut load_station_mass,
-          parts.density * volume,
-          parts.base_station + lower + half * slice,
-          load_stations);
+        let mass = parts.density * volume;
+        let station = parts.base_station + lower + half * slice;
+        second_moment = second_moment + mass * station * station;
+        lumped.add(mass, zero, station, load_stations);
+      }
+      // Liquid turns with less than its rigid inertia. The particles know.
+      let excess = (integrals.inertia[1][1] - second_moment) / knot.mass;
+      for j in 0..load_stations.len()
+      {
+        lumped.rotary_inertia[j] =
+          lumped.rotary_inertia[j] + excess * lumped.mass[j];
       }
     }
 
@@ -340,7 +348,7 @@ impl<T: RealField, const N: usize> TankKnot<T, N>
     Ok(Self
     {
       mass: knot.mass,
-      integrals: ShapeIntegrals::from_particles(&particles),
+      integrals,
       geometric_stiffness,
       slosh_mass,
       slosh_moment: slosh_mass * particles[2].position[0],
@@ -350,7 +358,7 @@ impl<T: RealField, const N: usize> TankKnot<T, N>
       viscous_damping: per_root * mode.viscous_damping_factor
         * slosh.viscous_group_coefficient,
       baffle_damping: per_root * knot.baffle_damping_ratio,
-      load_station_mass,
+      load_stations: lumped,
       particles,
       minimum_axial_acceleration: slosh.minimum_axial_acceleration,
       bulkhead_near_surface: slosh.bulkhead_near_surface

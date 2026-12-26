@@ -401,8 +401,16 @@ pub fn vacuum() -> FlightDispersions<f64>
 
 pub fn feedback(natural_frequency: f64) -> AttitudeController<f64>
 {
+  feedback_with(natural_frequency, 0.8)
+}
+
+/// The same loop on every axis, with limits that nothing reaches.
+pub fn feedback_with(natural_frequency: f64, damping_ratio: f64)
+  -> AttitudeController<f64>
+{
   AttitudeController::without_filters(QuaternionFeedback::new(
-    [natural_frequency; 3], [0.8; 3], [10.0; 3], [100.0; 3]).unwrap())
+    [natural_frequency; 3], [damping_ratio; 3], [10.0; 3], [100.0; 3])
+    .unwrap())
 }
 
 /// Nothing steers.

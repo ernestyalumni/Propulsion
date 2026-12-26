@@ -48,13 +48,15 @@ pub struct PhaseSettings<T: RealField>
 
 impl<T: RealField> PhaseSettings<T>
 {
-  /// A positive period, at least one step, and filters made for that period.
+  /// A positive period, at least one step, filters made for that period, and a
+  /// latest time that is a number.
   pub fn is_valid(&self) -> bool
   {
     let filters_fit = self.controller.filters.iter().flatten().flatten()
       .all(|filter| filter.sample_time() == self.control_period);
     self.control_period > T::zero() && self.control_period.is_finite()
       && self.steps_per_period > 0 && filters_fit
+      && (self.latest_time > T::zero() || self.latest_time <= T::zero())
       && self.effectors.neutral_deflection.iter().all(|x| x.is_finite())
   }
 }
@@ -69,10 +71,14 @@ pub enum PhaseStatus
   TimeLimit,
   /// The allowed number of control periods is flown. Call again to go on.
   Paused,
-  /// Settings or dispersions outside their domain. Nothing was flown.
+  /// Settings, dispersions, or the propellant of a tank outside their domain.
+  /// Nothing was flown. A tank holds what its first knot has or more, at most
+  /// what its last has.
   InvalidSettings,
   NavigationNotFinite,
   CommandNotFinite,
+  /// The equations of motion have no solution. A vehicle that passed its builder
+  /// gets here only with displacements that have run away.
   SingularMassMatrix,
   StateNotFinite,
 }
@@ -263,7 +269,12 @@ pub fn fly_phase<T, Memory, const N: usize>(
 where
   T: RealField,
 {
+  let tanks_are_valid = vehicle.tanks.iter().zip(&state.propellant)
+    .all(|(tank, &mass)| {
+      mass >= tank.least_mass() && mass <= tank.greatest_mass()
+    });
   if !settings.is_valid() || !dispersions.is_valid(vehicle.engines.len())
+    || !tanks_are_valid
   {
     return PhaseStatus::InvalidSettings;
   }

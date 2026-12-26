@@ -74,7 +74,7 @@ fn determinant<const N: usize>(mut a: [[f64; N]; N]) -> f64
 /// A uniform beam with an end thrust, in units of its mass, length and bending
 /// stiffness scaled by 1000, 10 and 10^6: the unit of frequency squared,
 /// `EI/(m l^3)`, is one.
-fn thrust_beam<const N: usize>(thrust: f64) -> FlightVehicle<f64, N>
+pub fn thrust_beam<const N: usize>(thrust: f64) -> FlightVehicle<f64, N>
 {
   let beam = PlanarBeam { length: 10.0 };
   let mut engine = installation([0.0; 3]);
