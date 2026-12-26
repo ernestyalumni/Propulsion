@@ -589,7 +589,8 @@ show that a Raptor has these numbers.
 **An independent program** (CoolProp 8.1.0 for liquids and residuals, Cantera 3.2.0 for
 the equilibrium, SciPy's `fsolve`; no shared code) solves the same equations at 100, 300 and
 326.5 bar for both descriptions. All mixture ratios, pressures, powers and temperatures
-agree within 4·10⁻⁴; the largest difference is that of r_f.
+agree within 7·10⁻⁴; the largest difference is that of r_f at 100 bar. At 326.5 bar, where a test
+holds the numbers, it is 3·10⁻⁴.
 
 ## 10. The engine of a flight simulation
 
