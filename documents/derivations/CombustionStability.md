@@ -346,8 +346,9 @@ L_cyl + ℓ_n, each value taken with the half turns that bring it next to the on
 before. The first step that reaches qπ brackets the root for Brent's method. A
 mode with 𝔯 ≤ 1 has |1 − Y²| ≥ 0.42, so φ changes by much less than π/2 in a step.
 The nozzle holds at least a third of the gas of a cylinder of its length, so the
-search ends without a mode at ω(L_cyl + ℓ_n)/a = 4qπ. If 𝔯 > 1 at the root, the wave returns with less than e^{−2} of its amplitude. It is
-then said that no longitudinal mode of this order exists, which is a convention.
+search ends without a mode at ω(L_cyl + ℓ_n)/a = 4qπ. If 𝔯 > 1 at the root, the
+wave returns with less than e^{−2} of its amplitude. It is then said that no
+longitudinal mode of this order exists, which is a convention.
 
 The stability model of §4 uses the length L_a, and 𝔯 in place of Re Y. The
 length L_a in the denominator of the decay rate, instead of L_cyl, counts the
@@ -696,8 +697,8 @@ Multiplied by (1 + T_os)(1 + T_fs) it is a quasi-polynomial of degree 3, or less
 when a T is zero. The factors add only decaying roots s = −1/T_i: if K_i = 0, and
 for any K if T_o = T_f. The second is a true motion of the model: both flows are
 disturbed so that what burns does not change, and they return with the time T
-while the pressure rests. It can be the slowest motion there is. K_o = [1 + ((1+r)/c\*)dc\*/dr]·(r/(1+r))·p/(2Δp_o) is the form of
-[W1].
+while the pressure rests. It can be the slowest motion there is.
+K_o = [1 + ((1+r)/c\*)dc\*/dr]·(r/(1+r))·p/(2Δp_o) is the form of [W1].
 
 ### 7.4 Without a lag there is no chug
 
@@ -1061,7 +1062,7 @@ take other routes:
 | Growth | a power series through the burning zone at complex frequency, without expansion in M: limit M → 0 to 3·10⁻⁶; joined to the nozzle, the table of §4.5 |
 | Time lag | the lag that solves its own defining integral; the least index by a search along the neutral curve |
 | Absorbers | a slot as a ladder of masses and springs; a duct that ends in resonators; the work of the ring on a turned mode; a scan over the bandwidth |
-| Chug | **a chamber that is not linearized**: gas law, orifice law, inertia, c\*(r) |
+| Chug | **a chamber that is not linearized**: gas law, orifice law, inertia, c\*(r); the record of a chamber with two long lines balances when integrated over time |
 | Quasi-polynomials | all roots from Newton's method on a grid, against the count on three lines and the dominant root; products with a known factor |
 
 **Golden tables**, written by the C++ twin and read by the Rust tests:

@@ -2040,6 +2040,60 @@ TEST(CombustionStabilityTests, TheSimulatedChamberHasItsPiecewiseSolution)
   EXPECT_NEAR(error(100) / error(400), 4.0, 0.5);
 }
 
+TEST(CombustionStabilityTests, TheRecordOfAChamberWithLongLinesBalances)
+{
+  // The three balances integrated over time from the start of the record, by
+  // Simpson's rule on its own samples. Two lines, two lags, all different:
+  //   T_i mu_i(t) = -integral of (g_i pi + mu_i),
+  //   theta (pi(t) - pi(0)) = integral of what burns less what leaves.
+  const double theta {1.0e-3};
+  const double ratio {2.5};
+  const double slope {0.05};
+  const std::array<double, 2> gain {1.9, 1.4};
+  const std::array<double, 2> inertia_time {0.7e-3, 1.6e-3};
+  // The lags are whole pairs of steps, so that no kink lies inside a panel.
+  const double step {5.0e-6};
+  const std::array<std::size_t, 2> lag {80, 180};
+  const std::array<double, 2> weight {
+    ratio / (1.0 + ratio) + slope, 1.0 / (1.0 + ratio) - slope};
+  const ChugModel<double> model {
+    theta, ratio, slope,
+    PropellantLoop<double>{gain[0], inertia_time[0], 80 * step},
+    PropellantLoop<double>{gain[1], inertia_time[1], 180 * step}};
+  const double start {0.01};
+  const std::vector<std::array<double, 3>> states {
+    model.simulate(start, step, 2000).states};
+  EXPECT_EQ(states[0][0], start);
+  EXPECT_EQ(states[0][1], 0.0);
+  EXPECT_EQ(states[0][2], 0.0);
+  const auto earlier = [&](const std::size_t k, const std::size_t i)
+  {
+    return k < lag[i] ? 0.0 : states[k - lag[i]][i + 1];
+  };
+  const auto rates = [&](const std::size_t k)
+  {
+    return std::array<double, 3> {
+      weight[0] * earlier(k, 0) + weight[1] * earlier(k, 1) - states[k][0],
+      -gain[0] * states[k][0] - states[k][1],
+      -gain[1] * states[k][0] - states[k][2]};
+  };
+  std::array<double, 3> gathered {};
+  double largest_flow {0.0};
+  for (std::size_t k {2}; k < states.size(); k += 2)
+  {
+    for (std::size_t i {0}; i < 3; ++i)
+    {
+      gathered[i] += step / 3.0 *
+        (rates(k - 2)[i] + 4.0 * rates(k - 1)[i] + rates(k)[i]);
+    }
+    EXPECT_NEAR(theta * (states[k][0] - start), gathered[0], 1.0e-14);
+    EXPECT_NEAR(inertia_time[0] * states[k][1], gathered[1], 1.0e-14);
+    EXPECT_NEAR(inertia_time[1] * states[k][2], gathered[2], 1.0e-14);
+    largest_flow = std::max(largest_flow, std::abs(states[k][1]));
+  }
+  EXPECT_GT(largest_flow, 0.1 * start);
+}
+
 TEST(CombustionStabilityTests, GainsComeFromTheOperatingPoint)
 {
   // The steady flow of a liquid through line and injector from a tank, and its
