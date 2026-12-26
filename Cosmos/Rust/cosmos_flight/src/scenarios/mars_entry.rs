@@ -15,7 +15,7 @@ use cosmos_atmosphere::mars::{
   mars_density_uncertainty, DensityDispersion, DensityUncertainty,
   MarsDensityBase, MarsError, MarsSeason};
 use cosmos_atmosphere::planet::{
-  geodetic_position, gravitational_potential,
+  geodetic_position, gravitational_acceleration, gravitational_potential,
   position_from_geodetic, surface_frame_velocity, GeodeticPosition, Planet};
 use cosmos_atmosphere::planetary_atmosphere::PlanetaryAtmosphere;
 use cosmos_atmosphere::wind::WindError;
@@ -1582,7 +1582,10 @@ impl<T: RealField> MarsEntryPlan<T>
         record.held_by_limits_time = record.held_by_limits_time + period;
       }
     }
-    self.watch_for_ignition(navigation, memory);
+    if falls
+    {
+      self.watch_for_ignition(navigation, memory);
+    }
     self.note(navigation, state, &mut memory.record);
     let air_velocity = &navigation.air_relative_velocity;
     if !(norm(air_velocity) > zero)
@@ -1651,9 +1654,10 @@ impl<T: RealField> MarsEntryPlan<T>
     })
   }
 
-  /// Whether the landing burn must begin: section 7 of the note. While the air
-  /// slows the ship more than its engines would, the question is not asked.
-  /// After that the burn is due when its prediction ends less than the margin
+  /// Whether the landing burn must begin: section 7 of the note. It is asked in
+  /// the fall only: above `ENTRY_END_SPEED` the propellant cannot stop the ship,
+  /// so the air has to. While the air slows the ship more than its engines
+  /// would, the answer is no. After that the burn is due when its prediction ends less than the margin
   /// above the ground. The turn takes the angle between the nose and the
   /// thrust over the rate at which the attitude loop turns.
   fn watch_for_ignition(
@@ -1986,6 +1990,27 @@ pub struct EntryCorridor<T>
 
 impl<T: RealField> MarsEntryPlan<T>
 {
+  /// Density in kg/m^3 of the expected air at an altitude in m above the
+  /// areoid, and the speed in m/s and the Mach number at which the drag of the
+  /// ship, in the attitude of the entry and at its mass there, equals its
+  /// weight. Section 8 of the note.
+  pub fn terminal_fall(&self, altitude: T) -> (T, T, T)
+  {
+    let air = self.expected_atmosphere
+      .state_at_altitude(altitude_above_level_ellipsoid(altitude));
+    let gravity = norm(&gravitational_acceleration(
+      &self.environment.planet, &self.site.position));
+    // The drag changes slowly with the Mach number: the sequence contracts.
+    let mut speed = air.speed_of_sound;
+    for _ in 0..40
+    {
+      let drag = self.entry_vehicle.lift_and_drag
+        .drag(speed / air.speed_of_sound);
+      speed = (T::from_f64(2.0) * gravity / (air.density * drag)).square_root();
+    }
+    (air.density, speed, speed / air.speed_of_sound)
+  }
+
   /// The interface state turned to another flight-path angle in rad.
   fn interface_velocity_at(&self, flight_path_angle: T) -> Vector3<T>
   {

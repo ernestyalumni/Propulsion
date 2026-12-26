@@ -174,6 +174,23 @@ fn print_table(
   successes
 }
 
+/// The thin air by itself: at each elevation the density, and the speed at
+/// which the drag of the ship at the angle of attack of the entry carries its
+/// weight, without lift. Slower than that the air does not make it.
+fn print_air(nominal: &MarsEntryConfiguration<f64>)
+{
+  let mission = MarsEntryMission::nominal(nominal)
+    .expect("the nominal configuration is valid");
+  let plan = &mission.plan;
+  println!("\n{:<14}{:>14}{:>14}{:>8}", "elevation m", "density kg/m3",
+    "terminal m/s", "Mach");
+  for elevation in [-7.0e3, -5.0e3, -3.9e3, -3.0e3, -2.0e3, -1.0e3, 0.0, 2.0e3]
+  {
+    let (density, speed, mach) = plan.terminal_fall(elevation);
+    println!("{elevation:<14.0}{density:>14.5}{speed:>14.1}{mach:>8.2}");
+  }
+}
+
 fn main()
 {
   let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -198,6 +215,7 @@ fn main()
         (format!("{elevation:.0} m"), case, MarsEntryDraw::none())
       }).collect();
     print_table(&cases);
+    print_air(&nominal);
     return;
   }
   if arguments.iter().any(|a| a == "--dust")
