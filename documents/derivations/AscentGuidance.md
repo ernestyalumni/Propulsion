@@ -351,7 +351,8 @@ Target direction ĉ:
   command takes it at once, and its rate is `Ω × U`.
 - pitch-over: `cos κ U + sin κ d`; pitch table: the same with the angle from the
   table.
-- gravity turn: `v_a/|v_a|`; if `|v_a| = 0`, the direction of the last call.
+- gravity turn: `v_a/|v_a|`; if `|v_a| = 0`, the direction of the last call,
+  with the rate zero.
 
 Outside the vertical rise the command follows the target at no more than ω_m.
 Let ê be the last direction, Δt ≥ 0 the time since then,
@@ -772,7 +773,9 @@ components in both frames. `q_e` and `−q_e` are the same rotation, about ê by
 negative gives the short way, `θ_f = 2 atan2(|e|, q_e0) ≤ π`. Near a half turn
 both ways are equally long and rounding would choose. A flip after staging has
 to go the intended way round, so a second constructor takes an axis a in body
-components and picks the sign with `e·a ≥ 0`, even if that is the long way.
+components and picks the sign with `e·a > 0`, even if that is the long way. If
+`e·a = 0`, the axis a does not tell, and it takes the short way. Equal attitudes
+leave `e = 0`: the axis is then x, and every duration is zero.
 
 The command turns about ê by an angle θ(t) that rises from 0 to θ_f:
 
@@ -824,7 +827,8 @@ Rust names; C++ has the same in `Flight::Guidance::Ascent`.
 
 ```text
 launch_azimuths(planet, position [m], orbital_speed [m/s], inclination [rad])
-  -> LaunchAzimuths { count, solutions[2] }        northward first
+  -> LaunchAzimuths { count, solutions[2] }        northward first, the
+                                                   entries beyond count zero
      LaunchAzimuth { inertial_azimuth, relative_azimuth [rad, 0..2 pi),
                      relative_speed [m/s], orbit_normal }
 attitude_along(direction, direction_rate [1/s], plane_normal) -> AttitudeCommand
@@ -854,7 +858,8 @@ InsertionTarget::new(radius, speed, flight_path_angle, plane_normal)
 InsertionTarget::at_apsis(planet, radius, opposite_radius, plane_normal)
 InsertionSettings::new(largest_acceleration, largest_turn_rate, freeze_time,
                        first_iterations, iterations)
-InsertionMemory::start() ; fields phase, steering, cutoff_time
+InsertionMemory::start() ; fields phase, steering, cutoff_time. In the phase
+                           Start the others are not read.
 predicted_cutoff(planet, profile, steering, t, position, velocity, T)
   -> (position, velocity)
 orbit_insertion(target, settings, engines, planet, navigation, memory)
