@@ -136,7 +136,9 @@ it is below 10⁻¹⁹ for every x: with ν = 1.5x + 30 the bound is (ex/2ν)^ν
 factor below one, and its largest value, near x = 45, is e^{−45}. Rounding
 remains, a few ε in absolute terms. The derivative is the same sum over
 sin ϑ_j · sin(mϑ_j − x sin ϑ_j). To keep the angle exact, m·j is reduced modulo
-N as an integer.
+N as an integer. The work grows with x. Beyond **|x| = 10⁶** the functions return
+a NaN; that bound is an estimate, far above the largest root that §2.3 admits,
+461.1 for m = n = 100.
 
 ### 2.3 The roots of J_m′, none missed
 
@@ -285,17 +287,24 @@ curvature. The solution turns by up to Ω̂ℓ_n/M radians per unit of η at the
 entrance and by about 2Ω̂/((γ+1)G_t) near the throat. With **φ_s = Ω̂·max(ℓ_n/M,
 1/G_t)** the step in η is ln(10⁵)/(400·max(1, φ_s)), or a little less to fit
 each part. φ_s above 10³ is refused: either ω is in the wrong unit or the wave
-is far too short for A3.
+is far too short for A3. At the entrance ζ is multiplied by the M of the area
+relation and not by 1 − μ, whose integration error of up to 3·10⁻⁸ would be
+visible in the limit ω = 0, which is exact otherwise.
 
 *Phase of the echo.* A wave returns from the nozzle with the factor
 (1 − Y)/(1 + Y) = e^{−2(𝔯 + iφ)}, so
 
   **𝔯 + iφ = artanh Y = ½ ln[(1 + Y)/(1 − Y)]**.
 
-arg[(1+Y)/(1−Y)] = arg[1 − |Y|² + 2i Im Y] is followed from step to step,
-starting at the throat where it lies in (0, π/2), so that φ may exceed π/2. (At
-γ = 1.2 and a contraction of 4 this happens between ωℓ_n/a = 2.4 and 3.2.) Once
-almost nothing returns, 𝔯 ≳ 2, the phase means nothing and may jump by π.
+One Y gives φ only up to half turns: φ = ½ arg[1 − |Y|² + 2i Im Y] ∈ (−π/2, π/2].
+The true φ exceeds π/2 for short waves (at γ = 1.2 and a contraction of 4 between
+ωℓ_n/a = 2.4 and 3.2). The half turns that matter are those counted **in the
+frequency**, from φ = 0 at ω = 0, because then φ(ω) is continuous wherever an echo
+returns. Counting them along the nozzle at a fixed ω is not the same: where the
+echo vanishes at some place *inside* the nozzle, Y = 1 there, that count changes
+by one as ω passes, although the echo at the entrance is strong. With γ = 1.21,
+a contraction of 3.6, β = 56° and R_c = 0.06R_t this happens at ωℓ_n/a = 4.1 with
+𝔯 = 0.83.
 
 *Limits, used as tests.* Ω̂ → 0: ζ_t = (γ−1)/2 and dζ/dx = 0, so Y → Y₀. Ω̂ → ∞:
 a wave leaves without echo, Y → 1. Low frequency: the nozzle is a spring that
@@ -332,8 +341,12 @@ For a small Y these are Im Y for φ and Re Y for 𝔯. The chamber sounds like a
 closed one of length **L_a = qπa/ω = L_cyl + aφ/ω**, which is nearly
 V_c/S = L\*/ε_c, the length of the cylinder that has the volume of the chamber.
 
-φ = 0 at ω = 0 and φ > 0 at ω = qπa/L_cyl bracket the root for Brent's method.
-If 𝔯 > 1 there, the wave returns with less than e^{−2} of its amplitude. It is
+φ is followed from rest in steps of ω that turn a wave by **0.25 rad** over
+L_cyl + ℓ_n, each value taken with the half turns that bring it next to the one
+before. The first step that reaches qπ brackets the root for Brent's method. A
+mode with 𝔯 ≤ 1 has |1 − Y²| ≥ 0.42, so φ changes by much less than π/2 in a step.
+The nozzle holds at least a third of the gas of a cylinder of its length, so the
+search ends without a mode at ω(L_cyl + ℓ_n)/a = 4qπ. If 𝔯 > 1 at the root, the wave returns with less than e^{−2} of its amplitude. It is
 then said that no longitudinal mode of this order exists, which is a convention.
 
 The stability model of §4 uses the length L_a, and 𝔯 in place of Re Y. The
@@ -578,6 +591,11 @@ why [W3] §2.2.4.4 prefers Helmholtz cavities for bandwidth.
 
 N openings of area A on the side wall next to the injector face, or in the
 corner between them, evenly around the circumference, add −∮P₀u′·n dA to §4.2.
+The mean of cos²(mφ_j − ψ) over them is ½, as that of the whole circumference,
+because Σ_j e^{2imφ_j} = 0, and that holds **only if N does not divide 2m**.
+Otherwise the sum depends on ψ, and the mode turns until its nodes lie on the
+openings: one cavity, or two opposite ones, leave the first tangential mode
+undamped. Such an N is refused.
 Every longitudinal mode has its pressure maximum at the face, and the wall
 weight w of §2.4 applies. With u′ = p′/z, their contribution is
 
@@ -675,8 +693,10 @@ With e^{st}, μ_i = −g_iπ/(1 + T_is), and
   **K_o = (y_o + e)g_o**,  **K_f = (y_f − e)g_f**.
 
 Multiplied by (1 + T_os)(1 + T_fs) it is a quasi-polynomial of degree 3, or less
-when a T is zero. The factors add only decaying roots s = −1/T_i, and those only
-if K_i = 0. K_o = [1 + ((1+r)/c\*)dc\*/dr]·(r/(1+r))·p/(2Δp_o) is the form of
+when a T is zero. The factors add only decaying roots s = −1/T_i: if K_i = 0, and
+for any K if T_o = T_f. The second is a true motion of the model: both flows are
+disturbed so that what burns does not change, and they return with the time T
+while the pressure rests. It can be the slowest motion there is. K_o = [1 + ((1+r)/c\*)dc\*/dr]·(r/(1+r))·p/(2Δp_o) is the form of
 [W1].
 
 ### 7.4 Without a lag there is no chug
@@ -795,8 +815,10 @@ alone would do, but beside a double root at distance d, |F| ∝ d² while |F′|
 bounded by a constant, and the count would need of order 1/d steps. With the
 second derivative it needs of order ln(1/d).) If |F| falls below
 64ε·Σ|p_{jk}|ω^k a root lies on the line, and that is reported as such. After
-10⁶ steps the count gives up; that happens at some hundred thousand unstable
-roots. A count that is not within 0.1 of a whole number is refused too.
+10⁶ steps the count gives up; that happens at some hundred thousand roots right of
+the line. Right of 0 no physical case has so many, but a line far to the left has:
+their number grows like e^{|σ|τ}, and a line should not lie many 1/τ to the left. A
+count that is not within 0.1 of a whole number is refused too.
 
 *Other lines.* Roots with Re s > σ: substitute s = σ + z. The coefficients become
 those of P_j(σ + z) (Taylor shift by repeated Horner steps) times e^{−στ_j}.
@@ -805,7 +827,9 @@ those of P_j(σ + z) (Taylor shift by repeated Horner steps) times e^{−στ_j}
 
 The real part of the rightmost root is the growth rate. Bracket it: if the count
 right of 0 is positive, between 0 and ℛ; otherwise go left from 0 in steps that
-start at 10⁻³ℛ and double until the count is positive. If all coefficients but the
+start at 10⁻³ℛ, or at 1/max τ_j if that is less, and double until the count is
+positive. (Roots that a delay makes lie a few 1/τ from the axis even where ℛ is
+large.) If all coefficients but the
 leading one are zero, ℛ = 0 and the root is 0. Bisect. In every round start
 Newton's method, s ← s − F/F′, from the point on the right-hand line where the
 first step h(C(ω)) was shortest. It ends when the steps stop shrinking at rounding
@@ -828,8 +852,13 @@ precision the first margin is 10³εℛ.
 x′(t) = f(t, x(t), x(t − τ₁), …). Between t and t + h, h ≤ min τ_j, all delayed
 values are known, so classical Runge–Kutta applies (method of steps). A value
 between the stored points comes from the cubic Hermite polynomial through x and
-x′ at both ends, whose error is O(h⁴); the global order stays four. A zero lag is
-evaluated at the current stage. States:
+x′ at both ends, whose error is O(h⁴); the global order stays four if the history
+joins the solution without a jump. A zero lag is evaluated at the current stage.
+A jump of a delayed quantity at t = 0 arrives inside or at the end of a step at
+t = τ_j, where the last stage already sees it. That costs an error of first order
+in h, once per lag. It changes the amplitude of the record, not its growth rate.
+The start of the chug model below has this jump if a T_i is zero; in the screech
+model Ṗ is delayed, which only has a kink. States:
 
 - chug: (π, μ_o, μ_f); for T_i = 0 the flow is not a state but −g_iπ. The start is
   a steady chamber with an instantaneous disturbance of π;
@@ -857,7 +886,7 @@ becomes a C++ header of the same name in CamelCase.
 `std::complex`.
 
 `bessel`
-- `bessel_j(m, x)`, `bessel_j_derivative(m, x)` (§2.2)
+- `bessel_j(m, x)`, `bessel_j_derivative(m, x)`, NaN for |x| > 10⁶ (§2.2)
 - `stationary_point(m, nodal_circles)` **!** either above 100 (§2.3)
 
 `acoustic_modes`
@@ -878,7 +907,7 @@ becomes a C++ header of the same name in CamelCase.
   (0, π/2), r_a > R; `of_chamber(ChamberGeometry, γ, radius of curvature)`;
   `entrance_mach`, `length`
 - `end_condition(ω ≥ 0, a)` **!** φ_s outside [0, 1000] → `NozzleEnd {
-  admittance Y, reflection_phase φ }`, `attenuation()` 𝔯 (§3.3)
+  admittance Y }`, `attenuation()` 𝔯, `reflection_phase()` φ in (−π/2, π/2] (§3.3)
 - `longitudinal_end(L_cyl, a, q ≥ 1)` **!** 𝔯 > 1, q = 0 → `LongitudinalEnd {
   angular_frequency, acoustic_length L_a, attenuation }` (§3.4)
 
@@ -912,7 +941,8 @@ becomes a C++ header of the same name in CamelCase.
 - `QuarterWaveResonator(A, d, gas, r)` **!**, `tuned(A, ω, gas, r)`, the same
   methods, `equivalent_helmholtz()`
 - `ModalAbsorber::around_the_face(resonator, count, CavityMode, chamber
-  density)` **!** count·A above S, mode (0, 0, 0): `angular_frequency` ω_r,
+  density)` **!** count·A above S, count a divisor of 2m, mode (0, 0, 0):
+  `angular_frequency` ω_r,
   `bandwidth` δ, `coupling` κ, `first_order_change(ω)` = −(κ²/2)·iω/(ω_r² − ω² +
   iδω), `best_bandwidth(D)` = 2(κ + D), nothing if D ≤ −κ/2,
   `greatest_added_damping` κ/2
@@ -1006,7 +1036,7 @@ over the first 0.1 m, injector streams as in case B of
 ## 13. Tests
 
 Each follows from the mathematics above. SciPy means values computed outside the
-library, with the version named in the test.
+library, with the version named in the test. The Rust tests:
 
 | Subject | Tests |
 |---|---|
@@ -1020,19 +1050,36 @@ library, with the version named in the test.
 | Chug | balance satisfied by the root; three delay equations discretized with Chebyshev points (NumPy) to 2·10⁻¹²; no lag, no chug; crossings at τ_c + 2πj/ω_c; K ≤ 1; the table of §7.6; [W1]; K_o ≤ 1 + K_f; the stirred chamber of §7.7; gains from the operating point |
 | Absorbers | impedance against the motion of the gas in time; exact bandwidth; slot and equivalent cavity; energy lost by the jet; **no other tuning or resistance damps faster**; coupling as volume ratio; discretized delay equation (NumPy) to 10⁻¹¹ |
 
-**Golden tables for the C++ twin.** `combustion_stability_<table>.tsv`; relative
-tolerance 10⁻¹² unless noted, because sine, exponential and power differ between
-libraries in the last digit.
+The C++ twin was written from this note before its author read the Rust. Its tests
+take other routes:
 
-- `modes`: q, m, n, R, L, a → α, f, σ, w, ⟨J²⟩
-- `nozzle`: γ, R, R_t, β, R_c, ω, a → M, Re Y, Im Y, φ, 𝔯; and with L_cyl, q →
-  ω, L_a (10⁻¹⁰)
-- `screech`: q, m, n, R, L, a, M, γ, ℓ_b, Re Y, Im Y, 𝒏, τ, and ω_r, δ, κ or
-  zeros → G, D, ω₀, root count, dominant root (10⁻¹⁰, absolute relative to ω₀)
-- `absorber`: A, ℓ_e, V, ρ_a, a_a, r, ω → ω_r, bandwidth, Re z, Im z, and for
-  the slot
-- `chug`: θ, r, e, g_o, T_o, τ_o, g_f, T_f, τ_f → K_o, K_f, count, dominant root
-  (10⁻¹⁰), τ_c, ω_c
+| Subject | Tests |
+|---|---|
+| Bessel | the power series; ΣJ_m² = 1 up to x = 400; the sum of 1/α² over all roots of J_m′ is (m+2)/(4m(m+1)), or 1/8 for m = 0, which fails if one is missed |
+| Modes | Weyl's law for the number of modes, with its surface term; frequencies as Rayleigh quotients of the shapes |
+| Nozzle | the conservation laws for mass flow and total enthalpy by the implicit midpoint rule in distance; **every standing wave found by a scan of e^{2ikL}(1 + Y)/(1 − Y), which has no half turns to count** |
+| Growth | a power series through the burning zone at complex frequency, without expansion in M: limit M → 0 to 3·10⁻⁶; joined to the nozzle, the table of §4.5 |
+| Time lag | the lag that solves its own defining integral; the least index by a search along the neutral curve |
+| Absorbers | a slot as a ladder of masses and springs; a duct that ends in resonators; the work of the ring on a turned mode; a scan over the bandwidth |
+| Chug | **a chamber that is not linearized**: gas law, orifice law, inertia, c\*(r) |
+| Quasi-polynomials | all roots from Newton's method on a grid, against the count on three lines and the dominant root; products with a known factor |
+
+**Golden tables**, written by the C++ twin and read by the Rust tests:
+`combustion_stability_<table>.tsv`. The tolerance is 10⁻¹² for all, because sine,
+exponential and power differ between libraries in the last digit and the nozzle
+takes some thousand steps. It is relative, or absolute on the scale of the terms
+that are subtracted where a result is a difference. Rows with inputs that must be
+refused are kept, and both languages must refuse the same ones.
+
+| Table | Rows | Inputs → results | Largest difference |
+|---|---|---|---|
+| `modes` | 60 | R, L, a, q, m, n → α, f, σ, w, ⟨J²⟩, a value of the shape | 1.2·10⁻¹³ |
+| `nozzle` | 80 | γ, R, R_t, β, R_c, ω, a → M, ℓ_n, Y, φ, 𝔯 | 6.8·10⁻¹³ |
+| `longitudinal` | 60 | nozzle, L_cyl, a, ℓ_b, q → ω, L_a, 𝔯, G, D | 1.4·10⁻¹⁴ |
+| `absorber` | 40 | A, ℓ_e, V, gas, r, ω → ω_r, bandwidth, z of the cavity and of a slot, resistances | 5·10⁻¹⁶ |
+| `screech` | 80 | cavity, mode, flow, Y, 𝒏, τ, absorber → G, D, κ, ω₀, count, dominant root | 1.5·10⁻¹⁵ |
+| `chug` | 80 | θ, r, e, both loops → K_o, K_f, count, dominant root, τ_c, ω_c | 1.8·10⁻¹⁵ |
+| `delay` | 80 | two polynomials and delays, a line → ℛ, two counts, dominant root | 5·10⁻¹⁶ |
 
 ## 14. Web sources
 

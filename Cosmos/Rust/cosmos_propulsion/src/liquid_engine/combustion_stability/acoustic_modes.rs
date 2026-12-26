@@ -59,7 +59,7 @@ pub struct CylindricalCavity<T: RealField>
 impl<T: RealField> CylindricalCavity<T>
 {
   /// Radius and acoustic length in m, speed of sound in m/s. For longitudinal
-  /// modes the acoustic length exceeds the cylinder (note, §3.3).
+  /// modes the acoustic length exceeds the cylinder (note, §3.4).
   pub fn new(
     radius: T,
     length: T,
@@ -74,7 +74,7 @@ impl<T: RealField> CylindricalCavity<T>
 
   /// The cylinder with the radius and the volume of a chamber, throat side
   /// included: length L* / contraction ratio, which is the acoustic length of a
-  /// longitudinal mode at low frequency (note, §3.3).
+  /// longitudinal mode at low frequency (note, §3.4).
   pub fn of_equal_volume(
     geometry: &ChamberGeometry<T>,
     speed_of_sound: T) -> Result<Self, CombustionStabilityError>

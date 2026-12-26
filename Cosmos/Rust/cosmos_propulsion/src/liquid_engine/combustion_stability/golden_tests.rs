@@ -270,9 +270,11 @@ fn absorbers_match_the_cpp_golden_vectors()
     // Reactances pass through zero, so they are held against the inertia of the
     // gas.
     let inertia = omega * gas.density * length;
+    // The difference of inertia and stiffness, either of which may be larger.
+    let balance = resonator.impedance(omega).imaginary;
     worst.against(
-      row, "impedance_imaginary", resonator.impedance(omega).imaginary,
-      inertia, TOLERANCE);
+      row, "impedance_imaginary", balance,
+      inertia.max(inertia - balance), TOLERANCE);
     // d cot(x)/dx = -(1 + cot^2 x) carries the rounding of the angle.
     let reactance = slot.impedance(omega).imaginary;
     let cotangent = reactance / (gas.density * gas.speed_of_sound);
