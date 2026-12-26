@@ -126,3 +126,18 @@ fn refuses_limits_that_limit_nothing()
   assert_eq!(make(3.5e4, 3.6e4, 30.0, 0.05),
     Err(OutOfRange("dynamic_pressure_fade")));
 }
+
+/// The report changes where the least throttle gives the limit, 0.4 of 85 MN
+/// over 30 m/s^2, and not before: between there and full throttle the engines
+/// hold it.
+#[test]
+fn the_report_changes_at_the_least_throttle()
+{
+  let lightest = 0.4 * 8.5e7 / 30.0;
+  for (part, holds) in [(1.001, true), (2.0, true), (0.999, false)]
+  {
+    let mass = part * lightest;
+    let command = limited_throttle(&limits(), &engines(), mass, 0.0, 0.0);
+    assert_eq!(command.acceleration_limit_holds, holds, "{mass}");
+  }
+}

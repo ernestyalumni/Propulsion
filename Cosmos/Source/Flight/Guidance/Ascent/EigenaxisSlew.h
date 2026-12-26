@@ -16,6 +16,7 @@
 #include "Dynamics/AttitudeControl/AttitudeError.h"
 #include "Flight/Guidance/Ascent/Common.h"
 #include "Utilities/HostDevice.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
@@ -28,6 +29,11 @@ namespace Guidance
 {
 namespace Ascent
 {
+
+/// Attitudes count as equal when the sine of half the angle between them is not
+/// above this many machine epsilons, the rounding of the product of two unit
+/// quaternions. Chosen, not physics.
+inline constexpr double EQUAL_ATTITUDE_TOLERANCE_IN_EPSILONS {8.0};
 
 /// The quickest turn about the eigenaxis with a limited rate and a limited
 /// angular acceleration: speed up, coast, slow down, Eqs. (10.1) and (10.2).
@@ -78,7 +84,8 @@ struct EigenaxisSlew
   /// The way round that turns about an axis with a component along `body_axis`,
   /// even if it is the long one: for a flip near half a turn that must go in a
   /// given direction. A turn about an axis perpendicular to `body_axis` goes
-  /// the short way. Host only.
+  /// the short way, and so does one between attitudes that are equal but for
+  /// rounding, which would otherwise go all the way round. Host only.
   /// \throws std::invalid_argument as create, and for an axis that is not
   ///   finite.
   static EigenaxisSlew about(
@@ -91,15 +98,20 @@ struct EigenaxisSlew
   {
     const Algebra::FixedSize::Quaternion<Field> turn {
       turn_between(from, to)};
-    const Field component {Algebra::FixedSize::dot(
-      Algebra::FixedSize::Vector3<Field> {{turn[1], turn[2], turn[3]}},
-      body_axis)};
+    const Algebra::FixedSize::Vector3<Field> vector {{
+      turn[1], turn[2], turn[3]}};
+    const Field component {Algebra::FixedSize::dot(vector, body_axis)};
     if (!std::isfinite(component))
     {
       throw std::invalid_argument("body_axis");
     }
+    const Field rounding {
+      static_cast<Field>(EQUAL_ATTITUDE_TOLERANCE_IN_EPSILONS) *
+        Utilities::MACHINE_EPSILON<Field>};
     const Field deciding {
-      component == static_cast<Field>(0) ? turn[0] : component};
+      component == static_cast<Field>(0) ||
+          Algebra::FixedSize::norm(vector) <= rounding ?
+        turn[0] : component};
     return along(
       start_time,
       from,

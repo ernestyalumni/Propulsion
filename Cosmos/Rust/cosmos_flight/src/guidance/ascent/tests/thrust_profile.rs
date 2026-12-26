@@ -188,3 +188,18 @@ fn the_arcs_join_at_the_limit()
   assert_near(
     lighter.acceleration(0.0), 0.4 * 1.47e7 / 1.5e5, 1.0e-12, "least thrust");
 }
+
+/// The third order of -ln(1 - x) at x = 3/32, just below the bound of the
+/// series, to 17 digits (Python 3 `decimal` with 50 digits). The closed form
+/// would keep 12 of them.
+#[test]
+fn the_series_has_all_its_terms()
+{
+  let profile = ThrustProfile::new(&engines(), 1.45e6, 1.0e9);
+  let depletion = profile.full_throttle_depletion_time;
+  let c = profile.exhaust_velocity;
+  let expected = c * depletion * depletion * 0.000_295_541_563_252_519_90;
+  assert_near(
+    profile.integrals(0.093_75 * depletion).second_moment, expected,
+    1.0e-15 * expected, "second moment");
+}

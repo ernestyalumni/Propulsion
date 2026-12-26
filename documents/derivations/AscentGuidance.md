@@ -659,8 +659,10 @@ above the horizontal and up to 2° out of the plane, with a thrust over weight o
 400 km: 995 ended within 24 m, 0.5 m/s and 0.01° of the target, with 24 passes
 in the first call, two in later ones and one call per second. The other five
 start fast and flat (above 2700 m/s, below 8°) for orbits above 340 km. Their
-`|λ′|T` is above 6 rad; two of them still ended within 36 m. The law fails where
-a coast is due, which it does not have: near orbital speed far below the orbit.
+`|λ′|T` is above 6 rad; two of them still ended within 36 m. A second thousand,
+drawn anew and flown in C++, also left five outside: 2800 to 3900 m/s, below 8°,
+orbits above 300 km, `|λ′|T` above 5.8 rad, four of them within 84 m and one 39
+km low. The law fails where a coast is due, which it does not have: near orbital speed far below the orbit.
 A start with too little thrust, which falls back into the air, fails too. In
 every case the reported miss shows it.
 
@@ -775,7 +777,10 @@ both ways are equally long and rounding would choose. A flip after staging has
 to go the intended way round, so a second constructor takes an axis a in body
 components and picks the sign with `e·a > 0`, even if that is the long way. If
 `e·a = 0`, the axis a does not tell, and it takes the short way. Equal attitudes
-leave `e = 0`: the axis is then x, and every duration is zero.
+leave `e = 0`: the axis is then x, and every duration is zero. Attitudes that
+differ only by rounding leave an e of a few machine epsilons with an arbitrary
+direction. The sign of `e·a` would then send the vehicle once around in half of
+all cases, so for `|e| ≤ 8ε` the short way is taken as well.
 
 The command turns about ê by an angle θ(t) that rises from 0 to θ_f:
 
@@ -820,10 +825,15 @@ defaults.
 | `CUTOFF_NEWTON_STEPS` | 2 | (9.9): quadratic convergence from an error of a few percent |
 | `LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY` | 5 | section 7: a mass ratio of 148 |
 | `SERIES_BOUND`, `SERIES_TERMS` | 0.1, 16 | (7.4) |
+| `EQUAL_ATTITUDE_TOLERANCE_IN_EPSILONS` | 8 | section 10: rounding of the product of two quaternions |
 
 ## 12. Interface
 
-Rust names; C++ has the same in `Flight::Guidance::Ascent`.
+Rust names; C++ has the same in `Flight::Guidance::Ascent`, with these
+differences. A constructor `new` is `create` and throws `std::invalid_argument`.
+A pair is a struct: `AscentUpdate` and `InsertionUpdate { command, memory }`,
+`DirectionAndRate { direction, rate }`, `PointMassState { position, velocity }`.
+`PitchProgram` is made by `gravity_turn(kick_angle)` or `from_table(table)`.
 
 ```text
 launch_azimuths(planet, position [m], orbital_speed [m/s], inclination [rad])
@@ -922,7 +932,10 @@ error; an elliptic orbit and a flight-path angle that is not zero; 40 random
 starts; burn time against the optimum of section 8: never below it, at most 0.02
 s above; the commanded rate stays small to the end; a bound on `|λ′|` costs
 height and not velocity; no burn after the end; nine calls of ten left out; a
-turned frame turns the result.
+turned frame turns the result. One pass of (9.6) and (9.7) restores a spoiled
+slope over a flat planet to first order, with the thrust far out of the
+horizontal and out of the plane; one pass per call keeps the solution; the
+cut-off (9.9) against a bisection of the energy.
 
 *The whole flight.* From a pad at 26° north through staging to a circular orbit
 at 200 km and 30°, on both azimuths, into the plane of the launch and into the
@@ -931,7 +944,8 @@ and the second plane costs less propellant.
 
 *Slew.* q₀ and q₁ at the ends, at rest; rate and acceleration within the limits;
 θ′ and θ″ are the derivatives of θ; angles from 10⁻⁹ to π; both ways round a
-half turn; no slew when the attitudes are equal or differ in sign only.
+half turn; no slew when the attitudes are equal, differ in sign only, or differ
+by rounding.
 
 *Extremes.* Random input over many orders of magnitude (thrust over mass 0.01 to
 1000 m/s², c from 300 m/s to 50 km/s, from half a planet's radius to 20, the
@@ -939,14 +953,39 @@ pad, vacuum, times that repeat or run backward), in both precisions: every
 output is finite, every direction and quaternion has length one, every throttle
 lies in the range of the engines.
 
+*By another route, in C++.* The plane of the launch as a great circle; ω
+integrated to the attitude; the turn seen from the rotating frame, with
+centrifugal and Coriolis terms; the thrust moments as the end of a flight in
+free space; the end of a burn flown on without thrust to its other apsis. The
+strongest check of section 8 is a climb over a flat planet with a held
+acceleration, where the optimum has a closed form. The tangent is linear in
+time, the end conditions are integrals of `(1, tan θ)/√(1 + tan² θ)`, which are
+square roots and inverse hyperbolic sines, and three equations are left for the
+two constants of the tangent and T. The insertion finds the same burn time to
+10⁻³ s and the same tangent to 2·10⁻⁵. Steering bent away from it costs time.
+
+*Golden vectors.* `emit_ascent_guidance_golden.cpp` writes seven tables from the
+C++, and the Rust recomputes them: `launch_azimuth`, `steering`, `throttle`,
+`atmospheric`, `thrust_profile`, `insertion`, `slew`. Both languages do the same
+operations in the same order, so they agree to the last digit except where the
+compiler replaces a sine and a cosine of one angle by one call. The tolerances
+are for other mathematical libraries. They follow from moving the result of
+every library function by one unit in the last place.
+
 ## 14. Not covered
 
-- **The return of a booster to its launch site** after staging. The scope of the
-  module names it; it is not in this note and not in the code.
+- The return of a booster to its launch site is not part of this library.
 - Shaping the first stage for the least propellant: the kick angle or the pitch
   table is an input.
 - Load relief in wind, bending, slosh: the attitude controller's part.
 - A coast between two burns, and insertion with a prescribed downrange position.
+- A start that is in the orbit already, but for noise. The thrust points along
+  the missing velocity, whatever its size, so the noise chooses the direction.
+  The caller should not start an insertion for less than a burn worth having.
+- A start near orbital speed far below the orbit. The thrust then has to stand
+  steeply and its angle passes far beyond 1 rad in one burn, outside the range
+  of the linearization in section 9.3. The burn ends at the right energy and
+  tens of kilometres low, and `position_miss` says so from the first call.
 - Engine transients at start and shut-down. The thrust that remains after the
   cut-off command adds velocity which the caller can take off v_f.
 
@@ -960,11 +999,13 @@ lies in the range of the engines.
   site, node and equator gives `cos δ = cos β/sin i` for the angle δ in the
   equator between node and site. By (2.41b) the left side is already
   `cos i/cos L`. Not used here.
-- **Humble (2.61)–(2.63), p. 70.** `−g cos γ/v` is the rate at which gravity
-  turns the velocity in inertial space. Relative to the local horizontal the
-  rate is `−(g/v − v/r) cos γ`. Adding (2.63), `−v cos γ/r`, to (2.62) counts
-  the turning of the horizontal with the wrong sign: in a circular orbit the
-  angle would fall at `2v/r`, where it is constant.
+- **Humble (2.61)–(2.63), p. 70.** He takes (2.62), `−g cos γ/v`, for the rate
+  relative to the local horizontal and adds the rate (2.63) of the horizontal,
+  `−v cos γ/r`, to get the inertial rate. But (2.62) already is the inertial
+  rate at which gravity turns the velocity. Relative to the local horizontal the
+  rate is `−(g/v − v/r) cos γ`. The sum counts the turning of the horizontal
+  twice: in a circular orbit, where `g = v²/r`, it gives `−2v/r`, and the
+  velocity turns at `−v/r`.
 - **Wie p. 283** calls γ₀ in (4.19) the initial flight-path angle. It is the
   initial angle of the thrust, φ(0) by the equation itself. The law is the
   special case described in section 8.

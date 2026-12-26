@@ -230,3 +230,42 @@ fn refuses_what_is_not_an_attitude_or_a_limit()
     EigenaxisSlew::about(0.0, &a, &b, &[f64::NAN, 0.0, 0.0], 0.1, 0.1),
     Err(NoDirection("body_axis")));
 }
+
+/// Rounding must not send the vehicle once around. The second attitude is the
+/// first one turned there and back, so it differs in the last digits only, and
+/// one of the two axes sees that difference as the start of a whole turn.
+#[test]
+fn attitudes_equal_but_for_rounding_need_no_slew()
+{
+  for n in 1..200
+  {
+    let angle = 0.031 * n as f64;
+    let there = hamilton_product(
+      &from(), &quaternion_from_axis_angle(&AXIS, angle));
+    let back = hamilton_product(
+      &there, &quaternion_from_axis_angle(&AXIS, -angle));
+    for sign in [1.0, -1.0]
+    {
+      let slew = EigenaxisSlew::about(
+        0.0, &from(), &back.map(|c| sign * c), &scale(&AXIS, sign), RATE,
+        ACCELERATION).unwrap();
+      assert!(slew.angle < 1.0e-14, "{angle}: {}", slew.angle);
+    }
+  }
+  // A small turn that is not rounding still goes the way that is asked for.
+  let slew = EigenaxisSlew::about(
+    0.0, &from(), &to(1.0e-6), &scale(&AXIS, -1.0), RATE, ACCELERATION)
+    .unwrap();
+  assert_near(slew.angle, 2.0 * PI - 1.0e-6, 1.0e-14, "the long way");
+}
+
+/// The short way, where the axis does not decide, is also taken from a target
+/// with the other sign.
+#[test]
+fn the_sign_of_the_target_does_not_matter_without_an_axis()
+{
+  let negative: Quaternion<f64> = to(1.0).map(|c| -c);
+  let slew = EigenaxisSlew::about(
+    0.0, &from(), &negative, &[0.0; 3], RATE, ACCELERATION).unwrap();
+  assert_near(slew.angle, 1.0, 1.0e-15, "short way");
+}

@@ -9,6 +9,11 @@ use cosmos_numerical::linear_algebra::fixed_size::{
   quaternion_from_axis_angle, quaternion_norm, scale, Quaternion, Vector3,
 };
 
+/// Attitudes count as equal when the sine of half the angle between them is not
+/// above this many machine epsilons, the rounding of the product of two unit
+/// quaternions. Chosen, not physics.
+pub const EQUAL_ATTITUDE_TOLERANCE_IN_EPSILONS: f64 = 8.0;
+
 /// The quickest turn about the eigenaxis with a limited rate and a limited
 /// angular acceleration: speed up, coast, slow down, Eqs. (10.1) and (10.2).
 ///
@@ -57,7 +62,8 @@ impl<T: RealField> EigenaxisSlew<T>
   /// The way round that turns about an axis with a component along `body_axis`,
   /// even if it is the long one: for a flip near half a turn that must go in a
   /// given direction. A turn about an axis perpendicular to `body_axis` goes
-  /// the short way.
+  /// the short way, and so does one between attitudes that are equal but for
+  /// rounding, which would otherwise go all the way round.
   pub fn about(
     start_time: T,
     from: &Quaternion<T>,
@@ -67,12 +73,22 @@ impl<T: RealField> EigenaxisSlew<T>
     largest_acceleration: T) -> Result<Self, AscentGuidanceError>
   {
     let turn = Self::turn(from, to)?;
-    let along = dot(&[turn[1], turn[2], turn[3]], body_axis);
+    let vector = [turn[1], turn[2], turn[3]];
+    let along = dot(&vector, body_axis);
     if !along.is_finite()
     {
       return Err(AscentGuidanceError::NoDirection("body_axis"));
     }
-    let deciding = if along == T::zero() { turn[0] } else { along };
+    let rounding = T::from_f64(EQUAL_ATTITUDE_TOLERANCE_IN_EPSILONS)
+      * T::machine_epsilon();
+    let deciding = if along == T::zero() || norm(&vector) <= rounding
+    {
+      turn[0]
+    }
+    else
+    {
+      along
+    };
     let sign = if deciding < T::zero() { -T::one() } else { T::one() };
     Self::along(start_time, from, to, &turn, sign, largest_rate,
       largest_acceleration)

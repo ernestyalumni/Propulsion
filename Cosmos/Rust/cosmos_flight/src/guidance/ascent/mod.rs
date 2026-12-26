@@ -15,7 +15,7 @@
 //! check the input. Navigation has to be finite, and the caller checks it: with
 //! a number that is not, a command can be finite and wrong.
 //!
-//! The return of a booster to its launch site is not covered.
+//! The return of a booster to its launch site is not part of this library.
 //!
 //! Derivation note: `documents/derivations/AscentGuidance.md`; the equation
 //! numbers in this module are its own. C++ twin:
@@ -41,7 +41,9 @@ pub use atmospheric_ascent::{
   atmospheric_ascent, AscentCommand, AscentMemory, AscentPhase, AscentProgram,
   PitchProgram, ARRIVAL_TOLERANCE_IN_EPSILONS, PITCH_TABLE_CAPACITY,
 };
-pub use eigenaxis_slew::EigenaxisSlew;
+pub use eigenaxis_slew::{
+  EigenaxisSlew, EQUAL_ATTITUDE_TOLERANCE_IN_EPSILONS,
+};
 pub use launch_azimuth::{
   launch_azimuths, LaunchAzimuth, LaunchAzimuths, AZIMUTH_TOLERANCE_IN_EPSILONS,
 };

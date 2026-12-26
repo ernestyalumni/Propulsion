@@ -143,3 +143,20 @@ fn another_reference_time_describes_the_same_directions()
   let q = attitude_along(&other.direction(9.0), &zero_vector(), &normal());
   assert_eq!(q.quaternion, normalized_quaternion(&q.quaternion));
 }
+
+/// The vector passes through zero two seconds after the reference time. It has
+/// no direction there, and `vector` stands for it; before and after the
+/// direction is one of two opposite ones.
+#[test]
+fn a_vector_that_passes_through_zero_gives_a_direction()
+{
+  let steering = LinearTangent
+  {
+    vector: UP, slope: scale(&UP, -0.5), reference_time: 10.0,
+  };
+  let (direction, rate) = steering.direction_and_rate(12.0);
+  assert_eq!(direction, UP);
+  assert_eq!(rate, zero_vector());
+  assert_vector(&steering.direction(11.9), &UP, 1.0e-14, "before");
+  assert_vector(&steering.direction(12.1), &scale(&UP, -1.0), 1.0e-14, "after");
+}

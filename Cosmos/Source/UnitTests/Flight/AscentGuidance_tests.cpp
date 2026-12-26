@@ -1383,6 +1383,51 @@ TEST(AscentGuidanceTests, TheAxisChoosesTheWayRound)
   }
 }
 
+/// Two attitudes that differ by rounding are one attitude, whichever axis is
+/// named: the difference, of the size of the machine epsilon, has a random axis
+/// and must not decide for a whole turn. 1000 times the rounding still counts.
+TEST(AscentGuidanceTests, RoundingDoesNotTurnTheVehicleOnce)
+{
+  const auto check = []<typename Field>(const Field smallest)
+  {
+    const Field epsilon {std::numeric_limits<Field>::epsilon()};
+    const Quaternion<Field> from {normalized_quaternion(Quaternion<Field> {{
+      static_cast<Field>(0.8), static_cast<Field>(0.1),
+      static_cast<Field>(-0.4), static_cast<Field>(0.3)}})};
+    for (int i {0}; i < 3; ++i)
+    {
+      for (const Field sign : {Field {1}, Field {-1}})
+      {
+        Vector3<Field> axis {};
+        axis[i] = sign;
+        for (int parts {-4}; parts <= 4; ++parts)
+        {
+          // A turn by `parts` epsilons about the named axis.
+          const Quaternion<Field> end {hamilton_product(
+            from,
+            quaternion_from_axis_angle(
+              axis, static_cast<Field>(parts) * epsilon))};
+          const auto slew = EigenaxisSlew<Field>::about(
+            Field {0}, from, end, axis, Field {0.25}, Field {0.0625});
+          EXPECT_LT(slew.angle, smallest);
+        }
+        const auto wide = EigenaxisSlew<Field>::about(
+          Field {0},
+          from,
+          hamilton_product(
+            from,
+            quaternion_from_axis_angle(axis, Field {-1000} * epsilon)),
+          axis,
+          Field {0.25},
+          Field {0.0625});
+        EXPECT_GT(wide.angle, static_cast<Field>(6.28));
+      }
+    }
+  };
+  check(1.0e-14);
+  check(5.0e-6F);
+}
+
 //------------------------------------------------------------------------------
 // What the constructors refuse
 //------------------------------------------------------------------------------

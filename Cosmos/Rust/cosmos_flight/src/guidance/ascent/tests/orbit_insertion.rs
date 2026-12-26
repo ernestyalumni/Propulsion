@@ -686,6 +686,30 @@ fn the_end_is_the_end()
   }
 }
 
+/// With no velocity missing at all, on axes without rounding, there is nothing
+/// to point the thrust at. The engines stay off and the nose stands along the
+/// flight.
+#[test]
+fn nothing_missing_leaves_the_nose_along_the_flight()
+{
+  let planet = round_earth();
+  // A power of two, whose reciprocal is exact.
+  let radius = 2.0_f64.powi(23);
+  let speed = (planet.gravitational_parameter / radius).sqrt();
+  let target =
+    InsertionTarget::new(radius, speed, 0.0, &[0.0, 0.0, 1.0]).unwrap();
+  let vehicle = PointMass::in_vacuum(planet, engines(6.0));
+  let now = state(&[radius, 0.0, 0.0], &[0.0, speed, 0.0], 3.0e5);
+  let (command, memory) = orbit_insertion(
+    &target, &settings(), &engines(6.0), &planet,
+    &vehicle.navigation(9.0, &now), &InsertionMemory::start());
+  assert!(!command.engine_on);
+  assert_eq!(command.direction, [0.0, 1.0, 0.0]);
+  assert_eq!(command.time_to_go, 0.0);
+  assert_eq!(memory.phase, InsertionPhase::Finished);
+  assert_eq!(memory.cutoff_time, 9.0);
+}
+
 /// The prediction is of fourth order in its steps. The steps are fixed, so a
 /// burn of half the duration has a fraction of the error.
 #[test]
@@ -763,4 +787,251 @@ fn refuses_a_target_that_is_not_an_orbit()
   assert_eq!(make(30.0, 0.1, 0.0, 24, 2), Err(NotPositive("freeze_time")));
   assert_eq!(make(30.0, 0.1, 10.0, 0, 2), Err(NotPositive("first_iterations")));
   assert_eq!(make(30.0, 0.1, 10.0, 24, 0), Err(NotPositive("iterations")));
+}
+
+/// Eqs. (9.6) and (9.7) are exact to first order in the turn of the thrust and
+/// uniform gravity. A burn with a known steering ends somewhere; make that the
+/// target, spoil the slope, and one pass has to restore it, also when the
+/// thrust points far up and across the plane at once. Steeper than 60 degrees
+/// the step is shortened by the ratio of the squares of the downrange
+/// components, the true one over 1/4.
+#[test]
+fn one_pass_corrects_the_slope_in_full()
+{
+  let (radius, gravity) = (1.0e12, 9.0);
+  let planet = Planet::new(
+    gravity * radius * radius, radius, 0.0, 0.0, 0.0, gravity).unwrap();
+  let (up, normal) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+  let engines = engines(6.0);
+  let profile = ThrustProfile::new(&engines, 1.0e6, 1.0e9);
+  let (time, duration) = (500.0, 100.0);
+  let mean_time = profile.integrals(duration).mean_time();
+  let settings = InsertionSettings::new(1.0e9, 1.0, 10.0, 1, 1).unwrap();
+  for (high, across, left_over) in
+    [(0.5, 0.4, 0.0), (-0.3, 0.6, 0.0), (0.9, 0.3, 0.6)]
+  {
+    let along = (1.0_f64 - high * high - across * across).sqrt();
+    let steering = LinearTangent
+    {
+      vector: [along, across, high],
+      slope: [0.0, 1.5e-5, -2.0e-5],
+      reference_time: time + mean_time,
+    };
+    // Start beside the plane, so that the burn ends in it.
+    let mut r = scale(&up, radius);
+    let mut v = [2000.0, 0.0, 300.0];
+    for _ in 0..2
+    {
+      let (end_r, end_v) = predicted_cutoff(
+        &planet, &profile, &steering, time, &r, &v, duration);
+      r[1] -= end_r[1] - duration * end_v[1];
+      v[1] -= end_v[1];
+    }
+    let (end_r, end_v) = predicted_cutoff(
+      &planet, &profile, &steering, time, &r, &v, duration);
+    let target = InsertionTarget::new(
+      norm(&end_r), norm(&end_v), (end_v[2] / norm(&end_v)).asin(), &normal)
+      .unwrap();
+    let error = [0.0, -1.0e-5, 3.0e-5];
+    let memory = InsertionMemory
+    {
+      phase: InsertionPhase::Steering,
+      steering: LinearTangent
+      {
+        slope: add(&steering.slope, &error), ..steering
+      },
+      cutoff_time: time + duration,
+    };
+    let vehicle = PointMass::in_vacuum(planet, engines);
+    let (_, next) = orbit_insertion(
+      &target, &settings, &engines, &planet,
+      &vehicle.navigation(time, &state(&r, &v, 1.0e6)), &memory);
+    assert_vector(
+      &subtract(&next.steering.slope, &steering.slope),
+      &scale(&error, left_over), 0.02 * norm(&error), "slope");
+  }
+}
+
+/// Eq. (9.8): with an exact model the solution of one call, referred to the
+/// next one, is still the solution. One pass per call then finds almost no
+/// miss, where the slip of the mean time by half a period would make hundreds
+/// of metres.
+#[test]
+fn a_solution_stays_a_solution()
+{
+  let planet = Planet::<f64>::earth();
+  let mut burn = Burn::new(planet, after_staging(65.0, 1800.0, 28.0, 1450.0));
+  burn.settings =
+    InsertionSettings::new(1.0e9, 2.0 * DEGREE, 10.0, 24, 1).unwrap();
+  let mut worst: f64 = 0.0;
+  let mut calls = 0;
+  burn.fly(|_| (engines(6.0), engines(6.0)), |_, command, memory|
+  {
+    if memory.phase == InsertionPhase::Steering && calls > 0
+    {
+      worst = worst.max(command.position_miss);
+    }
+    calls += 1;
+  });
+  assert!(calls > 280);
+  assert!(worst < 0.1, "{worst}");
+}
+
+/// Eq. (9.9), in the last seconds. Two Newton steps reach the zero of the
+/// energy that a bisection finds, also when the thrust turns fast. Thrust
+/// almost across the flight feeds the energy too slowly to mean anything, and
+/// adds no more than two freeze times.
+#[test]
+fn the_cutoff_is_at_the_energy_of_the_orbit()
+{
+  let planet = round_earth();
+  let target = circular_target(&planet);
+  let engines = engines(6.0);
+  let vehicle = PointMass::in_vacuum(planet, engines);
+  let up = [1.0, 0.0, 0.0];
+  let downrange = cross(&plane_normal(), &up);
+  let r = scale(&up, target.radius - 40.0);
+  let v = add_scaled(
+    &scale(&downrange, target.speed - 330.0), 9.0, &up);
+  let now = state(&r, &v, 3.0e5);
+  let call = |rise: f64, slope: f64|
+  {
+    let vector = add_scaled(&scale(&downrange, rise.cos()), rise.sin(), &up);
+    let memory = InsertionMemory
+    {
+      phase: InsertionPhase::Frozen,
+      steering: LinearTangent
+      {
+        vector, slope: scale(&up, slope), reference_time: 100.0,
+      },
+      cutoff_time: 108.5,
+    };
+    let (command, next) = orbit_insertion(
+      &target, &settings(), &engines, &planet, &vehicle.navigation(100.0, &now),
+      &memory);
+    (command, next, memory.steering)
+  };
+
+  let profile = ThrustProfile::new(&engines, 3.0e5, 1.0e9);
+  for (rise, slope) in [(0.1, -1.0e-3), (0.6, -0.05)]
+  {
+    let (command, next, steering) = call(rise, slope);
+    assert_eq!(next.steering, steering);
+    let energy = |duration: f64|
+    {
+      let (r, v) = predicted_cutoff(
+        &planet, &profile, &steering, 100.0, &position(&now), &velocity(&now),
+        duration);
+      0.5 * dot(&v, &v) - planet.gravitational_parameter / norm(&r)
+    };
+    let (mut low, mut high) = (0.0, 20.0);
+    for _ in 0..60
+    {
+      let middle = 0.5 * (low + high);
+      let below = energy(middle)
+        < -0.5 * planet.gravitational_parameter / target.radius;
+      if below { low = middle } else { high = middle }
+    }
+    assert!(low > 5.0 && low < 7.8, "{low}");
+    assert_near(command.time_to_go, low, 1.0e-4, "cut-off");
+  }
+
+  let (command, _, _) = call(89.9 * DEGREE, -1.0e-3);
+  assert!(command.time_to_go > 8.5 && command.time_to_go <= 28.5);
+}
+
+/// The burn left over is three seconds and the memory says eleven. The steering
+/// does not divide by three seconds; the next call, inside the freeze time,
+/// finds the end from the energy.
+#[test]
+fn a_burn_that_turns_out_short_ends_by_its_energy()
+{
+  let planet = round_earth();
+  let target = circular_target(&planet);
+  let up = [1.0, 0.0, 0.0];
+  let downrange = cross(&plane_normal(), &up);
+  let vehicle = PointMass::in_vacuum(planet, engines(6.0));
+  let mut now = state(
+    &scale(&up, target.radius), &scale(&downrange, target.speed - 150.0),
+    3.0e5);
+  let mut memory = InsertionMemory
+  {
+    phase: InsertionPhase::Steering,
+    steering: LinearTangent
+    {
+      vector: downrange, slope: zero_vector(), reference_time: 105.0,
+    },
+    cutoff_time: 111.0,
+  };
+  let mut time = 100.0;
+  let mut phases = vec![];
+  loop
+  {
+    let (command, next) = orbit_insertion(
+      &target, &settings(), &engines(6.0), &planet,
+      &vehicle.navigation(time, &now), &memory);
+    memory = next;
+    phases.push(next.phase);
+    if !command.engine_on
+    {
+      break;
+    }
+    if phases.len() == 1
+    {
+      assert_eq!(command.time_to_go, 10.0);
+      assert!(angle_between(&command.direction, &downrange) < 0.02);
+    }
+    let step = command.time_to_go.min(1.0);
+    now = vehicle.advance(
+      &now, step, 10, command.throttle, &command.direction,
+      &command.direction_rate);
+    time += step;
+  }
+  assert_eq!(phases[0], InsertionPhase::Steering);
+  assert!(phases[1..phases.len() - 1].iter()
+    .all(|phase| *phase == InsertionPhase::Frozen));
+  assert_near(time, 103.0, 0.1, "the end");
+  assert_near(norm(&velocity(&now)), target.speed, 0.05, "speed");
+}
+
+/// What air there still is takes `p_a A_e` off the thrust, and the throttle
+/// makes up for it.
+#[test]
+fn the_throttle_holds_the_acceleration_against_ambient_pressure()
+{
+  let planet = Planet::<f64>::earth();
+  let engines = engines(6.0);
+  let vehicle = PointMass::in_vacuum(planet, engines);
+  let settings =
+    InsertionSettings::new(30.0, 2.0 * DEGREE, 10.0, 24, 2).unwrap();
+  let now = after_staging(65.0, 1800.0, 28.0, 350.0);
+  let mut navigation = vehicle.navigation(100.0, &now);
+  navigation.ambient_pressure = 2.0e4;
+  let (command, _) = orbit_insertion(
+    &circular_target(&planet), &settings, &engines, &planet, &navigation,
+    &InsertionMemory::start());
+  assert_near(
+    engines.thrust(command.throttle, 2.0e4) / 3.5e5, 30.0, 1.0e-12,
+    "thrust over mass");
+}
+
+/// Engines that are off stay off, also when the clock steps back to before the
+/// cut-off.
+#[test]
+fn a_clock_that_steps_back_does_not_light_the_engines()
+{
+  let planet = Planet::<f64>::earth();
+  let vehicle = PointMass::in_vacuum(planet, engines(6.0));
+  let now = after_staging(65.0, 1800.0, 28.0, 350.0);
+  let off = InsertionMemory
+  {
+    phase: InsertionPhase::Finished,
+    steering: InsertionMemory::start().steering,
+    cutoff_time: 150.0,
+  };
+  let (command, memory) = orbit_insertion(
+    &circular_target(&planet), &settings(), &engines(6.0), &planet,
+    &vehicle.navigation(100.0, &now), &off);
+  assert!(!command.engine_on);
+  assert_eq!((command.time_to_go, memory), (0.0, off));
 }

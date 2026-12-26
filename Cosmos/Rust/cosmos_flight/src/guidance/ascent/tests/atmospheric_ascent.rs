@@ -4,8 +4,8 @@ use super::{
   DEGREE,
 };
 use crate::guidance::ascent::{
-  atmospheric_ascent, AscentGuidanceError, AscentMemory, AscentPhase,
-  AscentProgram, LoadLimits, PitchProgram,
+  atmospheric_ascent, AscentCommand, AscentGuidanceError, AscentMemory,
+  AscentPhase, AscentProgram, LoadLimits, PitchProgram,
 };
 use crate::guidance::engine_capability::EngineCapability;
 use cosmos_atmosphere::earth::us_standard_atmosphere_1976;
@@ -440,7 +440,7 @@ fn one_call(
   state: &State,
   time: f64,
   memory: &AscentMemory<f64>)
-  -> (crate::guidance::ascent::AscentCommand<f64>, AscentMemory<f64>)
+  -> (AscentCommand<f64>, AscentMemory<f64>)
 {
   atmospheric_ascent(
     program, &vehicle.engines, &vehicle.planet,
@@ -638,4 +638,103 @@ fn the_turn_uses_the_whole_gravity()
     &acceleration, -dot(&acceleration, &direction), &direction);
   assert_vector(
     &command.direction_rate, &scale(&across, 1.0 / 500.0), 1.0e-15, "rate");
+}
+
+/// One call on the Earth, for a velocity relative to the ground with components
+/// up, downrange and along the normal, and a last command at 10 s that stood at
+/// an angle from the vertical. Returns these three directions too.
+fn from_memory(
+  program: &AscentProgram<f64>,
+  velocity: [f64; 3],
+  time: f64,
+  phase: AscentPhase,
+  angle: f64)
+  -> ([Vector3<f64>; 3], AscentCommand<f64>, AscentMemory<f64>)
+{
+  let vehicle = booster();
+  let r = site(&vehicle.planet, 26.0, 40.0);
+  let (up, downrange) = launch_plane(&vehicle.planet, &r);
+  let normal = cross(&up, &downrange);
+  let mut v = surface_frame_velocity(&vehicle.planet, &r);
+  for (part, axis) in velocity.iter().zip([&up, &downrange, &normal])
+  {
+    v = add_scaled(&v, *part, axis);
+  }
+  let direction =
+    add_scaled(&scale(&up, angle.cos()), angle.sin(), &downrange);
+  let memory = AscentMemory { phase, direction, time: 10.0 };
+  let (command, next) =
+    one_call(&vehicle, program, &state(&r, &v, 3.0e6), time, &memory);
+  ([up, downrange, normal], command, next)
+}
+
+/// The tilted thrust of the pitch-over is fixed to the ground, so in inertial
+/// components it turns with the Earth.
+#[test]
+fn a_held_pitch_over_turns_with_the_ground()
+{
+  let program = gravity_turn(50.0, 0.1, 0.02, no_limits());
+  let (_, command, memory) =
+    from_memory(&program, [100.0, 0.0, 0.0], 11.0, AscentPhase::PitchOver, 0.1);
+  assert_eq!(memory.phase, AscentPhase::PitchOver);
+  let spin = [0.0, 0.0, Planet::<f64>::earth().rotation_rate];
+  assert_vector(
+    &command.direction_rate, &cross(&spin, &command.direction), 1.0e-18,
+    "rate");
+}
+
+/// The end of the pitch-over is an angle in the launch plane. A cross wind
+/// makes the velocity longer and does not delay it.
+#[test]
+fn a_cross_wind_does_not_delay_the_gravity_turn()
+{
+  let kick = 5.0 * DEGREE;
+  let program = gravity_turn(50.0, kick, 0.02, no_limits());
+  for (degrees, phase) in
+    [(4.9, AscentPhase::PitchOver), (5.1, AscentPhase::GravityTurn)]
+  {
+    let angle: f64 = degrees * DEGREE;
+    let v = [100.0 * angle.cos(), 100.0 * angle.sin(), 80.0];
+    let (_, _, memory) =
+      from_memory(&program, v, 11.0, AscentPhase::PitchOver, kick);
+    assert_eq!(memory.phase, phase, "{degrees}");
+  }
+}
+
+/// The command of a table goes on at the rate it had over the last period, and
+/// a slow gravity turn, which gravity would turn at 0.4 rad/s, at the largest
+/// rate.
+#[test]
+fn the_rates_of_a_table_and_of_a_slow_turn()
+{
+  let table = PitchProgram::Table(
+    FixedTable::new(&[100.0, 200.0], &[0.0, 0.2]).unwrap());
+  let program =
+    AscentProgram::new(100.0 * DEGREE, 50.0, 0.02, table, no_limits()).unwrap();
+  let ([up, downrange, _], command, _) = from_memory(
+    &program, [160.0, 0.0, 0.0], 12.0, AscentPhase::PitchTable, 0.1);
+  let along =
+    add_scaled(&scale(&up, -0.12_f64.sin()), 0.12_f64.cos(), &downrange);
+  assert_vector(&command.direction_rate, &scale(&along, 0.01), 1.0e-15, "rate");
+
+  let program = gravity_turn(10.0, 0.05, 0.02, no_limits());
+  let ([up, downrange, _], command, _) = from_memory(
+    &program, [10.0, 300.0_f64.sqrt(), 0.0], 11.0, AscentPhase::GravityTurn,
+    60.0 * DEGREE);
+  let along = add_scaled(
+    &scale(&up, -(60.0 * DEGREE).sin()), (60.0 * DEGREE).cos(), &downrange);
+  assert_near(norm(&command.direction_rate), 0.02, 1.0e-16, "largest rate");
+  assert!(angle_between(&command.direction_rate, &along) < 1.0e-3);
+}
+
+/// A clock that runs backward turns nothing backward.
+#[test]
+fn a_time_before_the_last_call_keeps_the_direction()
+{
+  let program = gravity_turn(10.0, 0.05, 0.02, no_limits());
+  let ([up, downrange, _], command, _) = from_memory(
+    &program, [100.0, 100.0, 0.0], 9.0, AscentPhase::GravityTurn, 0.3);
+  let last = add_scaled(&scale(&up, 0.3_f64.cos()), 0.3_f64.sin(), &downrange);
+  assert_vector(&command.direction, &last, 1.0e-15, "direction");
+  assert_eq!(command.direction_rate, zero_vector());
 }
