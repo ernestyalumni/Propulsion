@@ -12,8 +12,10 @@
 //! - [`network`]: the equations of an engine.
 //! - [`from_cycle`]: an engine model frozen from a balanced cycle.
 //! - [`simulation`]: ignition, priming, limits and ledgers along a run.
-//! - [`throttling`]: the time constant of a small change of the valves, and
-//!   the lowest throttle at which no injector chugs.
+//! - [`throttling`]: the slowest modes of an engine, the time constant of a
+//!   small change of its valves, and how far it is from chug when throttled.
+//! - [`demonstration`]: two engines with invented parts, for tests and the
+//!   example `engine_transient`.
 //!
 //! Derivation: `documents/derivations/EngineTransients.md`. C++ twin:
 //! `Cosmos/Source/Propulsion/LiquidRocketEngine/EngineDynamics/`.
@@ -26,6 +28,7 @@ use super::combustion_stability::CombustionStabilityError;
 use super::cycle::CycleError;
 use super::turbopump::TurbopumpError;
 
+pub mod demonstration;
 pub mod from_cycle;
 pub mod gas;
 pub mod network;
@@ -37,8 +40,6 @@ pub mod valve;
 
 #[cfg(test)]
 mod engine_tests;
-#[cfg(test)]
-mod test_support;
 
 /// Why there is no answer. Times in s.
 #[derive(Clone, Debug, PartialEq)]

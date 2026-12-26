@@ -62,7 +62,8 @@ where
 }
 
 /// One step from `time` over `step` with the `matrix` of
-/// [`difference_jacobian`] or any other of its shape. Note, Eqs. 10.1, 10.5.
+/// [`difference_jacobian`] or any other of its shape. The time derivative of
+/// the rate is its difference over the step. Note, Eqs. 10.1, 10.5.
 pub fn rosenbrock_step_with<T, F>(
   matrix: &DenseMatrix<T>,
   rate: &F,
@@ -98,12 +99,19 @@ where
     }
     slope
   };
-  let first = solve(rate(time, state));
+  let now = rate(time, state);
+  // gamma h df/dt; it changes the order in no case but the stiff one
+  let drift: Vec<T> = rate(time + step, state).into_iter().zip(&now)
+    .map(|(later, value)|
+      T::from_f64(ROSENBROCK_GAMMA) * (later - *value)).collect();
+  let first = solve(
+    now.iter().zip(&drift).map(|(value, moved)| *value + *moved).collect());
   let predicted: Vec<T> = state.iter().zip(&first)
     .map(|(value, slope)| *value + step * *slope).collect();
   let second = solve(
-    rate(time + step, &predicted).into_iter().zip(&first)
-      .map(|(value, slope)| value - two * *slope).collect());
+    rate(time + step, &predicted).into_iter().zip(first.iter().zip(&drift))
+      .map(|(value, (slope, moved))| value - two * *slope - *moved)
+      .collect());
   let half = step / two;
   Ok(state.iter().zip(first.iter().zip(&second))
     .map(|(value, (one, other))|
@@ -140,7 +148,7 @@ mod tests
   {
     let gamma = ROSENBROCK_GAMMA;
     assert!((gamma * gamma - 2.0 * gamma + 0.5).abs() < 1.0e-15);
-    assert!(rosenbrock_stability_function(-1.0e12).abs() < 1.0e-11);
+    assert!(rosenbrock_stability_function::<f64>(-1.0e12).abs() < 1.0e-11);
     let mut last = 1.0;
     for k in 0..400
     {
@@ -230,7 +238,8 @@ mod tests
       y = rosenbrock_step(
         &rate, k as f64 * step, &y, step, &[1.0], 1).unwrap();
     }
-    assert!((y[0] - 2f64.cos()).abs() < 1.0e-3, "{}", y[0] - 2f64.cos());
+    // without df/dt the result would lag by gamma h, an error of 0.016
+    assert!((y[0] - 2f64.cos()).abs() < 2.0e-4, "{}", y[0] - 2f64.cos());
   }
 
   #[test]
@@ -247,7 +256,9 @@ mod tests
       vec![-first + back, first - back - second, second - drain, drain]
     };
     let scales = [1.0, 1.0e-4, 1.0];
-    let mut y = vec![1.0, 0.0, 0.0, 0.0];
+    // the second species starts near its quasi-steady value
+    let start = 3.6e-5;
+    let mut y = vec![1.0 - start, start, 0.0, 0.0];
     let mut without = y.clone();
     for k in 0..400
     {
