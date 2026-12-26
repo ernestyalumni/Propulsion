@@ -12,6 +12,11 @@ use super::mesh::{ascending, Mesh};
 use super::vehicle_beam::VehicleBeam;
 use super::StructuralModesError;
 
+/// A mass or a force nearer to a station than this many times
+/// `epsilon^(1/4)` lengths of the beam gets no node of its own. Rounding in the
+/// short element would cost more than equation (22a) of the note, section 9.1.
+const NEAREST_NODE: f64 = 4.0;
+
 /// How a section moves when the axis bends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BeamTheory
@@ -102,12 +107,23 @@ pub(super) struct BendingSystem<T: RealField>
 
 impl<T: RealField> BendingSystem<T>
 {
-  pub fn new(beam: &VehicleBeam<T>, model: &BeamModel<T>)
-    -> Result<Self, StructuralModesError>
+  /// The point masses get nodes, and so do `forces`, the stations (m) of axial
+  /// forces: the shear strain jumps there.
+  pub fn new(
+    beam: &VehicleBeam<T>,
+    model: &BeamModel<T>,
+    forces: impl Iterator<Item = T>) -> Result<Self, StructuralModesError>
   {
     use EndCondition::{Clamped, Free, Pinned};
 
-    let mesh = Mesh::new(beam, model.maximum_element_length, Vec::new())?;
+    let nearest = T::from_f64(NEAREST_NODE)
+      * T::machine_epsilon().square_root().square_root() * beam.length();
+    let mesh = Mesh::new(
+      beam,
+      model.maximum_element_length,
+      beam.point_masses().iter().map(|point| point.station).chain(forces)
+        .collect(),
+      nearest)?;
     let block = values_per_element(model.theory);
     let last = block * mesh.elements.len();
     let mut supported = Vec::new();
@@ -255,7 +271,7 @@ impl<T: RealField> BendingModes<T>
     model: &BeamModel<T>,
     count: usize) -> Result<Self, StructuralModesError>
   {
-    let system = BendingSystem::new(beam, model)?;
+    let system = BendingSystem::new(beam, model, core::iter::empty())?;
     let (stiffness, mass) = (system.stiffness(beam), system.mass(beam));
     let mut rigid_motions = Vec::new();
     if let Some(suppressed) = system.translation

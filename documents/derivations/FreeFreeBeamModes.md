@@ -220,9 +220,18 @@ What the element has:
   - (22) λ_h − λ = (l⁴/720)∫[EIψ‴² + κGAγ″²]dx + higher order.
 
   For a uniform Euler–Bernoulli beam ψ‴ = k⁴v and EIk⁴ = mλ, so λ_h/λ − 1 = (kl)⁴/720.
-  The order stays four where the stiffness is smooth in each element. A point mass
-  inside an element leaves a kink in ψ′ and the order drops to three, so important
-  masses belong on a station.
+  The order stays four where the properties are smooth in each element.
+- **Jumps inside an element.** At a point mass Q jumps by −λM_pv and M by −λI_pψ, see (16). So γ
+  and ψ′ have steps there, and ψ′ has a kink besides. Where the mass per length jumps by Δm, γ
+  has a kink. The projection on P₁ of a step s at ξ = a leaves the mean square s²b(1 − 3b) with
+  b = a(1 − a); that of a kink, where the derivative changes by s, leaves s²l²b³/3. An element
+  with a point mass in it therefore adds to (22)
+  - (22a) lb(1 − 3b)[(λM_pv)²/κGA + (λI_pψ)²/EI] + l³(b³/3)(λM_pv)²/EI,
+
+  and one with a step of Δm adds l³(b³/3)(λΔm v)²/κGA. With shear a point mass inside an element
+  costs first order. An axial force does the same when (44) is solved, because Q jumps by Fv′
+  there. Both get nodes, section 9.1. The end of a column of liquid costs third order and gets
+  none.
 - **Statics.** For a uniform element, eliminating s₀ from (21) divides the Hermite
   entries by 1 + Φ, Φ = 12EI/(κGA l²), as far as they come from D. With
   k = EI/(l³(1 + Φ)):
@@ -542,11 +551,17 @@ of joints and tanks decide.
 **9.1 Mesh.** Every interval between distinct stations is cut into equal elements, as few as
 keep each at or below the length l_max the caller gives. For an interval L that is
 ⌈(L/l_max)(1 − √ε)⌉: a difference of stations that is three limits long up to rounding gets
-three elements and not four. In bending there are no other nodes: the frequencies then vary
-smoothly while a surface passes through the elements, and a point mass inside an element costs
-one order of convergence. In bars, the ends of liquid columns and point masses are nodes too.
-One that is closer than √ε ℓ to a node already there is that node; the geometry moves by less
-than 2 µm in 100 m.
+three elements and not four. Point masses are nodes too, and so are axial forces in (44), by
+(22a). The ends of liquid columns are nodes in bars only: in bending the frequencies then vary
+smoothly while a surface passes through the elements.
+
+A node at the distance d from a station brings a short element. Its rounding error grows like
+ε(ℓ/d)³ in bending, section 9.3, and like εℓ/d in bars. To do without the node costs a part d/ℓ,
+in bending by (22a) with b ≈ d/l. The two are equal for d of the order ε^¼ℓ and ε^½ℓ. So nothing
+nearer than 4ε^¼ℓ (bending, 0.5 mm in a metre) or √ε ℓ (bars) to a station or to another such node
+gets a node of its own. The factor 4 leaves a margin of 64 in rounding. In bending the mass still
+acts at its own place inside the element; in bars it acts at the node, which moves it by less than
+2 µm in 100 m.
 
 **9.2 Quadrature.** The integrands are polynomials between the breaks of the integrand: the
 degree is 7 for m N_vᵀN_v with linear m, and 6 for N(x)N_v′ᵀN_v′ with quadratic N. Four Gauss
@@ -606,7 +621,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | T2 | One free element gives 720 and 8400 | Wie (8.45) |
 | T3 | Modes are orthogonal to each other and to v = 1, v = x under an integration over the vehicle that uses only the public shapes | (36) |
 | T4 | Timoshenko tends to Euler–Bernoulli at order (R/ℓ)²; no locking at κGAℓ²/EI = 10⁸ with four elements; exact frequencies by (16), with the error that (22) predicts; a pinned beam against the wave that fits it, (κGAk² − mω²)(EIk² + κGA − Jω²) = (κGAk)² with k = nπ/ℓ | 3.3, (12), (22) |
-| T5 | A stepped beam with engines, an interior mass, liquid and shear against (16); a tapered beam against (16) in many uniform pieces | (16) |
+| T5 | A stepped beam with engines, an interior mass, liquid and shear against (16); a mass between stations keeps the fourth order, and one too near a station for a node costs (22a); a tapered beam against (16) in many uniform pieces | (16), (22a) |
 | T6 | Frequencies lie above the exact ones and fall on bisection | 3.3 |
 | T7 | Rotary inertia alone: 18.275705881 and 42.592497149 for J/m = (ℓ/10)² | flexible-body note |
 | T8 | A very heavy mass at one end turns the free beam into a cantilever | (14) |
@@ -614,7 +629,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν; tank between dry walls and two tanks against (32) | (31), (32) |
 | T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
 | T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations; a rigid rotation gives the first moment of the mass | (41) |
-| T13 | Buckling: (45), (46), (47), (48) | 7.4 |
+| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below | 7.4, (22a) |
 | T14 | Follower thrust: the one-mode terms and the table of section 7.3 from (43) in all elastic modes of 20 elements; the two frequencies meet between 109 and 110.5 | (43) |
 | T15 | The shell helper against the exact annulus and the growth of a sphere; (8) and (9) against the waves of the membrane shell with liquid | (1), (8), (9) |
 | T16 | The particles of `flexible_body` built from the sections have M = 1 and no coupling to rigid motion | section 8 |
@@ -630,7 +645,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | Quadrature points | 4 | exact to degree 7, section 9.2 |
 | Limit on (49) | 10⁻³ | choice: a frequency then keeps three digits |
 | Largest number of elements | 500 | choice, section 9.4 |
-| Distance below which two nodes are one | √ε ℓ | choice, section 9.1 |
+| Distance below which a mass, a force or an end of liquid gets no node | 4ε^¼ℓ in bending, √ε ℓ in bars | the balance in section 9.1; the factor 4 is a choice |
 | Largest thickness of a shell | R/10 | choice: (1) stays within ¼ % |
 | Coefficients in (17)–(20), (35) | | derived |
 

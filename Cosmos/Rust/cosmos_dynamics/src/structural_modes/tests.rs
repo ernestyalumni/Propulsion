@@ -301,7 +301,7 @@ fn modes_are_orthogonal_to_each_other_and_to_rigid_motion()
     let mut products = [[0.0; 4]; 4];
     let mut momentum = [0.0; 4];
     let mut angular_momentum = [0.0; 4];
-    visit_lateral_masses(&beam, 10, |x, mass, inertia| {
+    visit_lateral_masses(&beam, 100, |x, mass, inertia| {
       let v: Vec<f64> =
         (0..4).map(|i| modes.displacement(i, x).unwrap()).collect();
       let psi: Vec<f64> =
@@ -551,6 +551,75 @@ fn a_stepped_beam_with_engines_and_liquid_matches_transfer_matrices()
   }
 }
 
+/// A beam that shears easily, with stations at 0, 0.5 and 1 m and a mass at
+/// `place` (m).
+fn beam_with_a_mass_at(place: f64) -> VehicleBeam<f64>
+{
+  let section = SectionProperties
+  {
+    shear_stiffness: 100.0,
+    rotary_inertia_per_length: 0.001,
+    ..unit_section()
+  };
+  VehicleBeam::new(
+    vec![row(0.0, section), row(0.5, section), row(1.0, section)],
+    vec![point(place, 0.3, 0.002)], Vec::new()).unwrap()
+}
+
+#[test]
+fn a_mass_between_stations_keeps_the_fourth_order()
+{
+  // Intervals of 0.5, 0.24 and 0.26 m in 6, 3 and 3 elements, then in twice as
+  // many. Equal parts of 0.5 m would have no node at the mass.
+  let beam = beam_with_a_mass_at(0.74);
+  let coarse = frequencies(&beam, &BeamModel::in_flight(0.0868), 3);
+  let fine = frequencies(&beam, &BeamModel::in_flight(0.0434), 3);
+  let pieces = uniform_pieces(&beam, 1);
+  for mode in 0..3
+  {
+    let exact = frequency_below(free_free, &pieces, fine[mode], 1.0e-2);
+    assert_fourth_order(
+      coarse[mode], fine[mode], exact, 0.0434 * fine[mode].sqrt(), "a mass");
+  }
+}
+
+#[test]
+fn a_mass_too_near_a_station_for_a_node_costs_the_jump_of_the_strain()
+{
+  // Nearer than 4 epsilon^(1/4) = 4.9e-4 of the beam.
+  let (distance, length) = (4.0e-4, 0.05);
+  let modes_and_errors = |place: f64| {
+    let beam = beam_with_a_mass_at(place);
+    let modes =
+      BendingModes::new(&beam, &BeamModel::in_flight(length), 3).unwrap();
+    let pieces = uniform_pieces(&beam, 1);
+    let errors: Vec<f64> = modes.angular_frequencies().iter()
+      .map(|&omega| {
+        let exact = frequency_below(free_free, &pieces, omega, 1.0e-2);
+        omega * omega - exact * exact
+      })
+      .collect();
+    (modes, errors)
+  };
+  let (_, at_station) = modes_and_errors(0.5);
+  let (modes, nearby) = modes_and_errors(0.5 + distance);
+  for mode in 0..3
+  {
+    let omega = modes.angular_frequencies()[mode];
+    let force =
+      omega * omega * 0.3 * modes.displacement(mode, 0.5 + distance).unwrap();
+    let moment =
+      omega * omega * 0.002 * modes.rotation(mode, 0.5 + distance).unwrap();
+    // (22a) without its last term, which is 1e-8 of the first.
+    let part = distance / length * (1.0 - distance / length);
+    let predicted = length * part * (1.0 - 3.0 * part)
+      * (force * force / 100.0 + moment * moment);
+    assert_close(
+      nearby[mode] - at_station[mode], predicted, omega * length * length,
+      &format!("mode {mode}"));
+  }
+}
+
 #[test]
 fn a_tapered_beam_matches_many_uniform_pieces()
 {
@@ -612,8 +681,9 @@ fn frequencies_fall_when_the_elements_are_halved()
     let with = |length: f64| {
       frequencies(&beam, &model(theory, Free, Free, length), 4)
     };
-    // Intervals of 0.4, 0.3 and 0.3 m: half the limit halves every element.
-    let (coarse, fine) = (with(0.1), with(0.05));
+    // Intervals of 0.4, 0.18, 0.12 and 0.3 m, the third behind the mass at
+    // 0.28: half the limit halves every element.
+    let (coarse, fine) = (with(0.06), with(0.03));
     for mode in 0..4
     {
       assert!(coarse[mode] > fine[mode],
@@ -1015,7 +1085,7 @@ fn the_geometric_stiffness_is_the_sum_over_the_masses()
       }
     }
   };
-  visit_lateral_masses(&beam, 10, |x, mass, _| add(20.0 * mass, x));
+  visit_lateral_masses(&beam, 100, |x, mass, _| add(20.0 * mass, x));
   forces.iter().for_each(|force| add(-force.force, force.station));
   for i in 0..3
   {
@@ -1053,7 +1123,8 @@ fn a_rigid_rotation_feels_the_first_moment_of_the_mass()
   for theory in [EulerBernoulli, Timoshenko]
   {
     let system =
-      BendingSystem::new(&beam, &model(theory, Free, Free, 0.1)).unwrap();
+      BendingSystem::new(
+        &beam, &model(theory, Free, Free, 0.1), std::iter::empty()).unwrap();
     let rotation = system.rotation.as_ref().unwrap().values.clone();
     let quadratic = |matrix: &DenseMatrix<f64>| -> f64 {
       matrix.multiply_vector(&rotation).iter().zip(&rotation)
@@ -1134,6 +1205,19 @@ fn shear_lowers_the_buckling_load_as_engesser_says()
     &end_load(1.0, 1.0)).unwrap().unwrap();
   assert_buckles_at(
     critical, PI * PI / (1.0 + PI * PI / 40.0), 0.05 * PI, "Engesser");
+}
+
+#[test]
+fn a_column_pushed_below_its_top_buckles_like_the_part_below()
+{
+  // (45) for a length of 0.43 m in five elements. The rest stays straight.
+  let section = SectionProperties { shear_stiffness: 50.0, ..unit_section() };
+  let critical = critical_load_factor(
+    &uniform_beam(section, 1.0), &model(Timoshenko, Clamped, Free, 0.1),
+    &end_load(0.43, 1.0)).unwrap().unwrap();
+  let euler = (PI / 0.86).powi(2);
+  assert_buckles_at(
+    critical, euler / (1.0 + euler / 50.0), PI / 10.0, "below the top");
 }
 
 #[test]
@@ -1539,7 +1623,7 @@ fn another_loading_of_the_same_vehicle_softens_the_same_shapes()
   let left = modes.geometric_stiffness(
     &drained, &AxialLoad::from_acceleration(20.0)).unwrap();
   let mut right = DenseMatrix::<f64>::zeros(3, 3);
-  visit_lateral_masses(&drained, 10, |x, mass, _| {
+  visit_lateral_masses(&drained, 100, |x, mass, _| {
     let products = modes.slope_products(-0.3, x).unwrap();
     for i in 0..3
     {

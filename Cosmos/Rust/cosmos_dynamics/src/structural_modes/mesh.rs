@@ -65,12 +65,13 @@ impl<T: RealField> Mesh<T>
 {
   /// Nodes at the distinct stations of `beam`, at `inner_nodes`, and between
   /// them as few more as keep every element within `maximum_element_length`.
-  /// An inner node closer than `sqrt(epsilon)` lengths of the beam to a node
-  /// that is there already is that node.
+  /// An inner node closer than `merged_within` (m) to one that is there already
+  /// is left out.
   pub fn new(
     beam: &VehicleBeam<T>,
     maximum_element_length: T,
-    inner_nodes: Vec<T>) -> Result<Self, StructuralModesError>
+    inner_nodes: Vec<T>,
+    merged_within: T) -> Result<Self, StructuralModesError>
   {
     if !(maximum_element_length > T::zero())
       || !maximum_element_length.is_finite()
@@ -78,7 +79,6 @@ impl<T: RealField> Mesh<T>
       return Err(StructuralModesError::NonPositiveElementLength);
     }
     let inner_nodes = ascending(inner_nodes);
-    let same_node = T::machine_epsilon().square_root() * beam.length();
     let mut elements = Vec::new();
     for pair in beam.stations().windows(2)
     {
@@ -91,8 +91,8 @@ impl<T: RealField> Mesh<T>
       let mut cuts = vec![aft.station];
       for &node in &inner_nodes
       {
-        if node - cuts[cuts.len() - 1] > same_node
-          && fore.station - node > same_node
+        if node - cuts[cuts.len() - 1] > merged_within
+          && fore.station - node > merged_within
         {
           cuts.push(node);
         }

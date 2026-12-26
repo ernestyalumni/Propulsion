@@ -60,8 +60,6 @@ pub struct BeamStation<T: RealField>
 }
 
 /// A mass on the axis, for example the engines.
-///
-/// Put a station where an important one sits: the shapes have a kink there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointMass<T: RealField>
 {

@@ -98,7 +98,8 @@ pub fn critical_load_factor<T: RealField>(
   load: &AxialLoad<T>) -> Result<Option<T>, StructuralModesError>
 {
   load.validate(beam)?;
-  let system = BendingSystem::new(beam, model)?;
+  let system = BendingSystem::new(
+    beam, model, load.forces.iter().map(|force| force.station))?;
   let stiffness = system.stiffness(beam);
   let load_matrix = system.load_matrix(beam, load);
   smallest_load_factor(

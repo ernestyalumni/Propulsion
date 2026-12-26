@@ -38,6 +38,13 @@ fn derivatives_at<T: RealField>(xi: T, length: T) -> [T; 3]
   ]
 }
 
+/// The shortest element of a bar: ends of liquid closer than this, m, are one
+/// node.
+fn one_node<T: RealField>(beam: &VehicleBeam<T>) -> T
+{
+  T::machine_epsilon().square_root() * beam.length()
+}
+
 /// Three consecutive values of a field that starts at `first`.
 fn places(first: usize, element: usize) -> [usize; 3]
 {
@@ -165,7 +172,8 @@ impl<T: RealField> AxialModes<T>
     {
       nodes.extend([column.bottom_station, column.surface_station()]);
     }
-    let mesh = Mesh::new(beam, model.maximum_element_length, nodes)?;
+    let mesh = Mesh::new(
+      beam, model.maximum_element_length, nodes, one_node(beam))?;
     if count == 0
     {
       // A nearly empty tank does not stand in the way of a basis without axial
@@ -305,7 +313,8 @@ impl<T: RealField> TorsionalModes<T>
     count: usize) -> Result<Self, StructuralModesError>
   {
     let nodes = beam.point_masses().iter().map(|point| point.station).collect();
-    let mesh = Mesh::new(beam, model.maximum_element_length, nodes)?;
+    let mesh = Mesh::new(
+      beam, model.maximum_element_length, nodes, one_node(beam))?;
     let last_value = 2 * mesh.elements.len();
     let size = last_value + 1;
     let (stiffness, mut inertia) = wall_matrices(
