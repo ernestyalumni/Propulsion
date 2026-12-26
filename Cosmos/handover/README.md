@@ -18,8 +18,7 @@ this repository. Written 2026-12-26 on branch
 
 | Group | Modules | Rust | C++ and golden tables |
 |---|---|---|---|
-| Finished | numerics; planet and Earth atmosphere; Mars atmosphere; wind; propellants; thermochemistry; nozzle and flight engine; injector and chamber; cooling; turbopump; feed system; combustion stability; structural modes; slosh; flexible 6-DOF; gimbal and attitude control; aerodynamics; ascent guidance; entry and landing guidance; flight simulation; Starship and Super Heavy | done | done |
-| C++ being checked | engine cycles | done | branch `swarm/cycle` |
+| Finished | numerics; planet and Earth atmosphere; Mars atmosphere; wind; propellants; thermochemistry; nozzle and flight engine; injector and chamber; cooling; turbopump; engine cycles; feed system; combustion stability; structural modes; slosh; flexible 6-DOF; gimbal and attitude control; aerodynamics; ascent guidance; entry and landing guidance; flight simulation; Starship and Super Heavy | done | done |
 | Rust only | engine start-up and shutdown; five flights: Earth ascent, booster flip and landing, ship entry, Mars entry, Mars ascent | done, see below | not started, by decision |
 | Not started | three large GPU workloads; independent audit | | |
 
@@ -46,10 +45,11 @@ start-up example is `cargo run --release -p cosmos_propulsion --example
 engine_transient -- full_flow`. Its hardware data are invented, and its peak turbine
 temperature is not converged: do not use that number.
 
-### Side branches
-
-Work was done on local branches `swarm/<module>`. `git branch --no-merged
-feat/liquid-engine-flexible-starship` lists any that still hold unmerged work.
+The module notes here were written before the last merges. Since then the C++
+Starship (`Cosmos/Source/Flight/Starship`) and `scenarios/mission.rs` are in the tree,
+and all five flights were run again with the corrected vehicle: their tests pass.
+C++ files that a note names under `Flight/Scenarios` or `EngineDynamics` do not exist
+yet; they are the work to do.
 
 ## Build and test
 
@@ -146,6 +146,9 @@ the CPU, plus a thin `.cu` launcher and a section in
 - The flight simulation costs 35 to 74 microseconds per step on one CPU core.
 - Sutton 9e Eq. 5-13 is right; Eq. 5-23 as printed is wrong. The notes say so
   wherever a book was corrected.
+- The Raptor-class pump pressures agree with public remarks of about 800 atm, but that
+  is no evidence for the model: the reading of two loss factors moves them by 11 to
+  26 %. See `EngineCycles.md`.
 - "Chamber pressure" means nozzle stagnation pressure wherever modules meet. In a
   full-flow engine the injector sees the mixture ratios of two gas streams, not
   the engine's overall ratio.
@@ -191,7 +194,12 @@ Ordered by how much they could affect a result.
 3. `check_on_gpu.sh` on an NVIDIA machine, then the GPU workloads.
 4. The audit list above.
 
-## Measured on 2026-12-26 at commit `5288613`, Apple silicon
+## Measured on 2026-12-26 at commit `8e3212d`, Apple silicon
 
-Rust: `cosmos_flight`, all 493, whole missions included (`cargo test --release -p
-cosmos_flight -- --include-ignored`). C++ `CheckVehicle`: 793 of 793 at `b2ae7bc`.
+| Check | Result |
+|---|---|
+| `cargo test --release --workspace --no-fail-fast -- --include-ignored` | 2,102 pass, 2 fail (both under "Known failures") |
+| C++ `CheckVehicle` | 819 of 819 |
+| Golden tables, `--check`, 23 modules | all the same |
+| Citations, 42 sidecars, with the books' text | 0 failed |
+| CUDA | the one kernel in the tree compiles with clang; never built with nvcc, never run |
