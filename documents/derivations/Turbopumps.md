@@ -9,8 +9,9 @@ rotor equation that joins them.
 Γ(γ) and the critical pressure ratio of a perfect gas.
 **Modules:** Rust `Cosmos/Rust/cosmos_propulsion/src/liquid_engine/turbopump/`
 (`similarity`, `suction`, `impeller`, `pump`, `turbine_stage`, `turbine`,
-`rotor`), C++ `Cosmos/Source/Propulsion/LiquidRocketEngine/Turbopump/`, golden
-vectors `Cosmos/Rust/golden/turbopump_*.tsv`.
+`rotor`), C++ `Cosmos/Source/Propulsion/LiquidRocketEngine/Turbopump/` (one header
+each, and `SignChange.h` for §12), golden vectors
+`Cosmos/Rust/golden/turbopump_*.tsv`.
 
 Section 14 is the interface: every name, argument order, unit, branch and
 iteration rule, so that a twin can be written from this note alone.
@@ -29,7 +30,7 @@ Design*. NASA reports are public; their addresses are in §16.
 | **NASA SP-8109** | Measured head and efficiency curves of seven rocket pumps (Fig. 13, p. 24); size, speed and efficiency of eight (Fig. 5, p. 16); the 20 percent margin on critical speed (p. 10). |
 | **NASA SP-8110** | Total-to-static enthalpy drop, Eq. 1b, energy coefficients, Eqs. 2 to 4 (pp. 21–22); incidence data (Fig. 17); velocity ratio of a multistage turbine (p. 15); a worked gas path (Table VII, p. 86). |
 | **NASA TM-107318** | The RL10A-3-3A turbopump: generic and RL10 pump maps from rest (Figs. 4.1.9 to 4.1.15), the manufacturer's turbine map (Fig. 4.1.17), inertia, drag torque and gearing (Table 2.2.1), and a complete steady state (Table 6.1.1, p. 37). The operating values in both tables are **predictions of the report's engine model**, not measurements; the report states that its predictions agree with ten ground tests within 10 percent. |
-| **NASA TM-106745, TM X-2594, TN D-7487** | Slip and rotor efficiency correlations; incidence loss. |
+| **NASA TM-106745, TM X-2594, TN D-7487, TP-2199, CR-195454** | Slip and rotor efficiency correlations; incidence loss. |
 
 Errors and disagreements, each checked by dimensions or by derivation:
 
@@ -60,7 +61,9 @@ Errors and disagreements, each checked by dimensions or by derivation:
 9. **SP-8110, Table VII:** the diagram factor 0.446 of the first rotor should be
    0.312 × 1.590 = 0.496. The blading work beside it (207 of 418 Btu/lb) agrees
    with 0.496.
-10. **TM X-2594, Eq. B65** has a bracket in the wrong place (§4).
+10. **TM X-2594, Eq. B65** has a bracket in the wrong place (§4). TP-2199 Eq. B71
+    (p. 16) and CR-195454 Eq. 5 (p. 4) print the same correlation with the bracket
+    where it belongs.
 
 ## 1. The system, its symbols, and the states it must cover
 
@@ -144,8 +147,10 @@ H_max = ψu_max²/g₀, and a pump needs
 
   N_stages = ⌈H/H_max⌉.
 
-The code computes the ceiling of H/H_max − 10⁻⁹, so that a head of exactly m
-stages does not round up to m + 1. Humble p. 255 gives the limits as pressure
+The code computes the ceiling of x − max(10⁻⁹, 4ε_m x) with x = H/H_max and ε_m the
+machine epsilon, so that a head of exactly m stages does not round up to m + 1.
+Two roundings, of mH_max and of the quotient, can raise x by ε_m x; in single
+precision that is far above 10⁻⁹. Humble p. 255 gives the limits as pressure
 rises, 16 MPa per stage for hydrogen and 47 MPa for other liquids.
 
 ## 3. Cavitation: suction head and the speed it allows
@@ -236,33 +241,44 @@ against the rotation. Stodola's estimate puts a rigid eddy of angular speed ω i
 the circle that fits the exit, of diameter (2πr₂/Z) sin β₂ for Z blades, so the exit
 velocity falls short by ω times its radius, u₂ π sin β₂/Z. Measured slip is
 smaller for radial blades. This module uses Wiesner's correlation as NASA
-prints it (TN D-7487 Eq. B51; TM X-2594 Eqs. B63, B64), which measures β from the
-meridional direction, so its cos is our sin:
+prints it (TN D-7487 Eq. B51; TP-2199 Eqs. B71 to B73, p. 16; CR-195454 Eqs. 4 to 7,
+p. 4; TM X-2594 Eqs. B63 to B65), which measures β from the meridional direction, so
+its cos is our sin:
 
   σ = σ₀ = 1 − √(sin β₂)/Z^{0.7}    for D₁/D₂ ≤ ε,  ε = exp(−8.16 sin β₂/Z),
   σ = σ₀ (1 − x³),  x = (D₁/D₂ − ε)/(1 − ε)  for D₁/D₂ > ε,
   c_u2 = σu₂ − c_m2 cot β₂.
 
-The second line is TM X-2594 Eq. B65 with one bracket moved. As printed, its first
+**D₁ is the mean diameter of the blade inlet, not its tip.** TP-2199 and CR-195454
+take the mean of hub and tip; TM X-2594 takes the root mean square, Eq. B20,
+D₁² = (D_hub² + D_tip²)/2, which is larger by 14 percent at a hub-to-tip ratio of 0.3 and
+by 5 percent at 0.5. σ depends on D₁ only beyond ε, and this module leaves the choice
+to the caller.
+
+TM X-2594 Eq. B65 prints the second line with a bracket in another place: its first
 term is {[1 − (D₁/D₂ − ε)]/(1 − ε)}³, which is not 1 at D₁/D₂ = ε, so the slip would jump.
-With 1 − x³ it is continuous there, and at D₁ = D₂ the impeller does no work, as it
-must. **Assumption P3:** the correlation holds for the impellers here, 6 to 24
-blades and β₂ from 25° to 90°.
+The two later reports print 1 − x³. That is continuous at ε, and at D₁ = D₂ the
+impeller does no work, as it must. **Assumption P3:** the correlation holds for the
+impellers here, 6 to 24 blades and β₂ from 25° to 90°.
 
-**Check on six rocket pumps** (geometry from SP-8109 Fig. 13). The head they
-delivered over H_E computed as above gives η_h:
+**Check on six rocket pumps** (geometry from SP-8109 Fig. 13). The figure lists the
+*tip* diameter of the inlet. The mean is smaller: for a hub-to-tip ratio up to 0.6
+the root mean square is at most 0.825 of the tip, and then all six pumps have
+D₁/D₂ < ε, so σ = σ₀ without knowing the hub. The head they delivered over H_E
+computed as above gives η_h:
 
-| Pump | φ₂ | ψ | Z | β₂ | D₁/D₂ | σ | η_h |
-|---|---|---|---|---|---|---|---|
-| X-8 LH2 | 0.0752 | 0.703 | 24 | 90° | 0.47 | 0.892 | 0.788 |
-| J-2 LOX | 0.104 | 0.448 | 6 | 25° | 0.66 | 0.806 | 0.769 |
-| F-1 LOX | 0.125 | 0.487 | 12 | 35° | 0.81 | 0.807 | 0.775 |
-| H-1 RP-1 | 0.048 | 0.613 | 10 | 25° | 0.44 | 0.870 | 0.799 |
-| H-1 LOX | 0.082 | 0.560 | 10 | 35° | 0.58 | 0.849 | 0.765 |
-| 350K LH2 | 0.094 | 0.520 | 24 | 25° | 0.66 | 0.930 | 0.714 |
+| Pump | φ₂ | ψ | Z | β₂ | D_tip1/D₂ | ε | σ₀ | η_h |
+|---|---|---|---|---|---|---|---|---|
+| X-8 LH2 | 0.0752 | 0.703 | 24 | 90° | 0.47 | 0.712 | 0.892 | 0.788 |
+| J-2 LOX | 0.104 | 0.448 | 6 | 25° | 0.66 | 0.563 | 0.815 | 0.757 |
+| F-1 LOX | 0.125 | 0.487 | 12 | 35° | 0.81 | 0.677 | 0.867 | 0.707 |
+| H-1 RP-1 | 0.048 | 0.613 | 10 | 25° | 0.44 | 0.708 | 0.870 | 0.799 |
+| H-1 LOX | 0.082 | 0.560 | 10 | 35° | 0.58 | 0.626 | 0.849 | 0.765 |
+| 350K LH2 | 0.094 | 0.520 | 24 | 25° | 0.66 | 0.866 | 0.930 | 0.714 |
 
-All lie between 0.71 and 0.80, below 1 and close together, over head
-coefficients from 0.45 to 0.70. Nothing was fitted.
+All lie between 0.70 and 0.80, below 1 and close together, over head
+coefficients from 0.45 to 0.70. Nothing was fitted. With the tip in place of the mean
+diameter the F-1 pump would have σ = 0.807 and η_h = 0.775, a tenth more.
 
 **Rotor efficiency.** TM-106745 Eqs. 24 and 25 (p. 7) fit the total-to-total hydraulic
 efficiency of the *rotor alone* at its best point against Ω_s:
@@ -342,9 +358,12 @@ speed and with x = q ≥ 0, by the identity above,
   D(x) = t/η_d − hx = (1/η_d − 1) t(x) + (x − 1)²(a_t + |c|x).
 
 Every other speed is a scaled copy (degree three). The second part is never negative.
-The first part is negative only where the liquid drives the rotor, t < 0. That needs
-c_t < 0 and a flow far above design. For reversed flow, y = −q ≥ 0, D = t/η_d + hy has only
-non-negative terms, because h and t of the reversed form have none that are negative.
+The first part is negative only where the liquid drives the rotor, t < 0. That happens
+only above the design flow, because t(0) = a_t ≥ 0, t(1) = 1, and the roots of t have the
+product a_t/c_t: for c_t < 0 one root is positive, and it lies above 1. For c_t ≥ 0 both
+or none are positive, both if √a_t > 1 + √c_t, and then both lie above 1. For reversed
+flow, y = −q ≥ 0, D = t/η_d + hy has only non-negative terms, because h and t of the
+reversed form have none that are negative.
 
 So the test is D ≥ 0 on [0, ∞). As a cubic D = d₀ + d₁x + d₂x² + d₃x³ with d₀ = a_t/η_d,
 d₁ = b_t/η_d − a, d₂ = c_t/η_d − b, d₃ = |c| > 0. It falls from x = 0 only if it has an
@@ -368,7 +387,10 @@ the derivation:
   numbers carry both curves over the whole quadrant. The torque at rest is not
   fitted separately: condition 6 predicts c_t = −0.40, and the figure shows −0.42.
 - *H-1 oxygen pump.* With those three numbers and no fitting, hq/t follows the
-  measured η/η_d of SP-8109 Fig. 13 within 0.035 from 0.12 to 1.45 of design flow.
+  measured η/η_d of SP-8109 Fig. 13 within 0.035 from 0.12 to 1.45 of design flow. **The
+  head does not follow.** The generic head is 0.23 H_d too high at 0.17 of design flow and
+  0.27 H_d too low at 1.44, because this pump is flatter: its own a = 1.09 and s = −0.38
+  bring the head within 0.013. An efficiency that fits says little about the head.
 - *RL10A-3-3A first fuel stage* (Figs. 4.1.10, 4.1.11). The report's map follows pump
   tests at arctan(n/q) above about 0.6 rad and gives a ≈ 1.2, s ≈ −0.36, a_t ≈ 0.41. At
   rest the parabola then gives h = −0.16q² and t = +0.05q². The report extends the map to
@@ -405,7 +427,8 @@ q = 0 when g ≤ 0. For g > 0 there is exactly one positive root,
   q = 2g/[√(b²n² + 4αg) − bn]    when b < 0,
 
 written so that nothing cancels. A tank above the chamber gives π < 0, and then
-flow passes a pump at rest.
+flow passes a pump at rest. A closed valve in the line has k = ∞ and passes nothing. The
+first form is ∞/∞ there, so the code asks for it before.
 
 ## 6. Temperature rise of the liquid
 
@@ -560,9 +583,11 @@ For a pressure ratio Π = p₀₁/p₂ ≥ 1 (Sutton 10–18, Humble 5.26, SP-81
 
 **Several stages. P9:** N equal stages in series share Δh_s equally, each loses its
 leaving energy, and the reheat of later stages by the losses of earlier ones is
-neglected. For two stages that understates the work by 1 percent at a pressure
-ratio of 2 and by 7 percent at 20. Each stage has the spouting
-velocity C₀/√N, so its velocity ratio is √N·U/C₀, and
+neglected. In truth the second of two stages gets the inlet temperature
+T₀₁(1 − η_s f/2) and not T₀₁(1 − f/2), with f = Δh_s/(c_pT₀₁) and η_s the efficiency of a
+stage. So the work is larger by the fraction ½(1 − η_s)(f/2)/(1 − f/2): 1.2 percent at a
+pressure ratio of 2 (γ = 1.3, η_s = 0.7) and 7.4 percent at 20 (γ = 1.35, η_s = 0.6). Each
+stage has the spouting velocity C₀/√N, so its velocity ratio is √N·U/C₀, and
 
   τ = κ N ṁ r_m Δc_u,  Δc_u = (C₀/√N) λ(√N U/C₀),  P = ωτ,  η = 2κν_Nλ(ν_N),  ν_N = √N U/C₀.
 
@@ -643,16 +668,30 @@ each pump finds its flow from §5, so the net torque N(ω) = τ_t − Σg_iτ_i 
 function of one variable.
 
 *Existence.* If N(0) > 0 the rotor starts. The turbine torque is zero at the runaway speed
-and negative beyond, while loads are not negative there, so N changes sign, and N is
-continuous where the flows are. A root exists. *Stability.* Near a root ω*,
+and negative beyond. The load can be negative too, when tank pressure drives the liquid
+through a slow pump, but not at high speed: with a fixed line π/n² → 0, so h → κ(q/n)²
+≥ 0 in units of n², and the identity of §5, t = hq + (q − 1)²(a_t + |c|q) at n = 1, gives
+t ≥ 0. So N < 0 at high speed as soon as there is gas or drag, and N is continuous where
+the flows are. A root exists. *Stability.* Near a root ω*,
 d(ω − ω*)/dt = N'(ω*)(ω − ω*)/J. With N' < 0 the rotor returns with the time constant
 
   T = −J/N'(ω*).
 
-λ falls with speed and pump torque rises with it, so N' < 0 is the normal case.
+λ falls with speed and pump torque normally rises with it, so N' < 0 is the normal case.
 The flow of a pump jumps when b > 0 and the valve opens at g = 0 (§5). If N
 changes sign in that jump, there is no steady speed, and the bisection returns the
 speed of the jump. The caller can see it in the net torque there.
+
+*There can be more than one.* A valve opens at n² = π/a. Against a static pressure alone
+the load just before is (a_t/a)π, and at the best point of the pump, n² = π, it is π. So a
+pump with a_t > a loads the shaft more with the valve shut than when it delivers. Take
+a = 1.5, s = −1.5, a_t = 1.8, the static pressure of the design point and a turbine
+torque 0.9(2 − n) in units of the design torque. The shaft is in balance at n = 0.781
+with the valve shut, and at n = 0.953 with the valve open; between them, at 0.816, the
+load drops from 1.20 to 0.88 as the valve opens. Both are stable. A rotor that starts
+from rest hangs at the first and never delivers. `steady_speed` returns one of the speeds
+at which N turns from positive to negative, here the second. Which one a start reaches is
+a question for the rotor equation.
 
 ## 11. Critical speed
 
@@ -680,11 +719,15 @@ steady speed. Each is the sign change of a continuous function that is positive 
 2. *Bisect* [lower, upper]: take the midpoint (lower + upper)/2; stop if it equals an end;
    move lower there if the function is positive, else upper; at most 200 steps. Return the
    midpoint of the last interval.
+3. *A value that is not a number has no sign.* Report that there is no root. Counted as
+   "not positive", it would be bracketed like a root, and a NaN in the input would come
+   out as a plausible speed.
 
 The property used is only continuity (intermediate value theorem), so kinks, as at the
 clamp of e or at the opening of a valve, do no harm. Two neighboring floating-point
 numbers remain at the end, so the error is one unit in the last place of the bracket.
-The iterates are the same in every language.
+The iterates are the same in every language. If the function changes sign more than once,
+one of the changes from positive to negative is found, not always the first (§10).
 
 ## 13. What is not modeled
 
@@ -705,8 +748,8 @@ The iterates are the same in every language.
 `T` is the field. Every function takes SI and radians, in the argument order given.
 "Rejects" means an `Err` in Rust and `std::invalid_argument` in C++. Constructors are
 written so that NaN is rejected, `!(x > 0)` instead of `x <= 0`; evaluations let NaN
-through. "Positive" includes finite. Functions that return a plain number do not check
-their arguments.
+through, so a branch that clamps tests `x <= 0`. "Positive" includes finite. Functions
+that return a plain number do not check their arguments.
 
 **similarity**
 
@@ -720,8 +763,9 @@ their arguments.
 - `head_coefficient(head, tip_speed)` = g₀H/u².
 - `impeller_tip_speed(head, head_coefficient)` = √(g₀H/ψ).
 - `impeller_diameter(tip_speed, speed)` = 2u/ω.
-- `stage_count(head, maximum_stage_head)` = max(1, ⌈H/H_max − 10⁻⁹⌉), an integer. Rejects
-  unless both are positive, and a count of 2³¹ or more, which does not fit in 32 bits.
+- `stage_count(head, maximum_stage_head)` = max(1, ⌈x − max(10⁻⁹, 4ε_m x)⌉), x = H/H_max, an
+  integer. Rejects unless both are positive, and a count of 2³¹ or more, which does not
+  fit in 32 bits.
 
 **suction**
 
@@ -737,7 +781,8 @@ their arguments.
 
 **impeller**
 
-- `slip_factor(blade_count, exit_blade_angle, diameter_ratio)`: blade_count is an integer.
+- `slip_factor(blade_count, exit_blade_angle, diameter_ratio)`: blade_count is an integer,
+  diameter_ratio is the mean inlet diameter over the exit diameter.
   Rejects unless Z ≥ 1, 0 < β₂ ≤ π/2, 0 ≤ D₁/D₂ < 1, and unless the result is positive.
 - `rotor_hydraulic_efficiency(specific_speed)`: rejects outside [0.1, 3.5].
 - `Impeller::new(exit_radius, exit_flow_area, exit_blade_angle, slip_factor)`: rejects unless
@@ -767,7 +812,7 @@ their arguments.
   = {Q, H_dh, ρg₀H, τ_dt, QΔp, ωτ}. `PumpState::efficiency()` is hydraulic over shaft power when
   both are positive, and otherwise nothing (`Option`, `std::optional`).
   `flow_through(speed, line)` with `DischargeLine { density, static_pressure_rise, resistance }`
-  is the flow of §5, 0 when a n² − π ≤ 0.
+  is the flow of §5, 0 when a n² − π ≤ 0 and when k = ∞.
 
 **turbine_stage**
 
@@ -821,14 +866,14 @@ their arguments.
 **rotor**
 
 - `Rotor::new(moment_of_inertia, drag_torque)`: rejects unless J is positive, τ_f ≥ 0 and finite.
-  `angular_acceleration(speed, turbine_torque, load_torque)`: (τ_t − Σ − τ_f)/J, and at least 0
-  when ω ≤ 0.
+  `angular_acceleration(speed, turbine_torque, load_torque)`: (τ_t − Σ − τ_f)/J, and 0 in place
+  of a negative value when ω ≤ 0.
 - `power_balance_error(turbine_power, absorbed_power)`: nothing unless P_t > 0.
 - `critical_speed(lateral_stiffness, rotor_mass)` = √(k/m); `CRITICAL_SPEED_MARGIN` = 0.2;
   `is_clear_of_critical_speed(speed, critical_speed)`: |ω − ω_c| ≥ 0.2ω_c.
 - `steady_speed(net_torque, first_upper_bound)`: §12 on a function of ω; a first bound that is
   not positive is replaced by 1. Rejects when N(0) is not positive ("does not start") and when
-  64 doublings find no change of sign ("no steady speed").
+  64 doublings find no change of sign or a value is NaN ("no steady speed").
 - `ShaftPump { pump, speed_ratio }`, speed_ratio = g_i, pump over turbine speed.
 - `Turbopump<T, PUMPS>::new(turbine, pumps, rotor)` for an array of PUMPS shaft pumps: rejects
   unless each speed_ratio is positive. `state(speed, supply, lines)`, one line per pump, returns
@@ -845,8 +890,9 @@ SP-8052. Continuity through the annulus of diameter D₁. A head of exactly m st
 
 *Impeller.* g₀H_E = τω/ṁ. The energy form (u₂² − u₁² + w₁² − w₂² + c₂² − c₁²)/2 gives the same
 work through velocities the code does not use. Radial blades without slip give u₂². Slip is
-continuous at ε, tends to 1 for many blades and to 0 at D₁ = D₂. Six pumps give 0.70 < η_h < 0.81.
-Eight pumps have an overall efficiency 0.085 to 0.215 below the rotor correlation.
+continuous at ε, tends to 1 for many blades and to 0 at D₁ = D₂. Six pumps give 0.70 < η_h < 0.81,
+for a hub-to-tip ratio from 0 to 0.6. Eight pumps have an overall efficiency 0.085 to 0.215
+below the rotor correlation.
 
 *Pump.* Affinity: state(kω, kQ) scales as k², k², k³ to round-off, for both signs of flow.
 Design point reproduced, stationary in η, and the largest η of the curve where the torque is
@@ -870,9 +916,22 @@ pressure ratio. N stages in series equal N separate stages with equal drops. Run
 *Rotor.* A free turbine runs away. The steady speed is a fixed point of RK4 on the rotor equation,
 and is reached from rest and from above; the approach is exponential with T = −J/N', and the
 kinetic energy equals the integral of the net power. Static friction holds a rotor and never
-drives it. A shaft hangs at the speed where a check valve opens. The RL10
-steady state predicted in TM-107318 Table 6.1.1 is a steady state of this model too, its
-speed within 0.05 percent.
+drives it. A shaft hangs at the speed where a check valve opens. The shaft of §10 with two
+stable speeds: a start from rest reaches the lower. The RL10 steady state predicted in
+TM-107318 Table 6.1.1 is a steady state of this model too, its speed within 0.05 percent.
+
+*In C++, by other routes.* A pure number does not change with the units of length and time.
+The inlet size at which an inducer turns fastest has the flow coefficient φ*. A rigid
+rotation carries u²/2 of kinetic energy and u²/2 of centrifugal work. A column of liquid
+settles at the flow of `flow_through`, and a valve that closes throttles it to nothing.
+A liquid with v = v₀(1 + β(T − T₀)) has elementary
+entropy and enthalpy, and the error of ΔT against it is of second order in Δp. An ideal
+impulse blade is a mirror that moves. The first row passes the largest flux of all
+pressures down to its own. A small pressure ratio makes a water wheel. Separate stages with
+real temperatures give the reheat of §8. A run-up takes ∫J dω/N. A geared pump equals a
+direct one of scaled speed, and two half pumps equal one. A NaN in any input stays visible.
+
+*Between the languages.* Golden vectors from C++, read by Rust.
 
 *Books, as extra checks.* Humble §8.7.2, pump and turbine; Sutton Problem 10-4 and Table 11-3.
 
@@ -882,12 +941,12 @@ speed within 0.05 percent.
 |---|---|---|
 | g₀ | 9.80665 m/s² | definition |
 | foot, US gallon | 0.3048 m, 3.785411784·10⁻³ m³ | definitions |
-| Wiesner slip | 0.7, 8.16 | TN D-7487 Eq. B51; TM X-2594 Eqs. B63, B64 |
+| Wiesner slip | 0.7, 8.16 | TN D-7487 Eq. B51; TP-2199 Eqs. B71, B73; CR-195454 Eqs. 4, 7 |
 | rotor efficiency | 0.41989, 2.1524, −3.1434, 1.5673; 1.020, −0.120; 0.8 | TM-106745 Eqs. 24, 25 |
 | its range | 0.1 to 3.5 | TM-106745 Fig. 4 |
 | margin on critical speed | 0.2 | SP-8109 p. 10 |
 | generic pump a, s, a_t | 1.32, −0.89, 0.49 | **estimate**, fitted to TM-107318 Fig. 4.1.9 read by eye |
-| slack of the stage count | 10⁻⁹ | chosen: far above round-off, far below any tolerance on head |
+| slack of the stage count | 10⁻⁹, or 4ε_m of the count if more | chosen: four times the round-off of a product and a quotient, and far below any tolerance on head |
 | doublings, bisections | 64, 200 | chosen: 2⁶⁴ covers any first bound; 200 exceeds the bits of f64 |
 | largest stage count | 2³¹ − 1 | chosen: a 32-bit integer |
 
@@ -903,3 +962,5 @@ Accessed 2026-12-25, NASA Technical Reports Server:
 - TM-106745, *Centrifugal and Axial Pump Design and Off-Design Performance Prediction*, 1994: https://ntrs.nasa.gov/citations/19950013379
 - TN D-7487, *Fortran Program for Predicting Off-Design Performance of Centrifugal Compressors*, 1973: https://ntrs.nasa.gov/citations/19740001912
 - TM X-2594, *Fortran Program for Calculating Total-Efficiency–Specific-Speed Characteristics of Centrifugal Compressors*, 1972: https://ntrs.nasa.gov/citations/19720020344
+- TP-2199, *Computer Code for Off-Design Performance Analysis of Radial-Inflow Turbines With Rotor Blade Sweep*, 1983: https://ntrs.nasa.gov/citations/19830024536
+- CR-195454, *Enhanced Analysis and Users Manual for Radial-Inflow Turbine Conceptual Design Code RTD*, 1995: https://ntrs.nasa.gov/citations/19950017042
