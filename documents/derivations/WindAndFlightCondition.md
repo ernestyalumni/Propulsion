@@ -64,13 +64,13 @@ MIL-F-8785C was not obtained. Nothing here is taken from it.
 | z0 | roughness length | m | `roughness_length` |
 | u* | friction velocity, sqrt(surface stress / density) | m/s | `friction_velocity` |
 | kappa | von Karman's constant, 0.4 | – | `VON_KARMAN_CONSTANT` |
-| A, delta, P | gust amplitude, length of each edge, length of the plateau | m/s, m, m | `amplitude`, `edge_length`, `plateau_length` |
+| A, delta, P | gust speed on the plateau, length of each edge, length of the plateau | m/s, m, m | `amplitude`, `edge_length`, `plateau_length` |
 | sigma_i, L_i | standard deviation and scale length of turbulence on axis i | m/s, m | `standard_deviations`, `scale_lengths` |
 | V | speed of the vehicle relative to the *mean* air | m/s | – |
 | s, a | path in scale lengths, integral of V dt / L; its increase in a step, V dt / L | – | `distance / scale_length` |
 | xi, zeta | unit turbulence of the longitudinal and the transverse kind | – | – |
 | z1, z2 | the two states of an axis, each a vector over the axes | – | `first`, `second` |
-| n | unit vector of the vehicle's velocity relative to the mean air | – | `direction` normalized |
+| n | unit vector of the vehicle's velocity relative to the mean air | – | `path_direction` |
 | Omega_w | wave number along the path | rad/m | – |
 | v, r | inertial velocity and position of the vehicle | m/s, m | `velocity`, `position` |
 | q, M | dynamic pressure, Mach number | Pa, – | `dynamic_pressure`, `mach` |
@@ -360,7 +360,8 @@ V = Phi^-1(1 - r/2) sigma sqrt(1 - rho(d)^2),     rho(d) = exp(-d/L)
 
 `Phi^-1(0.995) = 2.575829303548901` for one percent. This `rho` is Dryden's
 longitudinal correlation (section 5.2). `1 - exp(-2d/L)` loses its digits for a
-short gust and is evaluated as `2 exp(-d/L) sinh(d/L)`.
+short gust. With `t = tanh(d/L)` it equals `2t / (1 + t)`, which does not, and
+which no long gust can overflow.
 
 With the severe intensities and horizontal scales of section 5.9 this formula
 gives DSNE Table 3.2.5-3, NASA's present design gusts, to the last printed digit:
@@ -575,11 +576,21 @@ turbulence.* The component along n is `sum_j n_j xi_j`, with correlation
 with correlation g. Their covariance at any lag is proportional to
 `sum_j n_j m_j = 0`. This is the tensor of section 5.2.
 
-*Proposition 3. u depends on n through the products n_i n_j only.* Turning back
-changes nothing, and u is continuous as n turns. In truth u at a point does not
-depend on where the vehicle goes next. Here a turn of 90 degrees changes a
-component by `xi - zeta`, whose standard deviation is
-`sqrt(2 - 2c) sigma = 0.261 sigma`. That is the price of the construction.
+*Proposition 3. u depends on n through the products n_i n_j only, and a turn of
+the path by the angle t changes a component by at most
+`sqrt(2 - 2c) sigma_i sin t = 0.261 sigma_i sin t`, root mean square.* For two
+directions n and m,
+
+```text
+change of u_i = sigma_i sum_j (n_i n_j - m_i m_j) d_j
+variance      = sigma_i^2 (2 - 2c) |row i of (n n^T - m m^T)|^2
+```
+
+The difference of two projectors on lines at the angle t has the eigenvalues
+sin t, −sin t and 0, so no row is longer than sin t. Turning back changes nothing,
+and a small turn changes little. In truth u at a point does not depend on where
+the vehicle goes next: the change, 0.261 sigma at most, is the price of the
+construction.
 
 In level flight with `sigma = (sigma_u, sigma_v, sigma_w)` along the path, across
 it and up, it is the textbook's model. With L different for the horizontal axes
@@ -609,7 +620,7 @@ value over a step loses the waves shorter than about `2 V dt`.
 
 ### 5.9 Intensities and scale lengths on Earth
 
-**From 1 to 200 km.** TM-4168, program listing pp. 26–28: horizontal and vertical
+**From 1 to 200 km.** TM-4168, program listing pp. 26, 27: horizontal and vertical
 sigma for moderate and severe turbulence and the two scale lengths. G08 Table
 2-71, p. 2-117, and G93 Table 2-79b, p. 2-117, repeat them and add *light*, one
 tenth of moderate. The values are means over the turbulence of that class, where
@@ -821,7 +832,8 @@ and a subtraction can leave -0.
     trajectories within 4 standard errors.
 20. The variance stays sigma²(h) while L and sigma change from step to step.
 21. At zero airspeed the state does not change. Reversing the direction changes
-    nothing.
+    nothing, and turning it by t changes a component by at most
+    `0.261 sigma sin t`.
 22. NASA's table values at their altitudes, G08 Table 2-70 to 1 percent,
     continuity at 18.3, 304.8 and 1000 m, the isotropy condition.
 
@@ -829,8 +841,8 @@ and a subtraction can leave -0.
 23. At rest on the ground: airspeed exactly zero at the equator, and the wind's at
     any latitude, on Earth and Mars. At rest in inertial space: 465 m/s.
 24. A turn of the whole picture about the spin axis changes no scalar.
-25. q, M, Re, Kn by their definitions; Kn against `sqrt(pi gamma/2) M/Re` for a
-    gas whose viscosity and mean free path agree.
+25. q, M, Re, Kn by their definitions, from published values of the air; Kn
+    against `(16/5) sqrt(gamma/(2 pi)) M/Re`, the relation for hard spheres.
 26. alpha and beta round trips over the sphere, the signs on the axes, zero
     airspeed with either sign of zero, beta against the arcsine.
 
@@ -860,19 +872,27 @@ random::philox   philox_4x32_10(counter, key)        four words
 random           RandomStream { seed, trajectory, channel }
                    .words(step, block)  .uniforms(step, block)  .standard_normals(step, block)
 
-wind             HorizontalWind { speed, direction }      .velocity()  from_velocity(east, north)
-                 WindProfile::new(altitudes, speeds, directions)       .wind_at(altitude)
-                 LogarithmicSurfaceLayer::new(U_r, z_r, z0)            .speed(z)
-                 KennedySurfaceWind::new(u_r)   .peak_speed(z) .gust_factor(z) .mean_speed(z)
-                 LaunchSiteWind::new(h_g, surface layer, profile)      .wind_at(altitude)
-                 kennedy_wind_envelope(percentile, direction), mars_gram_2001_wind()
-                 local_to_inertial(geodetic, local)
+wind             HorizontalWind { speed, direction }   .velocity()  from_velocity(east, north)
+                 LogarithmicSurfaceLayer::new(U_r, z_r, z0)
+                   .mean_speed(z)  .friction_velocity()
+                 KennedySurfaceWind::new(u_r)
+                   .peak_speed(z)  .gust_factor(z)  .mean_speed(z)
+                 SurfaceLayer: one of these two                        .mean_speed(z)
+                 WindProfile::new(altitudes, speeds, directions)
+                   .with_surface_layer(h_g, surface layer)             .wind_at(altitude)
+                 kennedy_wind_envelope(percentile, direction)
+                 kennedy_launch_wind(percentile, direction, h_g)
+                 mars_gram_2001_wind()
+                 wind_axes(psi), local_to_inertial(geodetic, local)
                  OneMinusCosineGust::new(A, start, delta, P)           .speed(position)
+                 design_gust_speed(H), gust_speed_in_turbulence(sigma, L, d, quantile)
                  DrydenState::stationary(six normals)
                    .advanced(V dt, scale lengths, six normals)
                    .velocity(relative velocity, standard deviations)
+                 turbulence_normals(stream, step)                      six normals
+                 DrydenParameters { standard_deviations, scale_lengths }
                  EarthTurbulence::new(severity, u*)                    .parameters_at(z)
-                 turbulent_wind(mean, parameters, state, relative velocity)
+                 turbulence_velocity(mean wind, parameters, state, relative velocity)
 
 flight_condition flight_condition(planet, atmosphere, w_I, r, v)
                  flight_condition_at_altitude(planet, atmosphere, h, w_I, r, v)

@@ -9,7 +9,7 @@
 /// Multipliers of words 2 and 0 of the counter. Salmon section 4.3.
 pub const MULTIPLIERS: [u32; 2] = [0xCD9E_8D57, 0xD251_1F53];
 /// What the two words of the key grow by after a round: the leading 32 bits of
-/// the golden ratio's and of sqrt(3) - 1's fractional parts. Salmon section 4.2.
+/// the fractional parts of the golden ratio and of sqrt(3). Salmon section 4.2.
 pub const KEY_INCREMENTS: [u32; 2] = [0x9E37_79B9, 0xBB67_AE85];
 
 /// The high and the low word of a product.

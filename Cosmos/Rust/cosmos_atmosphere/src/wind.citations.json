@@ -1,0 +1,74 @@
+{
+  "module": "cosmos_atmosphere::wind",
+  "derivation": "documents/derivations/WindAndFlightCondition.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "10.139"
+      ],
+      "printed_pages": "465-466",
+      "supports": "wind named by the direction it comes from, and its components in local axes"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "10.140",
+        "10.141",
+        "10.143"
+      ],
+      "printed_pages": "466-470",
+      "supports": "turbulence added to the mean wind; transverse Dryden spectrum and its shaping filter, compared with NASA's in the note, sections 0, 7 and 8"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20090022159",
+      "title": "NASA/TM-2008-215633, Terrestrial Environment (Climatic) Criteria Guidelines for Use in Aerospace Vehicle Development, 2008 Revision",
+      "accessed": "2026-12-25",
+      "supports": "ground wind and gust factor, Eqs. (2.1), (2.2), (2.16)-(2.18); logarithmic law, Eq. (2.8), and roughness lengths, Table 2-21; discrete gusts, Eqs. (2.73)-(2.77); Dryden spectra, Eqs. (2.105), (2.106); boundary layer, Eqs. (2.113)-(2.124) and Table 2-70; turbulence aloft, Table 2-71, with three corrections in the note, section 8; wind envelope, Table 2-72; joint to the ground, p. 2-138"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19940010351",
+      "title": "NASA TM-4511, Terrestrial Environment (Climatic) Criteria Guidelines for Use in Aerospace Vehicle Development, 1993 Revision",
+      "accessed": "2026-12-25",
+      "supports": "the same tables, which settle the misprinted altitudes of the 2008 edition; direction of strong winds, p. 2-47"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19900007073",
+      "title": "NASA TM-4168, New Atmospheric Turbulence Model for Shuttle Applications, 1990",
+      "accessed": "2026-12-25",
+      "supports": "origin of the intensities and scale lengths from 0 to 200 km, pp. 26, 27; severe turbulence at 1 and 2 km"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20210024522",
+      "title": "SLS-SPEC-159 Revision I, Cross-Program Design Specification for Natural Environments (DSNE), 2021",
+      "accessed": "2026-12-25",
+      "supports": "peak wind for launch, pp. 56-60; design gusts of Table 3.2.5-3, pp. 63-66; ground wind of Tables 3.1.3-1, 3.1.3-2, 3.2.1-1, 3.2.1-2; no model for Mars, p. 330"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20080014847",
+      "title": "F. B. Leahy, Discrete Gust Model for Launch Vehicle Assessments, 2008",
+      "accessed": "2026-12-25",
+      "supports": "size of a gust in turbulence for a given risk"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20010056680",
+      "title": "NASA/TM-2001-210961, Mars-GRAM 2001: Users Guide",
+      "accessed": "2026-12-25",
+      "supports": "wind of the reference run, Appendix C, pp. 35-39; logarithmic law and roughness length on Mars, Eqs. (2.9)-(2.11), p. 6"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20010046858",
+      "title": "NASA/TM-2001-210935, Mars Transportation Environment Definition Document",
+      "accessed": "2026-12-25",
+      "supports": "surface winds on Mars, pp. 3-10, 3-16, in the note"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19960036976",
+      "title": "NASA TM-108509, Mars-GRAM version 3.34: Programmer's Guide, 1996",
+      "accessed": "2026-12-25",
+      "supports": "scales of its perturbations, p. B-12, which are waves and not turbulence"
+    }
+  ]
+}

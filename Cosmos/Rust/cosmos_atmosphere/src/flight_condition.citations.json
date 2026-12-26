@@ -1,0 +1,30 @@
+{
+  "module": "cosmos_atmosphere::flight_condition",
+  "derivation": "documents/derivations/WindAndFlightCondition.md",
+  "sources": [
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "3.20",
+        "3.21"
+      ],
+      "supports": "angle of attack and sideslip; the sideslip is evaluated in an equal form that needs no airspeed"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "8.3",
+        "10.142"
+      ],
+      "supports": "velocity over the turning planet, less that of the mean wind and the turbulence"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19770009539",
+      "title": "U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562)",
+      "accessed": "2026-12-25",
+      "supports": "density, speed of sound, viscosity and mean free path at sea level and 80 km, for a test; the rows were read for the module earth"
+    }
+  ]
+}
