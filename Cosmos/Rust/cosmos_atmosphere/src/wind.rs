@@ -2144,16 +2144,24 @@ mod tests
   }
 
   #[test]
-  fn incompressible_air_gives_the_axes_one_ratio_at_the_reference_height()
+  fn incompressible_air_gives_the_axes_one_ratio_at_every_height_near_ground()
   {
     // sigma^2 / L is the same on the three axes, NASA/TM-2008-215633 Eq.
     // (2.121). The published constants are rounded.
-    let ground = EarthTurbulence::<f64>::new(TurbulenceSeverity::Severe, 1.0)
-      .unwrap().parameters_at(REFERENCE_WIND_HEIGHT);
-    let ratios: [f64; 3] = core::array::from_fn(|axis|
-      ground.standard_deviations[axis].powi(2) / ground.scale_lengths[axis]);
-    assert_close(ratios[1] / ratios[0], 1.0, 0.003);
-    assert_close(ratios[2] / ratios[0], 1.0, 0.003);
+    for friction_velocity in [0.1_f64, 1.0, 3.0]
+    {
+      let turbulence =
+        EarthTurbulence::new(TurbulenceSeverity::Severe, friction_velocity)
+          .unwrap();
+      for height in [0.0, 18.3, 40.0, 100.0, 250.0, 304.8]
+      {
+        let found = turbulence.parameters_at(height);
+        let ratios: [f64; 3] = core::array::from_fn(|axis|
+          found.standard_deviations[axis].powi(2) / found.scale_lengths[axis]);
+        assert_close(ratios[1] / ratios[0], 1.0, 0.003);
+        assert_close(ratios[2] / ratios[0], 1.0, 0.003);
+      }
+    }
   }
 
   // Single precision.

@@ -4,26 +4,26 @@
 the strength and size of the turbulence there. Given a random stream, turbulence
 with the right statistics for any step length. Given a position, a velocity and
 the wind, the airspeed, Mach number, dynamic pressure and incidence angles.
-**Builds on:** `PlanetaryAtmospheres.md` (local axes, the air that turns with the
-planet, the state of the air) and `NumericalFoundations.md` section 7.3 (tables
-of fixed capacity).
-**Modules:** Rust `Cosmos/Rust/cosmos_numerical/src/random/{mod,philox}.rs`,
+**Builds on:** `PlanetaryAtmospheres.md` (local axes, the air that turns with
+the planet, the state of the air) and `NumericalFoundations.md` section 7.3
+(tables of fixed capacity). **Modules:** Rust
+`Cosmos/Rust/cosmos_numerical/src/random/{mod,philox}.rs`,
 `Cosmos/Rust/cosmos_atmosphere/src/{wind,flight_condition}.rs`, C++
 `Cosmos/Source/Numerical/Random/Philox.h`,
 `Cosmos/Source/Atmosphere/{Wind,FlightCondition}.h`, golden vectors
 `Cosmos/Rust/golden/wind_*.tsv`.
 
-**The property everything rests on.** Dryden turbulence, met at a given airspeed,
-is a Gaussian Markov process with two states for each axis. Such a process has an
-exact one-step law, a transition matrix and a covariance, both in closed form. So
-the samples have the right statistics for every step length, and no step has to
-be small. The random numbers behind them are a function of
-(seed, trajectory, step, channel) and not of what was drawn before, so any
-machine can compute any step in any order.
+**The property everything rests on.** Dryden turbulence, met at a given
+airspeed, is a Gaussian Markov process with two states for each axis. Such a
+process has an exact one-step law, a transition matrix and a covariance, both in
+closed form. So the samples have the right statistics for every step length, and
+no step has to be small. The random numbers behind them are a function of (seed,
+trajectory, step, channel) and not of what was drawn before, so any machine can
+compute any step in any order.
 
 Page numbers are printed folios. *Measured* means computed with the Rust module,
-by its tests or by a program that calls it. A *separate script* is an independent
-implementation in Python (NumPy, SciPy) that shares no code with it.
+by its tests or by a program that calls it. A *separate script* is an
+independent implementation in Python (NumPy, SciPy) that shares no code with it.
 
 ## 0. What the sources say
 
@@ -37,6 +37,7 @@ implementation in Python (NumPy, SciPy) that shares no code with it.
 | **Leahy** | Leahy, *Discrete Gust Model for Launch Vehicle Assessments*, 2008 | the size of a gust for a given risk |
 | **MG01** | NASA/TM-2001-210961, *Mars-GRAM 2001: Users Guide* | a wind profile for Mars, a surface law |
 | **MTED** | NASA/TM-2001-210935, *Mars Transportation Environment Definition Document* | surface winds on Mars |
+| **TM-108509** | *Mars-GRAM version 3.34: Programmer's Guide*, 1996 | what its perturbations are (section 10) |
 | **Zipfel** | *Modeling and Simulation of Aerospace Vehicle Dynamics*, 2000 | wind (10.139), turbulence (10.140)–(10.143), incidence angles (3.20), (3.21) |
 
 Where they differ:
@@ -49,6 +50,7 @@ Where they differ:
 | Turbulence below 18.3 m | G08 p. 2-111: constant | G08 Table 2-70 and DSNE Table 3.5.8-1: the power law goes on to 10 m | constant |
 | Spectrum | Zipfel (10.143): two-sided in angular frequency | G08 (2.105), (2.106): one-sided in wave number | one-sided in wave number |
 | Components | Zipfel: one, in the load factor plane | G08: three | three, for any direction of flight (section 5.7) |
+| Near the ground, sigma_u = 2.5 u* belongs to the axis along | G08 p. 2-112: the horizontal part of the relative wind | DSNE p. 58: the mean wind | the mean wind (section 5.7) |
 
 MIL-F-8785C was not obtained. Nothing here is taken from it.
 
@@ -67,7 +69,7 @@ MIL-F-8785C was not obtained. Nothing here is taken from it.
 | A, delta, P | gust speed on the plateau, length of each edge, length of the plateau | m/s, m, m | `amplitude`, `edge_length`, `plateau_length` |
 | sigma_i, L_i | standard deviation and scale length of turbulence on axis i | m/s, m | `standard_deviations`, `scale_lengths` |
 | V | speed of the vehicle relative to the *mean* air | m/s | – |
-| s, a | path in scale lengths, integral of V dt / L; its increase in a step, V dt / L | – | `distance / scale_length` |
+| s, a | path in scale lengths, integral of V dt / L; its increase in a step, V dt / L | – | `path_length / scale_length` |
 | xi, zeta | unit turbulence of the longitudinal and the transverse kind | – | – |
 | z1, z2 | the two states of an axis, each a vector over the axes | – | `first`, `second` |
 | n | unit vector of the vehicle's velocity relative to the mean air | – | `path_direction` |
@@ -98,13 +100,13 @@ constants, modulo W: `k0 += 0x9E3779B9` (golden ratio) and `k1 += 0xBB67AE85`
 The paper gives the two multipliers, the swap and the 64-bit constants. It does
 not say which multiplier goes with which pair of words, nor write the 32-bit
 constants. The published vectors settle both: of the four ways to pair the
-multipliers and the increments, only the one above reproduces all six vectors for
-7 and 10 rounds (separate script).
+multipliers and the increments, only the one above reproduces all six vectors
+for 7 and 10 rounds (separate script).
 
 **A round is a bijection.** A and B are odd, so they have inverses modulo W, and
-`x2 = A^-1 x1'` and `x0 = B^-1 x3'`. Then
-`x1 = x0' XOR floor(x2 A / W) XOR k0`, and `x3` likewise. Therefore two different
-counters never give the same four words under one key.
+`x2 = A^-1 x1'` and `x0 = B^-1 x3'`. Then `x1 = x0' XOR floor(x2 A / W) XOR k0`,
+and `x3` likewise. Therefore two different counters never give the same four
+words under one key.
 
 ### 2.2 Which word means what
 
@@ -115,8 +117,8 @@ counter = (block, channel, step, trajectory)
 
 `block` counts groups of four words where one step needs more than four.
 `channel` separates uses: turbulence, engine dispersions, sensors. By the
-bijection, no two of these draws are ever the same four words. There is no stored
-state, so nothing depends on the order in which a CPU or a GPU works.
+bijection, no two of these draws are ever the same four words. There is no
+stored state, so nothing depends on the order in which a CPU or a GPU works.
 
 ### 2.3 Uniform numbers
 
@@ -137,8 +139,8 @@ precisions draw the same number.
 Let X, Y be independent standard normal numbers. Their joint density is
 `exp(-r^2/2)/(2 pi)` with `r^2 = X^2 + Y^2`. In polar coordinates the angle is
 uniform, and `P(r > R) = exp(-R^2/2)`. For uniform `u1` set
-`R = sqrt(-2 ln u1)`: then `P(R > R0) = P(u1 < exp(-R0^2/2)) = exp(-R0^2/2)`, the
-right law. Hence (Box and Muller)
+`R = sqrt(-2 ln u1)`: then `P(R > R0) = P(u1 < exp(-R0^2/2)) = exp(-R0^2/2)`,
+the right law. Hence (Box and Muller)
 
 ```text
 n1 = sqrt(-2 ln u1) cos(2 pi u2)
@@ -148,8 +150,8 @@ n2 = sqrt(-2 ln u1) sin(2 pi u2)
 Four words give four normal numbers: `(n1, n2)` from the first two uniform
 numbers and `(n3, n4)` from the last two.
 
-The largest value possible is `sqrt(66 ln 2) = 6.764`. The part of the normal law
-beyond it, 1.3e-11, is missing.
+The largest value possible is `sqrt(66 ln 2) = 6.764`. The part of the normal
+law beyond it, 1.3e-11, is missing.
 
 The words are the same bits on every machine. The normal numbers are not: they
 differ by a few units in the last place, because a logarithm and a cosine are
@@ -199,8 +201,8 @@ psi~_(i+1)  = psi~_i + turn,      turn in [-pi, pi)
 From 350 to 10 degrees the wind then passes through north. The direction given
 back is continuous along the table and not reduced to one turn.
 
-A direction must lie in [−2 pi, 2 pi]. A larger number is an angle in degrees and
-is refused.
+A direction must lie in [−2 pi, 2 pi]. A larger number is an angle in degrees
+and is refused.
 
 ### 3.3 The surface layer
 
@@ -208,9 +210,9 @@ is refused.
 change with height, and buoyancy does nothing (neutral stratification, which
 strong wind brings about by mixing).
 
-The stress is `rho u*^2`. Away from the roughness the only velocity is u* and the
-only length is z, so `dU/dz = u* / (kappa z)` by dimensions. Integrating from the
-height z0 at which U vanishes,
+The stress is `rho u*^2`. Away from the roughness the only velocity is u* and
+the only length is z, so `dU/dz = u* / (kappa z)` by dimensions. Integrating
+from the height z0 at which U vanishes,
 
 ```text
 U(z) = (u* / kappa) ln(z / z0),   zero below z0
@@ -276,9 +278,9 @@ p. 2-48, has the same numbers.)
 | 95 % | 19 | 44 | 73 | 75 | 74 | 20 | 20 | 78 | 95 | 112 | 112 | 30 | 30 |
 | 99 % | 24 | 52 | 88 | 92 | 86 | 25 | 25 | 88 | 104 | 123 | 123 | 37 | 37 |
 
-It is an envelope over altitudes and months: no day has all of it at once. It has
-no direction, so the direction is an argument. G93 p. 2-47 says that the strong
-winds there are mostly winter westerlies.
+It is an envelope over altitudes and months: no day has all of it at once. It
+has no direction, so the direction is an argument. G93 p. 2-47 says that the
+strong winds there are mostly winter westerlies.
 
 No design envelope for the Texas coast was found in the sources read.
 
@@ -296,9 +298,9 @@ run, read from the page images. Eastward and northward components in m/s:
 | N | 12.2 | −1.9 | −12.6 | −23.1 | −39.1 | −19.0 | −7.3 | −11.8 | −18.2 |
 
 The run starts near Viking 1 (22.98 N, 48.47 W at 0 km) at Ls = 97 degrees, dust
-optical depth 0.3, 16 h local time, and moves 0.5 degrees north, 0.5 degrees west
-and 500 s on with every 5 km. Altitude is above the MOLA areoid. The ground there
-is at −3.6 km.
+optical depth 0.3, 16 h local time, and moves 0.5 degrees north, 0.5 degrees
+west and 500 s on with every 5 km. Altitude is above the MOLA areoid. The ground
+there is at −3.6 km.
 
 This is one output of a model, a mean and not a percentile. It is an example of
 the size of the wind, not a design case.
@@ -326,10 +328,10 @@ With P = 0 it is the pure one-minus-cosine gust of half-width delta (DSNE p. 63;
 G08 Eq. 2.77). With delta = 30 m and `2 delta + P` between 60 and 300 m it is
 NASA's quasi-square gust (G08 Eqs. 2.73, 2.74, p. 2-77).
 
-The slope on the leading edge is `(pi A / 2 delta) sin(pi d / delta)`. It is zero
-at both ends of the edge, so V is continuously differentiable everywhere. Its
-greatest value is `pi A / (2 delta)`. The gust is symmetric about its middle and
-its area is `A (delta + P)`.
+The slope on the leading edge is `(pi A / 2 delta) sin(pi d / delta)`. It is
+zero at both ends of the edge, so V is continuously differentiable everywhere.
+Its greatest value is `pi A / (2 delta)`. The gust is symmetric about its middle
+and its area is `A (delta + P)`.
 
 The distance is along the path. A gust meant to act at an altitude takes the
 altitude instead, as NASA does for a vehicle that climbs steeply.
@@ -349,10 +351,10 @@ Combined with a design wind shear it is multiplied by 0.85 (G08 p. 2-138).
 
 **From turbulence.** A one-minus-cosine gust of half-width d is the excursion of
 continuous turbulence over that distance (Leahy). Take a stationary Gaussian
-velocity with standard deviation sigma and correlation rho. Given that it is zero
-where the gust starts, its value a distance d further on is normal with mean zero
-and variance `sigma^2 (1 - rho(d)^2)`. So the magnitude exceeded with probability
-r is
+velocity with standard deviation sigma and correlation rho. Given that it is
+zero where the gust starts, its value a distance d further on is normal with
+mean zero and variance `sigma^2 (1 - rho(d)^2)`. So the magnitude exceeded with
+probability r is
 
 ```text
 V = Phi^-1(1 - r/2) sigma sqrt(1 - rho(d)^2),     rho(d) = exp(-d/L)
@@ -364,21 +366,22 @@ short gust. With `t = tanh(d/L)` it equals `2t / (1 + t)`, which does not, and
 which no long gust can overflow.
 
 With the severe intensities and horizontal scales of section 5.9 this formula
-gives DSNE Table 3.2.5-3, NASA's present design gusts, to the last printed digit:
-250 numbers from 1 to 90 km, worst difference 0.005 m/s (separate script).
+gives DSNE Table 3.2.5-3, NASA's present design gusts, to the last printed
+digit: 250 numbers from 1 to 90 km, worst difference 0.005 m/s (separate
+script).
 
 ## 5. Continuous turbulence
 
 ### 5.1 A frozen field
 
 **Assumption T1 (Taylor).** The turbulence does not change while the vehicle
-crosses it. The velocity met at time t is that of the field at the point reached,
-so the correlation in time is the correlation in space with distance
-`r = V t`. It needs an airspeed large against sigma. On the pad V is the speed of
-the mean wind, and the field blows past.
+crosses it. The velocity met at time t is that of the field at the point
+reached, so the correlation in time is the correlation in space with distance
+`r = V t`. It needs an airspeed large against sigma. On the pad V is the speed
+of the mean wind, and the field blows past.
 
-**Assumption T2.** The vehicle is a point. Waves shorter than it are not averaged
-over its length.
+**Assumption T2.** The vehicle is a point. Waves shorter than it are not
+averaged over its length.
 
 **Assumption T3.** The field is Gaussian and locally homogeneous: sigma and L
 change little within one L.
@@ -407,8 +410,8 @@ Dryden's model is `f = exp(-r/L)`. Then
 f(r) = exp(-r/L),        g(r) = (1 - r/(2L)) exp(-r/L)
 ```
 
-g is negative beyond 2L: what goes up comes down. The integral of f is L and that
-of g is L/2.
+g is negative beyond 2L: what goes up comes down. The integral of f is L and
+that of g is L/2.
 
 ### 5.3 Spectra
 
@@ -417,7 +420,7 @@ infinity is sigma²:
 
 ```text
 Phi(Omega_w) = (2 sigma^2/pi) int_0^inf R(r) cos(Omega_w r) dr
-int_0^inf   e^(-r/L) cos(Omega_w r) dr = L / (1 + nu^2)               nu = L Omega_w
+int_0^inf   e^(-r/L) cos(Omega_w r) dr = L / (1 + nu^2)      nu = L Omega_w
 int_0^inf r e^(-r/L) cos(Omega_w r) dr = L^2 (1 - nu^2)/(1 + nu^2)^2
 
 Phi_long  = sigma^2 (2L/pi) 1/(1 + nu^2)
@@ -431,10 +434,10 @@ transverse one, taken over both signs of omega.
 
 ### 5.4 The linear stochastic differential equation
 
-Measure the path in scale lengths, `ds = V dt / L`, and let W be a Wiener process
-in s. A filter H driven by its unit white noise, whose two-sided density is
-`1/(2 pi)`, has density `|H|^2/(2 pi)`. For unit variance that must be half the
-one-sided densities above, so
+Measure the path in scale lengths, `ds = V dt / L`, and let W be a Wiener
+process in s. A filter H driven by its unit white noise, whose two-sided density
+is `1/(2 pi)`, has density `|H|^2/(2 pi)`. For unit variance that must be half
+the one-sided densities above, so
 
 ```text
 |H_long|^2  = 2/(1 + nu^2)                  H_long  = sqrt 2 / (1 + p)
@@ -455,7 +458,8 @@ xi   = z1
 zeta = [ sqrt3 z1 + (1 - sqrt3) z2 ] / sqrt2
 ```
 
-**Stationary covariance.** Setting the derivatives of the second moments to zero:
+**Stationary covariance.** Setting the derivatives of the second moments to
+zero:
 
 ```text
 0 = -2 P11 + 2            P11 = 1
@@ -464,7 +468,8 @@ zeta = [ sqrt3 z1 + (1 - sqrt3) z2 ] / sqrt2
 ```
 
 so `var xi = 1` and
-`var zeta = [3 + sqrt3 (1 - sqrt3) + (1 - sqrt3)^2/2]/2 = [3 + sqrt3 - 3 + 2 - sqrt3]/2 = 1`.
+`var zeta = [3 + sqrt3 (1 - sqrt3) + (1 - sqrt3)^2/2]/2`
+`= [3 + sqrt3 - 3 + 2 - sqrt3]/2 = 1`.
 
 ### 5.5 The exact step
 
@@ -495,9 +500,9 @@ Q12 = 1/2 - (a + 1/2) exp(-2a)
 Q22 = 1/2 - (a^2 + a + 1/2) exp(-2a)
 ```
 
-which is also `P - F P F^T`. That identity is the whole point: a stationary state
-stays stationary, exactly, whatever a is and however it changes from step to
-step. With the Cholesky factor
+which is also `P - F P F^T`. That identity is the whole point: a stationary
+state stays stationary, exactly, whatever a is and however it changes from step
+to step. With the Cholesky factor
 
 ```text
 l11 = sqrt(Q11),   l21 = Q12/l11,   l22 = sqrt(Q22 - l21^2)
@@ -521,7 +526,8 @@ closed forms subtract numbers near 1/2, so Q22 keeps no digits below a = 4e-6 in
 double precision and a = 4e-3 in single, and such steps are ordinary: a = 0.0024
 at 300 m/s, 10 ms and 1.23 km.
 
-Substitute `t = 2s`, `x = 2a`. The integrals are lower incomplete gamma functions:
+Substitute `t = 2s`, `x = 2a`. The integrals are lower incomplete gamma
+functions:
 
 ```text
 Q11 = gamma(1, x),   Q12 = gamma(2, x)/2,   Q22 = gamma(3, x)/4
@@ -533,26 +539,26 @@ gamma(1, x) = gamma(2, x) + x exp(-x)
 
 The recurrence comes from integrating by parts. Every term is positive, so
 nothing cancels. Sixteen terms follow the `1/3`: the first one left out is 2e-18
-of the sum at x = 1. Beyond x = 1 the subtraction costs a factor of 12.5 at most.
-The products are formed as `x (x exp(-x))`, which stays zero for an
+of the sum at x = 1. Beyond x = 1 the subtraction costs a factor of 12.5 at
+most. The products are formed as `x (x exp(-x))`, which stays zero for an
 enormous x where `x^2` would overflow.
 
-`Q22 - l21^2` tends to `2a^3/3 - a^3/2 = a^3/6`, a quarter of its larger term, so
-it costs a factor of 4.
+`Q22 - l21^2` tends to `2a^3/3 - a^3/2 = a^3/6`, a quarter of its larger term,
+so it costs a factor of 4.
 
 At a = 0 the step does nothing. That case is separate, because l21 would be 0/0.
 
 ### 5.7 Any direction of flight
 
-The textbook has three filters: longitudinal, lateral, vertical. Its lateral axis
-is horizontal and normal to the path. A rocket climbs vertically, where that axis
-does not exist, and as the path passes near the vertical it swings through half a
-turn, taking the gust with it. The following is this library's, not from a
-source. It avoids the axis.
+The textbook has three filters: longitudinal, lateral, vertical. Its lateral
+axis is horizontal and normal to the path. A rocket climbs vertically, where
+that axis does not exist, and as the path passes near the vertical it swings
+through half a turn, taking the gust with it. The following is this library's,
+not from a source. It avoids the axis.
 
 Keep one pair of states for each of three fixed axes, all with the same law, and
-let n be the unit vector of the velocity relative to the mean air. The velocity of
-the turbulence is
+let n be the unit vector of the velocity relative to the mean air. The velocity
+of the turbulence is
 
 ```text
 u_i = sigma_i [ zeta_i + n_i sum_j n_j (xi_j - zeta_j) ]
@@ -566,15 +572,15 @@ variances sigma_i².* Write `c = cov(xi, zeta)` on one axis:
 With `d = xi - zeta`, `var d = 2 - 2c` and `cov(zeta, d) = c - 1`. For axes i, k
 
 ```text
-E[u_i u_k]/(sigma_i sigma_k) = delta_ik + n_i n_k [2 (c - 1) + (2 - 2c) sum_j n_j^2]
-                             = delta_ik
+E[u_i u_k]/(sigma_i sigma_k)
+  = delta_ik + n_i n_k [2 (c - 1) + (2 - 2c) sum_j n_j^2] = delta_ik
 ```
 
 *Proposition 2. With one L for all axes, a straight path meets isotropic Dryden
 turbulence.* The component along n is `sum_j n_j xi_j`, with correlation
-`sum_j n_j^2 f = f`. A component along a unit m normal to n is `sum_j m_j zeta_j`,
-with correlation g. Their covariance at any lag is proportional to
-`sum_j n_j m_j = 0`. This is the tensor of section 5.2.
+`sum_j n_j^2 f = f`. A component along a unit m normal to n is
+`sum_j m_j zeta_j`, with correlation g. Their covariance at any lag is
+proportional to `sum_j n_j m_j = 0`. This is the tensor of section 5.2.
 
 *Proposition 3. u depends on n through the products n_i n_j only, and a turn of
 the path by the angle t changes a component by at most
@@ -586,45 +592,50 @@ change of u_i = sigma_i sum_j (n_i n_j - m_i m_j) d_j
 variance      = sigma_i^2 (2 - 2c) |row i of (n n^T - m m^T)|^2
 ```
 
-The difference of two projectors on lines at the angle t has the eigenvalues
-sin t, −sin t and 0, so no row is longer than sin t. Turning back changes nothing,
+The difference of two projectors on lines at the angle t has the eigenvalues sin
+t, −sin t and 0, so no row is longer than sin t. Turning back changes nothing,
 and a small turn changes little. In truth u at a point does not depend on where
 the vehicle goes next: the change, 0.261 sigma at most, is the price of the
 construction.
 
-In level flight with `sigma = (sigma_u, sigma_v, sigma_w)` along the path, across
-it and up, it is the textbook's model. With L different for the horizontal axes
-and the vertical one, as in NASA's tables, Proposition 1 still holds, since it
-concerns one instant. The correlations are then the tables' own for flight along
-an axis, and for level flight in any direction where the two horizontal L are
-equal. In other directions they lie between.
+In level flight with `sigma = (sigma_u, sigma_v, sigma_w)` along the path,
+across it and up, it is the textbook's model. With L different for the
+horizontal axes and the vertical one, as in NASA's tables, Proposition 1 still
+holds, since it concerns one instant. The correlations are then the tables' own
+for flight along an axis, and for level flight in any direction where the two
+horizontal L are equal. In other directions they lie between.
 
 The axes are those of the mean wind: 1 along the way it blows,
-`(-sin psi, -cos psi, 0)` in east, north, up; 2 across it, `(cos psi, -sin psi, 0)`,
-which is up × 1; 3 up. DSNE p. 58 defines its components so for a vehicle on the
-pad. Above the boundary layer the horizontal axes are alike and the choice has no
-effect on the statistics.
+`(-sin psi, -cos psi, 0)` in east, north, up; 2 across it,
+`(cos psi, -sin psi, 0)`, which is up × 1; 3 up. DSNE p. 58 does the same. G08
+p. 2-112 takes the horizontal part of the relative wind for the first axis,
+which is the same thing for a vehicle on the pad and for one that lands into the
+wind. Otherwise the mean wind is the better choice: the turbulence near the
+ground is stronger along it because the shear of the mean wind feeds that
+component. Above the boundary layer the horizontal axes are alike and the choice
+has no effect on the statistics.
 
 ### 5.8 Standing still, and climbing
 
-If the vehicle does not move relative to the mean air, a = 0 and the state stays.
-Nothing divides by the airspeed. There n = 0 is used, so u is `sigma zeta`.
+If the vehicle does not move relative to the mean air, a = 0 and the state
+stays. Nothing divides by the airspeed. There n = 0 is used, so u is
+`sigma zeta`.
 
 As the vehicle climbs, sigma and L change. The states have unit variance and s
-adds up `V dt / L` with the current L, so the variance is `sigma_i(h)^2` at every
-altitude, with no transient. This is assumption T3 at work. A step uses one L, so
-it should be short against the height over which L changes.
+adds up `V dt / L` with the current L, so the variance is `sigma_i(h)^2` at
+every altitude, with no transient. This is assumption T3 at work. A step uses
+one L, so it should be short against the height over which L changes.
 
-Between samples the law of the process is known but its value is not. Holding the
-value over a step loses the waves shorter than about `2 V dt`.
+Between samples the law of the process is known but its value is not. Holding
+the value over a step loses the waves shorter than about `2 V dt`.
 
 ### 5.9 Intensities and scale lengths on Earth
 
-**From 1 to 200 km.** TM-4168, program listing pp. 26, 27: horizontal and vertical
-sigma for moderate and severe turbulence and the two scale lengths. G08 Table
-2-71, p. 2-117, and G93 Table 2-79b, p. 2-117, repeat them and add *light*, one
-tenth of moderate. The values are means over the turbulence of that class, where
-there is any. sigma in m/s, L in km, linear between altitudes:
+**From 1 to 200 km.** TM-4168, program listing pp. 26, 27: horizontal and
+vertical sigma for moderate and severe turbulence and the two scale lengths. G08
+Table 2-71, p. 2-117, and G93 Table 2-79b, p. 2-117, repeat them and add
+*light*, one tenth of moderate. The values are means over the turbulence of that
+class, where there is any. sigma in m/s, L in km, linear between altitudes:
 
 | km | light h | light v | moderate h | moderate v | severe h | severe v | L_h | L_v |
 |---|---|---|---|---|---|---|---|---|
@@ -662,42 +673,47 @@ there is any. sigma in m/s, L in km, linear between altitudes:
 
 *Severe at 1 and 2 km.* Both guidelines print 5.70/4.67 and 5.80/4.75 m/s. The
 original program has 3.90/3.21 and 4.35/3.78, and DSNE's gust table of 2021
-implies 3.90 and 4.35 by the formula of section 4.2. With them the ratio of severe
-to moderate runs smoothly, 2.4, 2.6, 3.1, 3.4. With the guidelines' it starts at
-3.5, 3.5. This library follows the origin and the current specification. The
-guidelines' values are the more severe by up to 46 percent, and a designer who
-wants them can pass them.
+implies 3.90 and 4.35 by the formula of section 4.2. With them the ratio of
+severe to moderate runs smoothly, 2.4, 2.6, 3.1, 3.4. With the guidelines' it
+starts at 3.5, 3.5. This library follows the origin and the current
+specification. The guidelines' values are the more severe by up to 46 percent,
+and a designer who wants them can pass them.
 
 *What they are.* TM-4168 p. 7: up to about 20 km these are turbulence as usually
-defined. Higher up they stand for gravity waves or for their breaking. The severe
-values from 30 km up are 1.5 times the moderate ones by assumption (its p. 6). The
-chance of meeting severe turbulence is 0.4 percent at 10 km (G08 Table 2-71).
+defined. Higher up they stand for gravity waves or for their breaking. The
+severe values from 30 km up are 1.5 times the moderate ones by assumption (its
+p. 6). The chance of meeting severe turbulence is 0.4 percent at 10 km (G08
+Table 2-71).
 
-*Scale lengths.* G08 p. 2-112 recommends 300 and 533 m for Dryden filters in place
-of the 533 and 762 m of its *older* table 2-67, to bring the short waves nearer to
-von Karman's spectrum. That advice is for the older table. The present table pairs
-each sigma with its own L, and the pair is kept.
+*Scale lengths.* G08 p. 2-112 recommends 300 and 533 m for Dryden filters in
+place of the 533 and 762 m of its *older* table 2-67, to bring the short waves
+nearer to von Karman's spectrum. That advice is for the older table. The present
+table pairs each sigma with its own L, and the pair is kept.
 
-**Below 304.8 m (1000 ft).** G08 section 2.3.13.2, pp. 2-109 to 2-112. The ground
-sets the turbulence, through the friction velocity. At 18.3 m
+**Below 304.8 m (1000 ft).** G08 section 2.3.13.2, pp. 2-109 to 2-112. The
+ground sets the turbulence, through the friction velocity. At 18.3 m
 
 ```text
 (sigma_u, sigma_v, sigma_w) = (2.5, 1.91, 1.41) u*          (2.116)-(2.118)
 (L_u, L_v, L_w)             = (31.5, 18.4, 10.0) m          (2.115)
 ```
 
-along the wind, across it and up. At 304.8 m turbulence is isotropic, with
-L = 190 m and one sigma_top. Between, each is a power of height through both ends:
+along the wind, across it and up. At 304.8 m turbulence is isotropic, with L =
+190 m and one sigma_top. Between, each is a power of height through both ends:
 
 ```text
-sigma_i(z) = sigma_i(18.3) (z/18.3)^p_i     p_i = ln(sigma_top/sigma_i(18.3)) / ln(304.8/18.3)
-L_i(z)     = L_i(18.3)     (z/18.3)^q_i     q_i = ln(190/L_i(18.3)) / ln(304.8/18.3)
+sigma_i(z) = sigma_i(18.3) (z/18.3)^p_i
+p_i = ln(sigma_top/sigma_i(18.3)) / ln(304.8/18.3)
+L_i(z)     = L_i(18.3) (z/18.3)^q_i
+q_i = ln(190/L_i(18.3)) / ln(304.8/18.3)
 ```
 
 q = 0.639, 0.830, 1.047. Below 18.3 m both are constant.
 
-The data satisfy the isotropy condition (2.121), equal `sigma^2/L` on the three
-axes, to 0.3 percent at 18.3 m. Continuity asks for it at short waves.
+Continuity asks for `sigma^2/L` to be the same on the three axes, since it sets
+the density at short waves (2.121). The data satisfy that to 0.3 percent at 18.3
+m and exactly at 304.8 m, so the power laws satisfy it to 0.3 percent at every
+height between.
 
 | Class | sigma_top, m/s | Source |
 |---|---|---|
@@ -706,8 +722,8 @@ axes, to 0.3 percent at 18.3 m. Continuity asks for it at short waves.
 | light | 0.137 | *estimate*: one tenth of moderate, the ratio at every altitude of the table |
 
 G08 finds sigma_top from the risk over a vehicle's life instead. With u* = 1.011
-m/s and 3.95 m/s the formulas give G08 Table 2-70, its severe case, to 0.8 percent
-in sigma and 4.3 percent in L (separate script).
+m/s and 3.95 m/s the formulas give G08 Table 2-70, its severe case, to 0.8
+percent in sigma and 4.3 percent in L (separate script).
 
 u* must be positive. With no wind at all the interpolation has no lower end.
 
@@ -742,8 +758,8 @@ twice.
 `w_I` is the whole wind: mean plus gust plus turbulence.
 
 A vehicle at rest on the ground has `v = Omega x r`, so its airspeed is the wind
-speed, and zero in a calm. One at rest in the inertial frame on the equator meets
-465 m/s.
+speed, and zero in a calm. One at rest in the inertial frame on the equator
+meets 465 m/s.
 
 **Incidence.** In body axes, x to the nose and z to the windward side, with
 `(u, v, w)` the components of v_rel:
@@ -754,28 +770,33 @@ beta  = asin(v / V) = atan2(v, hypot(u, w))
 (u, v, w) = V (cos alpha cos beta, sin beta, sin alpha cos beta)
 ```
 
-The first form of beta is the contract's and Zipfel's (3.21). It divides by V and
-loses digits near 90 degrees. The second is equal to it, needs no airspeed and is
-exact to rounding everywhere. alpha runs over the full circle, which a vehicle
-that falls on its belly and lands on its tail needs.
+The first form of beta is the contract's and Zipfel's (3.21). It divides by V
+and loses digits near 90 degrees. The second is equal to it, needs no airspeed
+and is exact to rounding everywhere. alpha runs over the full circle, which a
+vehicle that falls on its belly and lands on its tail needs.
 
-At zero airspeed both angles are 0. That must be asked for: `atan2(0, -0)` is pi,
-and a subtraction can leave -0.
+At zero airspeed both angles are 0. That must be asked for: `atan2(0, -0)` is
+pi, and a subtraction can leave -0.
 
 ## 7. Comparisons
 
 - **DSNE Table 3.2.5-3** (severe gusts, 25 altitudes by 10 half-widths): section
   4.2, worst difference 0.005 m/s.
-- **DSNE Tables 3.2.1-1, 3.2.1-2** (launch, 10 to 270 m) and **3.1.3-1, 3.1.3-2**
-  (three pad cases, 10 to 150 m): the laws of section 3.4 give the 64 numbers to
-  0.09 m/s, the rounding of the reference speed.
-- **Zipfel against NASA.** At 13 km his example has sigma = 1.5 m/s with L = 150 m
-  (Fig. 10.51). NASA's moderate case is 2.55 m/s with 2.3 km. At short waves the
-  transverse density tends to `3 sigma^2/(pi L Omega_w^2)`, so what matters there is
-  `sigma^2/L`: 0.015 m/s² for Zipfel, 0.0028 for moderate and 0.024 for severe
-  turbulence. His small scale makes his mild turbulence rough: to a vehicle that
-  answers to short waves only it lies between NASA's moderate and severe cases,
-  nearer the severe.
+- **DSNE Tables 3.2.1-1, 3.2.1-2** (launch, 10 to 270 m) and **3.1.3-1,
+  3.1.3-2** (three pad cases, 10 to 150 m): the laws of section 3.4 give the 64
+  numbers to 0.09 m/s, the rounding of the reference speed.
+- **SciPy's estimate of the spectrum.** 2,097,152 steps of the Rust module, a
+  level flight oblique to the axes with L = (1230, 1230, 1100) m and 307.5 m per
+  step. Welch's estimate of each component, over the folded spectrum of the
+  theory, in 2045 bins: mean ratio within 1.6 standard errors of 1, scatter 0.99
+  to 1.02 times the one expected (measured).
+- **Zipfel against NASA.** At 13 km his example has sigma = 1.5 m/s with L = 150
+  m (Fig. 10.51). NASA's moderate case is 2.55 m/s with 2.3 km. At short waves
+  the transverse density tends to `3 sigma^2/(pi L Omega_w^2)`, so what matters
+  there is `sigma^2/L`: 0.015 m/s² for Zipfel, 0.0028 for moderate and 0.024 for
+  severe turbulence. His small scale makes his mild turbulence rough: to a
+  vehicle that answers to short waves only it lies between NASA's moderate and
+  severe cases, nearer the severe.
 
 ## 8. Errors found in the sources
 
@@ -784,7 +805,7 @@ and a subtraction can leave -0.
 | G08 Table 2-71, p. 2-117 | altitudes 12, 14, 18, 20, ..., 90, 95, 100 km | 12, 14, 16, 18, ..., 85, 90, 100 | G93 Table 2-79b, TM-4168, G08's own Table 2-62; DSNE's gust at 16 km needs the 5.00 m/s that G08 prints at 18 km. Used as printed, every row from 16 to 90 km sits one level too high |
 | the same table | moderate turbulence at 2 km: probability 0.9790 | 0.0979 | the three classes sum to 1; TM-4168 |
 | G08 Eq. (2.82), p. 2-80 | gust = 2.8 times the fractional standard deviation | its Table 2-63 was made with 2.7 | the 90 values from 1 to 16 km: worst difference 0.005 m/s with 2.7, 0.52 with 2.8 |
-| G08 p. 2-112 | "672 m" for the band above 304.8 m | 762 m (2500 ft) | its Tables 2-67 and 2-70 |
+| G08 Table 2-67, p. 2-102, and p. 2-112 | 672 m beside 2500 ft | 762 m | the conversion; its Table 2-70 |
 | Zipfel p. 470 | filter of gain `sigma sqrt((L/V)/(2 pi))` driven by "white Gaussian noise" | noise of density 1 per rad/s, correlation `2 pi delta(t)` | Eq. (10.143) integrates to sigma² over both signs of omega. Noise of unit intensity gives `sigma/sqrt(2 pi)`, 40 percent of what is meant |
 
 ## 9. Tests that follow from the mathematics
@@ -802,8 +823,8 @@ and a subtraction can leave -0.
 
 *Mean wind.*
 6. A west wind blows east, a north wind south. Speed and direction return from
-   the components. In inertial axes at the equator and at 90 degrees longitude the
-   vector is the one drawn by hand.
+   the components. In inertial axes at the equator and at 90 degrees longitude
+   the vector is the one drawn by hand.
 7. From 350 to 10 degrees through north; 180-degree turns; continuity.
 8. The logarithmic law: zero at z0, the reference at z_r, `z dU/dz = u*/kappa`.
 9. DSNE's launch winds at eleven heights.
@@ -811,8 +832,8 @@ and a subtraction can leave -0.
 11. The two sourced profiles at their own altitudes.
 
 *Gust.*
-12. Zero before and after, amplitude at the middle, slope zero at the four ends by
-    difference quotients, area `A (delta + P)` by quadrature, greatest slope,
+12. Zero before and after, amplitude at the middle, slope zero at the four ends
+    by difference quotients, area `A (delta + P)` by quadrature, greatest slope,
     symmetry.
 13. DSNE Table 3.2.5-3 from sigma, L and one percent. The quantile 2.5758 by
     quadrature of the normal density.
@@ -822,12 +843,13 @@ and a subtraction can leave -0.
     factor K satisfy `F P F^T + K K^T = P` from a = 1e-12 to 1e3.
 15. The noise factor against quadrature of Q, and against its limits for small
     and large a.
-16. Two steps make one: `F(a) F(b) = F(a+b)` and `Q(a+b) = F(b) Q(a) F(b)^T + Q(b)`.
-17. Correlations f and g at any lag, for any direction, from F, P and the output.
-    The three components are uncorrelated for any n.
+16. Two steps make one: `F(a) F(b) = F(a+b)` and
+    `Q(a+b) = F(b) Q(a) F(b)^T + Q(b)`.
+17. Correlations f and g at any lag, for any direction, from F, P and the
+    output. The three components are uncorrelated for any n.
 18. The spectrum of the discrete filter is the folded continuous one: with
-    `theta = omega dt`, the sum over all m of `Phi((theta + 2 pi m)/a)/a`. At low
-    frequency and small a it is the continuous one.
+    `theta = omega dt`, the sum over all m of `Phi((theta + 2 pi m)/a)/a`. At
+    low frequency and small a it is the continuous one.
 19. Sampled: mean, variance, cross-correlation and lag-one correlation of many
     trajectories within 4 standard errors.
 20. The variance stays sigma²(h) while L and sigma change from step to step.
@@ -835,74 +857,103 @@ and a subtraction can leave -0.
     nothing, and turning it by t changes a component by at most
     `0.261 sigma sin t`.
 22. NASA's table values at their altitudes, G08 Table 2-70 to 1 percent,
-    continuity at 18.3, 304.8 and 1000 m, the isotropy condition.
+    continuity at 18.3, 304.8 and 1000 m, the isotropy condition at every height
+    below 304.8 m.
 
 *Flight condition.*
-23. At rest on the ground: airspeed exactly zero at the equator, and the wind's at
-    any latitude, on Earth and Mars. At rest in inertial space: 465 m/s.
+23. At rest on the ground: airspeed exactly zero at the equator, and the wind's
+    at any latitude, on Earth and Mars. At rest in inertial space: 465 m/s.
 24. A turn of the whole picture about the spin axis changes no scalar.
 25. q, M, Re, Kn by their definitions, from published values of the air; Kn
     against `(16/5) sqrt(gamma/(2 pi)) M/Re`, the relation for hard spheres.
 26. alpha and beta round trips over the sphere, the signs on the axes, zero
     airspeed with either sign of zero, beta against the arcsine.
+27. All parts together: a climb at speed C through a mean wind W and turbulence
+    has the mean square airspeed `C^2 + W^2 + sum sigma_i^2`, and the square
+    scatters by `2 V sqrt(sum n_i^2 sigma_i^2)`.
 
 ## 10. What is not modelled
 
 - **Turbulence on Mars.** No measured intensities or scale lengths for Dryden's
   model were found. DSNE section 3.10, *Mars Atmosphere and Surface Phase
-  Specification*, says "Reserved". What Mars-GRAM perturbs has a vertical scale of
-  8 km, from the density profiles of the two Viking entries, and a horizontal scale
-  taken from its Earth model times 1.5 (NASA TM-108509, p. B-12): waves, not
-  turbulence. So this module has no table for Mars. sigma and L are arguments that
-  the user must justify. The filter itself does not know the planet.
-- The turn of the wind with height near the ground, wind shear envelopes, and the
-  synthetic profile that combines shear and gust (G08 section 2.4).
-- Patches. Turbulence comes in layers with calm between. A class here is everywhere
-  or nowhere, and its sigma is a mean over the patches, not their spread.
+  Specification*, says "Reserved". What Mars-GRAM perturbs has a vertical scale
+  of 8 km, from the density profiles of the two Viking entries, and a horizontal
+  scale taken from its Earth model times 1.5 (TM-108509, p. B-12): waves, not
+  turbulence. So this module has no table for Mars. sigma and L are arguments
+  that the user must justify. The filter itself does not know the planet.
+- The turn of the wind with height near the ground, wind shear envelopes, and
+  the synthetic profile that combines shear and gust (G08 section 2.4).
+- Patches. Turbulence comes in layers with calm between. A class here is
+  everywhere or nowhere, and its sigma is a mean over the patches, not their
+  spread.
 - The length of the vehicle. One velocity acts on all of it. A gust that travels
-  along a vehicle needs the wind at each station, which `OneMinusCosineGust` allows
-  and the turbulence does not.
+  along a vehicle needs the wind at each station, which `OneMinusCosineGust`
+  allows and the turbulence does not.
 - Vertical mean wind, waves over mountains, thunderstorms, dust devils.
 - Stratification in the surface layer. The logarithmic law is for strong wind.
 
 ## 11. What the code provides
 
 ```text
-random::philox   philox_4x32_10(counter, key)        four words
-random           RandomStream { seed, trajectory, channel }
-                   .words(step, block)  .uniforms(step, block)  .standard_normals(step, block)
+random::philox
+  philox_4x32_10(counter, key)                            four words
+random
+  RandomStream { seed, trajectory, channel }
+    .words(step, block)  .uniforms(step, block)  .standard_normals(step, block)
 
-wind             HorizontalWind { speed, direction }   .velocity()  from_velocity(east, north)
-                 LogarithmicSurfaceLayer::new(U_r, z_r, z0)
-                   .mean_speed(z)  .friction_velocity()
-                 KennedySurfaceWind::new(u_r)
-                   .peak_speed(z)  .gust_factor(z)  .mean_speed(z)
-                 SurfaceLayer: one of these two                        .mean_speed(z)
-                 WindProfile::new(altitudes, speeds, directions)
-                   .with_surface_layer(h_g, surface layer)             .wind_at(altitude)
-                 kennedy_wind_envelope(percentile, direction)
-                 kennedy_launch_wind(percentile, direction, h_g)
-                 mars_gram_2001_wind()
-                 wind_axes(psi), local_to_inertial(geodetic, local)
-                 OneMinusCosineGust::new(A, start, delta, P)           .speed(position)
-                 design_gust_speed(H), gust_speed_in_turbulence(sigma, L, d, quantile)
-                 DrydenState::stationary(six normals)
-                   .advanced(V dt, scale lengths, six normals)
-                   .velocity(relative velocity, standard deviations)
-                 turbulence_normals(stream, step)                      six normals
-                 DrydenParameters { standard_deviations, scale_lengths }
-                 EarthTurbulence::new(severity, u*)                    .parameters_at(z)
-                 turbulence_velocity(mean wind, parameters, state, relative velocity)
+wind
+  HorizontalWind { speed, direction }
+    .velocity()  from_velocity(east, north)
+  LogarithmicSurfaceLayer::new(U_r, z_r, z0)
+    .mean_speed(z)  .friction_velocity()
+  KennedySurfaceWind::new(u_r)
+    .peak_speed(z)  .gust_factor(z)  .mean_speed(z)
+  SurfaceLayer: one of these two                          .mean_speed(z)
+  WindProfile::new(altitudes, speeds, directions)
+  WindProfile::from_velocities(altitudes, east, north)
+    .with_surface_layer(h_g, surface layer)               .wind_at(altitude)
+  kennedy_wind_envelope(percentile, direction)
+  kennedy_launch_wind(percentile, direction, h_g)
+  mars_gram_2001_wind()
+  wind_axes(psi), local_to_inertial(geodetic, local)
+  OneMinusCosineGust::new(A, start, delta, P)             .speed(position)
+  design_gust_speed(H)
+  gust_speed_in_turbulence(sigma, L, d, quantile)
+  DrydenState::stationary(six normals)
+    .advanced(V dt, scale lengths, six normals)
+    .velocity(relative velocity, standard deviations)
+  turbulence_normals(stream, step)                        six normals
+  DrydenParameters::new(standard deviations, scale lengths)
+  EarthTurbulence::new(severity, u*)                      .parameters_at(z)
+  turbulence_velocity(mean wind, parameters, state, relative velocity)
 
-flight_condition flight_condition(planet, atmosphere, w_I, r, v)
-                 flight_condition_at_altitude(planet, atmosphere, h, w_I, r, v)
-                 reynolds_number(D), knudsen_number(D)
-                 aerodynamic_angles(v_rel in body axes), body_velocity(V, angles)
+flight_condition
+  air_relative_velocity(planet, w_I, r, v)
+  flight_condition(planet, atmosphere, w_I, r, v)
+  flight_condition_at_altitude(planet, atmosphere, h, w_I, r, v)
+    .reynolds_number(D)  .knudsen_number(D)
+    .body_air_relative_velocity(attitude quaternion)
+  aerodynamic_angles(v_rel in body axes), body_velocity(V, angles)
 ```
 
+Constructors refuse, with a named error, numbers that are not finite, negative
+speeds, directions beyond one turn, altitudes that do not increase, a surface
+layer whose 300 m do not fit under the table, and lengths and friction
+velocities that are not positive. Functions that a vehicle calls in flight never
+fail: a number that is not one goes in and comes out.
+
+**One step of a flight**, in this order. The geodetic position gives the
+altitude and the local axes. The profile gives the mean wind.
+`air_relative_velocity` with the mean wind alone, in local axes, gives n and V.
+The turbulence follows from the present state, n, and sigma at this height, and
+adds to the mean wind. The sum in inertial components goes to
+`flight_condition`. Then the state advances by `V dt` with fresh normal numbers.
+Within one step of a Runge-Kutta method the turbulence is held, so that the
+method integrates a smooth function.
+
 The six normal numbers of a step are the first six of
-`standard_normals(step, 0)` and `standard_normals(step, 1)`: two for the axis along
-the mean wind, two for the one across it, two for the vertical.
+`standard_normals(step, 0)` and `standard_normals(step, 1)`: two for the axis
+along the mean wind, two for the one across it, two for the vertical.
 
 **One draw in full**, from a separate script, for a second implementation. Seed
 0x0123456789ABCDEF, trajectory 7, channel 3, step 11:
