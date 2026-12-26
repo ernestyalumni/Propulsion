@@ -214,29 +214,29 @@ fn check_cubic<R: ResidualHelmholtz<f64>>(
 #[test]
 fn the_cubic_is_as_wrong_as_the_note_says()
 {
-  let tank = [(-2.5, 0.1), (-7.9, 4.2), (-12.7, 33.5)];
-  let pump = [(-4.2, 0.9), (-10.6, 7.2), (-11.6, 47.0)];
-  let ullage = [(0.0, 0.7), (-11.2, 0.2), (-0.3, 0.0)];
-  let near_critical = [(-11.1, 2.7), (-26.3, 14.6), (-8.4, 25.7)];
-  let warm = [(-3.6, 1.6), (-4.2, 1.0), (-6.3, 3.9)];
+  let tank = [(-2.5, 0.2), (-7.9, 4.4), (-12.8, 33.5)];
+  let pump = [(-4.4, 0.9), (-10.6, 7.2), (-11.6, 49.2)];
+  let ullage = [(-0.2, 0.7), (-11.8, 0.2), (-0.4, 0.2)];
+  let near_critical = [(-13.7, 2.7), (-48.5, 16.1), (-8.4, 42.5)];
+  let warm = [(-3.8, 1.7), (-7.0, 1.0), (-6.9, 4.5)];
   check_cubic(&cubic_oxygen().unwrap(), &OXYGEN, &[
     tank, tank, pump, pump, near_critical, ullage, ullage, warm]);
 
   let tank = [(-1.4, 0.0), (-1.3, 6.3), (-11.9, 11.2)];
-  let pump = [(-2.7, 0.5), (-4.4, 6.1), (-10.8, 29.4)];
-  let near_critical = [(-11.4, 2.6), (-22.9, 18.5), (-10.6, 17.8)];
+  let pump = [(-2.7, 0.5), (-4.4, 6.1), (-10.8, 29.6)];
+  let near_critical = [(-13.0, 2.6), (-39.1, 19.1), (-10.6, 31.6)];
   let warm = [(-4.9, 0.9), (-5.9, 4.0), (-9.9, 6.7)];
-  let hot = [(-2.0, 1.0), (-1.7, 0.7), (-4.9, 1.2)];
-  let ullage = [(-0.4, 0.7), (-4.2, 0.2), (-0.5, 0.1)];
+  let hot = [(-2.3, 1.0), (-2.9, 0.8), (-4.9, 2.0)];
+  let ullage = [(-0.4, 0.7), (-12.0, 0.2), (-0.5, 0.1)];
   check_cubic(&cubic_methane().unwrap(), &METHANE, &[
     tank, tank, pump, pump, near_critical, warm, hot, hot, hot, ullage,
     ullage]);
 
-  let tank = [(-9.0, 2.6), (28.5, 81.0), (0.9, 70.0)];
-  let pump = [(-16.8, -0.5), (-8.2, 63.6), (3.7, 113.5)];
-  let channel = [(-9.6, 2.1), (-7.3, 14.3), (-0.5, 38.9)];
-  let near_critical = [(-11.2, 3.8), (-41.4, 15.0), (-1.4, 19.4)];
-  let ullage = [(-0.4, 2.2), (-4.1, 0.1), (-1.4, 0.1)];
+  let tank = [(-8.9, 2.6), (28.3, 81.1), (0.9, 71.4)];
+  let pump = [(-16.8, -0.5), (-8.2, 70.1), (3.7, 116.8)];
+  let channel = [(-9.6, 2.2), (-11.8, 14.3), (-0.5, 38.9)];
+  let near_critical = [(-12.6, 3.9), (-57.1, 15.0), (-1.4, 21.1)];
+  let ullage = [(-0.8, 2.5), (-28.6, 0.1), (-1.5, 2.5)];
   check_cubic(&cubic_parahydrogen().unwrap(), &PARAHYDROGEN, &[
     tank, pump, channel, near_critical, ullage, channel, channel]);
 }

@@ -249,7 +249,7 @@ class HelmholtzFluid
     static constexpr int bracket_steps {400};
     static constexpr int root_iterations {400};
 
-    /// Tolerance of a temperature over the highest one.
+    /// Tolerance of a temperature over the upper end of its interval.
     static constexpr double temperature_tolerance {1.0e-12};
 
     /// How far the enthalpy of a state that was found may be from the one asked
@@ -313,13 +313,7 @@ class HelmholtzFluid
         },
         limits_.lowest_temperature,
         warmest_.temperature,
-        highest_error());
-    }
-
-    Field highest_error() const
-    {
-      return static_cast<Field>(temperature_tolerance) *
-        limits_.highest_temperature;
+        static_cast<Field>(temperature_tolerance) * warmest_.temperature);
     }
 
     template <typename Function>
@@ -643,7 +637,7 @@ class HelmholtzFluid
           },
           from,
           to,
-          highest_error())};
+          static_cast<Field>(temperature_tolerance) * to)};
         const FluidState<Field> state {
           state_in_phase(temperature, pressure, phase_at(temperature))};
         // Between the published critical point and the one of the equation the

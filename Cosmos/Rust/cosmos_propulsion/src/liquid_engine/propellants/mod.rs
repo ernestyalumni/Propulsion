@@ -106,8 +106,8 @@ pub trait Propellant<T: RealField>
 /// bisection alone needs for the 53 bits of `f64` over 14 decades.
 const MAXIMUM_ROOT_ITERATIONS: usize = 200;
 
-/// Tolerance of a temperature relative to the highest temperature of the
-/// fluid: about 1e-9 K.
+/// Tolerance of a temperature relative to the upper end of the interval it is
+/// searched in: at most 1e-9 K.
 const TEMPERATURE_TOLERANCE: f64 = 1.0e-12;
 
 /// `value` if it is positive and finite.

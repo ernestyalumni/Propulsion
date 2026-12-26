@@ -14,11 +14,12 @@
 //!   density difference, so that rounding leaves the density open by the cube
 //!   root of the machine epsilon, 6e-6, times a factor of the order of one.
 //!   Heat capacity, speed of sound and conductivity mean nothing there;
-//! - a temperature found from h or s is within 1e-12 of the highest one, 1e-9
-//!   K, and the other properties of that state follow it.
+//! - a temperature found from h or s is within 1e-12 times the upper end of
+//!   its interval, at most 1e-9 K, and the other properties of that state
+//!   follow it.
 //!
 //! Enthalpies are compared over c_p T and entropies over c_p, since both can
-//! vanish. The tolerances are 14 to 100 times the largest difference seen,
+//! vanish. The tolerances are at least 19 times the largest difference seen,
 //! which section 16 of the note lists.
 
 use super::fluid_state::{EquilibriumState, Phase};
@@ -41,9 +42,9 @@ const PROCESSES: &str =
   include_str!("../../../../golden/propellants_processes.tsv");
 
 const POTENTIAL_TOLERANCE: f64 = 1.0e-12;
-const SATURATION_TOLERANCE: f64 = 1.0e-10;
+const SATURATION_TOLERANCE: f64 = 1.0e-11;
 const NEAR_CRITICAL_SATURATION_TOLERANCE: f64 = 5.0e-9;
-const INVERSION_TOLERANCE: f64 = 1.0e-9;
+const INVERSION_TOLERANCE: f64 = 2.0e-10;
 
 struct Row
 {

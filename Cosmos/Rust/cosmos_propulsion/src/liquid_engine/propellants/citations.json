@@ -6,12 +6,12 @@
       "slug": "Sutton-RocketPropulsionElements-9e",
       "artifact": "chapters/007-7-liquid-propellants.md",
       "printed_pages": "Table 7-1",
-      "supports": "the two points of the vapor pressure of RP-1 (substances); test: boiling points, densities, heat capacity of RP-1. Seven wrong entries are listed in section 0 of the derivation"
+      "supports": "the two points of the vapor pressure of RP-1 (substances); test: boiling points, densities, heat capacity of RP-1. Its wrong entries are listed in section 0 of the derivation"
     },
     {
       "slug": "Sutton-RocketPropulsionElements-9e",
       "artifact": "chapters/007-7-liquid-propellants.md",
-      "printed_pages": "Section 7.3, Example 7-1",
+      "printed_pages": "Section 7.2, Example 7-1; Section 7.3",
       "supports": "liquid hydrogen is parahydrogen (substances); the example has the wrong temperature and density for boiling oxygen at 8 atm"
     },
     {

@@ -3,7 +3,7 @@
 **Serves:** tanks (density, vapor pressure), pumps (enthalpy and density along a
 compression to 800 bar), cooling channels (methane from 100 K to 900 K), ullage
 (warm vapor), and, through the enthalpy datum, the thermochemistry
-(`Thermochemistry.md`).
+(`ChemicalEquilibrium.md`).
 **Builds on:** `NumericalFoundations.md` §5 (Brent) and §6 (Newton).
 **Modules:** Rust `Cosmos/Rust/cosmos_propulsion/src/liquid_engine/propellants/`,
 C++ `Cosmos/Source/Propulsion/LiquidRocketEngine/Propellants/`, golden vectors
@@ -85,8 +85,8 @@ interface:
   the measurements within their uncertainty.
 
 §13 gives the measured errors of the cubic. In liquid oxygen at 800 bar its sound
-speed is 47 percent high; in methane near the critical point its density is 11
-percent and its heat capacity 23 percent wrong; for liquid hydrogen its heat
+speed is 49 percent high; in methane near the critical point its density is 13
+percent and its heat capacity 39 percent wrong; for liquid hydrogen its heat
 capacity is up to 81 percent wrong. No volume translation can repair this (§4.3). So the
 **reference equations are what an engine calculation should use**, and the cubic is
 kept for gases, for first guesses and for fluids without a reference equation.
@@ -291,7 +291,7 @@ levels J(J+1)θ_r). The element reference of thermochemistry is normal hydrogen,
 
 **Zero-point motion.** The size of quantum effects in the translational motion is
 measured by the de Boer parameter Λ* = h_P/(σ√(mε)), Planck's constant over molecular
-diameter and well depth. With the σ and ε of §12 it is 1.88 for H₂, 0.23 for CH₄
+diameter and well depth. With the σ and ε of §12 it is 1.88 for H₂, 0.25 for CH₄
 and 0.21 for O₂. Zero-point energy pushes the molecules of hydrogen apart and lowers
 its critical temperature, so it does not follow the corresponding-states behavior
 that the cubic assumes. Its acentric factor comes out negative, −0.219. Leachman et al. §3 build on the same parameter.
@@ -325,6 +325,10 @@ Slopes, with k = 1 − T𝒜′/𝒜 (so ΘQ = kQ, because Q ∝ 𝒜/T):
   A11 = −k𝒜v/(RT𝒟).
 
 For A20: Θ(Θ − 1)Q = T²Q″ + 2TQ′, and Q = const·𝒜/T gives const·T𝒜″.
+
+The code multiplies numerators and denominators by ρ̂, with W = ṽρ̂ = 1 + cρ̂ and β = bρ̂:
+v/(ṽ − b) = 1/(W − β), v/𝒟 = ρ̂/(W² + 2βW − β²), and in A01 v/(ṽ − b) − 1 = (β − cρ̂)/(W − β).
+Then nothing is infinite at zero density and nothing cancels in a thin gas.
 
 **Temperature function** (Peng and Robinson 1976):
 
@@ -445,8 +449,9 @@ DE = −4ηδ² + 2ηδε and the same for ΘF,
   D(D − 1)f = [E² − d − 2ηδ²] f,  Θ(Θ − 1)f = [F² − t − 2βτ²] f.
 
 Each term is evaluated as n·exp(d ln δ + t ln τ − δ^l), or with the Gaussian
-exponent in place of δ^l: one exponential per term. The density must be positive;
-the ideal-gas limit is a limit, not a state.
+exponent in place of δ^l: one exponential per term. Three terms of methane have d = 0 and
+vanish in the gas only through e^{−40}. So d ln δ counts as 0 where d = 0, and the ideal gas,
+δ = 0, is a state like any other.
 
 | | O₂ | CH₄ | p-H₂ |
 |---|---|---|---|
@@ -567,7 +572,7 @@ bracket. Newton's method from a good first guess is. The guesses are
 
   ρ̂′/ρ̂_c = 1 + Σ m θ^q,  ρ̂″/ρ̂_c = exp((T_c/T) Σ m θ^q),  θ = 1 − T/T_c,
 
-which are within 0.4 percent of the solution:
+which are within 0.8 percent of the solution up to 0.9999 T_c:
 
 | Fluid | density | (m, q) pairs |
 |---|---|---|
@@ -714,11 +719,20 @@ In a mixture h = (1 − q)h′ + qh″, and the specific volume mixes in the sam
 capacity and sound speed of a mixture are not defined here, because they depend on
 the flow regime; the mixture returns its two saturated phases instead.
 
-The temperature is found by Brent with an absolute tolerance of 10⁻¹² T_max. In every
+The temperature is found by Brent with an absolute tolerance of 10⁻¹² times the upper end
+of its interval, so at most 10⁻⁹ K. In every
 evaluation the density is solved anew by §7. Before the search y is compared with
 y(T_t, p) and y(T_max, p); outside of them the module returns this interval as an error.
 Within a phase bracket the phase is prescribed, not looked up, so that rounding at the
 saturation temperature cannot flip it.
+
+**A result is checked.** The critical point of a fitted equation is not quite the
+published (T_c, p_c): for oxygen it lies 0.018 K and 3.4 kPa above. On an isobar between the
+two, step 1 applies, yet h still jumps, by up to 0.20 RT_c. Brent then ends at the jump, at
+a state that does not have the h that was asked for. So after the search |y(T, p) − y| must
+be below 10⁻⁴ RT for h and 10⁻⁴ R for s (or 10⁴ machine epsilons, if that is more), else the
+error "near the critical point" is returned. The uncertainty of T, 10⁻⁹ K, stays below this
+limit up to c_p of about 10⁵ R.
 
 ## 10. Pump and coolant heating
 
@@ -1071,48 +1085,51 @@ of the module against nature is the uncertainty stated in §5, not more. T retur
 names the state of the largest density error. States beyond the melting line are left
 out.
 
-*Saturation line:*
+*Saturation line* (1000 temperatures per row, from the triple point):
 
 | Fluid | T/T_c | p_sat | ρ′ | ρ″ | h″ − h′ |
 |---|---|---|---|---|---|
-| O₂ | below 0.60 | +1.1 to +12.8 | −2.5 to +0.1 | +0.9 to +12.8 | −2.3 to −0.6 |
-| | 0.60 to 0.80 | +0.4 to +0.9 | −1.3 to +0.1 | +0.3 to +0.8 | −0.5 to 0.0 |
-| | 0.80 to 0.95 | +0.5 to +0.7 | −8.5 to −1.7 | +0.8 to +2.4 | −5.6 to −0.2 |
-| | 0.95 to 0.99 | +0.2 to +0.5 | −15.0 to −10.1 | +0.6 to +2.5 | −23.9 to −8.1 |
+| O₂ | below 0.60 | +1.1 to +13.1 | −2.5 to +0.1 | +0.9 to +13.1 | −2.4 to −0.6 |
+| | 0.60 to 0.80 | +0.4 to +1.1 | −1.4 to +0.1 | +0.3 to +0.9 | −0.6 to 0.0 |
+| | 0.80 to 0.95 | +0.5 to +0.7 | −9.0 to −1.4 | +0.7 to +2.5 | −6.3 to −0.1 |
+| | 0.95 to 0.99 | +0.2 to +0.6 | −14.4 to −9.0 | +1.3 to +2.5 | −19.8 to −6.3 |
 | CH₄ | below 0.60 | +0.7 to +1.4 | −0.6 to 0.0 | +0.3 to +1.2 | −0.2 to +0.2 |
-| | 0.60 to 0.80 | +0.6 to +0.7 | −1.7 to 0.0 | +0.2 to +0.8 | 0.0 to +0.4 |
-| | 0.80 to 0.95 | +0.7 to +0.8 | −8.8 to −2.0 | +0.9 to +2.5 | −5.8 to −0.2 |
-| | 0.95 to 0.99 | +0.1 to +0.7 | −15.7 to −10.1 | 0.0 to +2.6 | −26.3 to −7.6 |
-| p-H₂ | below 0.60 | −15.4 to +0.4 | +0.3 to +2.5 | −15.7 to −0.1 | +4.8 to +11.0 |
-| | 0.60 to 0.80 | +0.9 to +3.4 | −3.8 to +0.1 | +0.4 to +3.9 | −1.8 to +4.3 |
-| | 0.80 to 0.95 | +1.5 to +3.3 | −10.6 to −4.2 | +3.8 to +4.2 | −11.5 to −2.3 |
+| | 0.60 to 0.80 | +0.6 to +0.7 | −1.8 to 0.0 | +0.2 to +0.8 | −0.1 to +0.4 |
+| | 0.80 to 0.95 | +0.7 to +0.8 | −9.6 to −1.8 | +0.8 to +2.6 | −6.8 to −0.1 |
+| | 0.95 to 0.99 | +0.2 to +0.7 | −14.9 to −9.6 | +1.1 to +2.6 | −20.4 to −6.8 |
+| p-H₂ | below 0.60 | −16.9 to +0.6 | +0.2 to +2.7 | −17.2 to +0.1 | +4.6 to +11.4 |
+| | 0.60 to 0.80 | +0.6 to +3.4 | −4.1 to +0.2 | +0.1 to +4.0 | −2.2 to +4.6 |
+| | 0.80 to 0.95 | +1.4 to +3.3 | −11.2 to −4.1 | +3.6 to +4.2 | −12.7 to −2.2 |
+| | 0.95 to 0.99 | +0.4 to +1.4 | −14.1 to −11.2 | +0.1 to +3.6 | −24.1 to −12.7 |
 
-*One phase:*
+*One phase* (40 000 random states per row and a local search around the worst; the
+extremes near the critical point are narrow, and a grid misses them):
 
 | Fluid, region | ρ | worst at | c_p | w |
 |---|---|---|---|---|
-| O₂ tank, 55 to 120 K, to 10 bar | −2.5 to +0.1 | 55 K, 10 bar | −7.9 to +4.2 | −12.7 to +33.5 |
-| O₂ pump, 60 to 150 K, 100 to 800 bar | −4.2 to +0.9 | 65 K, 800 bar | −10.6 to +7.2 | −11.6 to +47.0 |
-| O₂ near critical, 155 to 200 K, 50.5 to 100 bar | −11.1 to +2.7 | 157 K, 60 bar | −26.3 to +14.6 | −8.4 to +25.7 |
-| O₂ warm, 200 to 1000 K, 50 to 800 bar | −3.6 to +1.6 | 200 K, 200 bar | −4.2 to +1.0 | −6.3 to +3.9 |
-| O₂ ullage, 90 to 600 K, 1 to 10 bar | 0.0 to +0.7 | 150 K, 10 bar | −11.2 to +0.2 | −0.3 to 0.0 |
+| O₂ tank, 55 to 120 K, to 10 bar | −2.5 to +0.2 | 55 K, 10 bar | −7.9 to +4.4 | −12.8 to +33.5 |
+| O₂ pump, 60 to 150 K, 100 to 800 bar | −4.4 to +0.9 | 63 K, 800 bar | −10.6 to +7.2 | −11.6 to +49.2 |
+| O₂ near critical, 155 to 200 K, 50.5 to 100 bar | −13.7 to +2.7 | 155 K, 52 bar | −48.5 to +16.1 | −8.4 to +42.5 |
+| O₂ warm, 200 to 1000 K, 50 to 800 bar | −3.8 to +1.7 | 200 K, 175 bar | −7.0 to +1.0 | −6.9 to +4.5 |
+| O₂ ullage, 90 to 600 K, 1 to 10 bar | −0.2 to +0.7 | 147 K, 10 bar | −11.8 to +0.2 | −0.4 to +0.2 |
 | CH₄ tank, 91 to 149 K, to 10 bar | −1.4 to 0.0 | 149 K, 10 bar | −1.3 to +6.3 | −11.9 to +11.2 |
-| CH₄ pump, 100 to 180 K, 100 to 800 bar | −2.7 to +0.5 | 180 K, 100 bar | −4.4 to +6.1 | −10.8 to +29.4 |
-| CH₄ channel, 180 to 300 K, 50 to 100 bar | −11.4 to +2.6 | 190 K, 50 bar | −22.9 to +18.5 | −10.6 to +17.8 |
-| CH₄ channel, 180 to 300 K, 150 to 800 bar | −4.9 to +0.9 | 230 K, 150 bar | −5.9 to +4.0 | −9.9 to +6.7 |
-| CH₄ channel, 300 to 900 K, 50 to 800 bar | −2.0 to +1.0 | 300 K, 300 bar | −1.7 to +0.7 | −4.9 to +1.2 |
-| CH₄ ullage, 112 to 600 K, 1 to 10 bar | −0.4 to +0.7 | 198 K, 10 bar | −4.2 to +0.2 | −0.5 to +0.1 |
-| p-H₂ tank, 14 to 30 K, to 10 bar | −9.0 to +2.6 | 30 K, 8 bar | +28.5 to +81.0 | +0.9 to +70.0 |
-| p-H₂ pump, 20 to 80 K, 100 to 800 bar | −16.8 to −0.5 | 34 K, 800 bar | −8.2 to +63.6 | +3.7 to +113.5 |
-| p-H₂ near critical, 33 to 45 K, 13 to 50 bar | −11.2 to +3.8 | 33.2 K, 15 bar | −41.4 to +15.0 | −1.4 to +19.4 |
-| p-H₂ channel, 40 to 900 K, 50 to 300 bar | −9.6 to +2.1 | 40 K, 300 bar | −7.3 to +14.3 | −0.5 to +38.9 |
-| p-H₂ gas, 150 to 900 K, 50 to 800 bar | −11.3 to +1.1 | 150 K, 800 bar | −3.7 to +0.5 | −0.4 to +24.2 |
-| p-H₂ ullage, 21 to 600 K, 1 to 10 bar | −0.4 to +2.2 | 41 K, 10 bar | −4.1 to +0.1 | −1.4 to +0.1 |
+| CH₄ pump, 100 to 180 K, 100 to 800 bar | −2.7 to +0.5 | 180 K, 100 bar | −4.4 to +6.1 | −10.8 to +29.6 |
+| CH₄ channel, 180 to 300 K, 50 to 100 bar | −13.0 to +2.6 | 192 K, 50 bar | −39.1 to +19.1 | −10.6 to +31.6 |
+| CH₄ channel, 180 to 300 K, 150 to 800 bar | −4.9 to +0.9 | 228 K, 150 bar | −5.9 to +4.0 | −9.9 to +6.7 |
+| CH₄ channel, 300 to 900 K, 50 to 800 bar | −2.3 to +1.0 | 300 K, 244 bar | −2.9 to +0.8 | −4.9 to +2.0 |
+| CH₄ ullage, 112 to 600 K, 1 to 10 bar | −0.4 to +0.7 | 184 K, 10 bar | −12.0 to +0.2 | −0.5 to +0.1 |
+| p-H₂ tank, 14 to 30 K, to 10 bar | −8.9 to +2.6 | 30 K, 8.4 bar | +28.3 to +81.1 | +0.9 to +71.4 |
+| p-H₂ pump, 20 to 80 K, 100 to 800 bar | −16.8 to −0.5 | 34 K, 800 bar | −8.2 to +70.1 | +3.7 to +116.8 |
+| p-H₂ near critical, 33 to 45 K, 13 to 50 bar | −12.6 to +3.9 | 33 K, 13 bar | −57.1 to +15.0 | −1.4 to +21.1 |
+| p-H₂ channel, 40 to 900 K, 50 to 300 bar | −9.6 to +2.2 | 42 K, 300 bar | −11.8 to +14.3 | −0.5 to +38.9 |
+| p-H₂ gas, 150 to 900 K, 50 to 800 bar | −11.3 to +1.2 | 150 K, 800 bar | −3.7 to +0.5 | −0.4 to +24.2 |
+| p-H₂ ullage, 21 to 600 K, 1 to 10 bar | −0.8 to +2.5 | 35 K, 10 bar | −28.6 to +0.1 | −1.5 to +2.5 |
 
-Read as advice: the cubic is good to 2 percent for methane above 300 K and to 1 percent
-in density for oxygen and methane vapor in an ullage. It must not be used for the
-speed of sound in a liquid, for methane between 180 and 300 K below 150 bar, or for
-liquid hydrogen.
+Read as advice: the cubic is good to 3 percent in density and heat capacity for methane
+above 300 K and to 1 percent in density for oxygen and methane vapor in an ullage. The
+heat capacity of a vapor close to saturation is up to 12 percent low, for hydrogen 29.
+It must not be used for the speed of sound in a liquid, for methane between 180 and
+300 K below 150 bar, or for liquid hydrogen.
 
 **Transport.** Against the values printed for checking in the papers: oxygen 12 values,
 hydrogen viscosity 3, methane viscosity 3, hydrogen conductivity 7, to the digits printed,
@@ -1140,7 +1157,8 @@ Files (Rust module / C++ header): `ideal_gas` / `IdealGas.h`, `residual_helmholt
 `ResidualHelmholtz.h`, `peng_robinson` / `PengRobinson.h`, `melting_line` /
 `MeltingLine.h`, `fluid_state` / `FluidState.h`, `helmholtz_fluid` / `HelmholtzFluid.h`,
 `compressed_liquid` / `CompressedLiquid.h`, `transport` / `Transport.h`, `substances` /
-`Substances.h`, `process` / `Process.h`.
+`Substances.h`, `process` / `Process.h`. The errors and the functions that every propellant
+has are in `mod.rs`, and in `PropellantError.h` and `Propellant.h`.
 
 All functions take and return SI units, pressures absolute, energies per kilogram, unless
 "molar" is in the name.
@@ -1161,7 +1179,8 @@ All functions take and return SI units, pressures absolute, energies per kilogra
   `products(T, ρ̂)`, `pressure(T, ρ̂)`, `saturated_molar_densities(T)` → (liquid, vapor),
   `dense_side_molar_density(T)` = ρ̂_low and `highest_molar_density()` = ρ̂_max of §7.
   `saturation_limit()` = T_s/T_c of §6.
-- `MultiparameterResidual`: critical constants, R, terms, first guesses (§5, §6).
+- `MultiparameterResidual`: critical constants, R, terms, first guesses (§5, §6). No density
+  exponent may be negative.
 - `PengRobinson::new(T_c, p_c, ω, c)`; `PengRobinson::matching_liquid_density(T_c, p_c, ω, T, p,
   ρ̂)` finds c as in §4.3. `compressibility_roots(T, p)` → the real roots z − cp/(RT) above
   B − cp/(RT), ascending; `fugacity_coefficient_logarithm(T, ρ̂)`; `vapor_pressure(T)`.
@@ -1185,7 +1204,7 @@ All functions take and return SI units, pressures absolute, energies per kilogra
 - `CompressedLiquid::new(constants)`: §11. The constants are β₄ to β₇, C, the three
   coefficients of B and the two of c₀ in powers of T in kelvin and in SI units, p₀, T₀, the
   two of the vapor pressure, and the limits. B(T) and c₀(T) must be positive over the range,
-and c_v at its four corners (§11.5).
+  ρ and c_v at its four corners (§11.5).
   `state_at_enthalpy` and its companions search between the lowest temperature and the
   smaller of the highest and the boiling temperature 4545.5/(20.8146 − ln p).
 - `TransportProperties { dynamic_viscosity, thermal_conductivity }` in Pa s and W/(m K),
@@ -1221,7 +1240,9 @@ In double precision, on an Apple M5, a `state` takes 3 to 6 μs and an inversion
 **Errors**: an invalid constant or argument; temperature or pressure outside the range of
 the fluid; solid (with the melting pressure); too close to the critical point; below the
 vapor pressure (RP-1); a target of h or s out of reach, with the attainable interval; the
-wrong phase (`require`); no convergence.
+wrong phase (`require`); no convergence. In C++ each is a class nested in
+`PropellantError<Field>` with the same fields; those about an impossible number derive from
+`std::invalid_argument`, the others from `std::runtime_error`.
 
 ## 16. Tests that follow
 
@@ -1269,6 +1290,33 @@ wrong phase (`require`); no convergence.
 20. Rejection: NaN, zero, negative and out-of-range input to every constructor and function;
     limits for RP-1 at which its heat capacity turns negative.
 21. In single precision every fluid can be built and agrees with double precision.
+22. h or s inside the jump of oxygen (§9) is refused; next to the critical point of every
+    fluid a state is found from its own h and s.
+23. 561 changes of one sign, operator or constant in the Rust source, one at a time. All that
+    matter are caught; those that are not change a first guess, the limit of a bracket or a
+    number by less than its last digits.
+
+*The C++ twin, by other routes:*
+
+24. Heat capacity, enthalpy and entropy of the ideal gas from the rotational, vibrational and
+    electronic levels of the molecule: 0.3 percent up to 300 K, 1.2 percent when hot, where
+    the harmonic oscillator is too stiff.
+25. Maxwell's equal areas: ∫ p dv through the loop equals p_sat(v″ − v′), without a fugacity.
+26. Enthalpy and entropy along an isotherm from densities alone, (∂h/∂p)_T = v − T(∂v/∂T)_p.
+27. A cycle through the two phases does the work of Carnot, (T₂ − T₁)Δs.
+28. The second virial coefficient: b − c − 𝒜/(RT) for the cubic, CoolProp for the others. The
+    roots of the cubic obey Vieta; equal ω gives equal states in reduced coordinates.
+29. Throttled hydrogen warms at room temperature, oxygen and methane cool; w from two
+    densities on an isentrope; losses of a pump against ∫ dh/T.
+30. Dilute viscosities from Chapman and Enskog with the molecules of `gri30.yaml`, 5 percent.
+
+**Golden vectors.** The C++ writes `propellants_potentials`, `_states`, `_saturation`,
+`_inversions` and `_processes`, 1662 rows; the Rust computes them again and must also end in the
+same phase or the same error. Largest differences: potentials 3·10⁻¹⁴, states 5·10⁻¹⁴ and within
+2 percent of T_c 4·10⁻¹², saturation 1·10⁻¹⁴ and within 2 percent of T_c 2·10⁻¹⁰, inversions
+4·10⁻¹³, processes 1·10⁻¹³. They come from the different brackets of two root finders, not from
+the equations. At (T_c, p_c)
+itself p is flat to third order and rounding leaves ρ open by 2·10⁻⁵.
 
 ## 17. Sources
 

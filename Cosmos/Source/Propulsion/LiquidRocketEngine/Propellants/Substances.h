@@ -522,7 +522,7 @@ ReferenceFluid<Field> parahydrogen()
 }
 
 /// Oxygen with the translated Peng-Robinson equation. For gases: in the liquid
-/// its speed of sound is up to 47 percent wrong.
+/// its speed of sound is up to 49 percent wrong.
 template <std::floating_point Field = double>
 CubicFluid<Field> cubic_oxygen()
 {
@@ -534,7 +534,7 @@ CubicFluid<Field> cubic_oxygen()
     oxygen_melting_line<Field>());
 }
 
-/// Methane with the translated Peng-Robinson equation. For gases, and within 2
+/// Methane with the translated Peng-Robinson equation. For gases, and within 3
 /// percent in density above 300 K.
 template <std::floating_point Field = double>
 CubicFluid<Field> cubic_methane()

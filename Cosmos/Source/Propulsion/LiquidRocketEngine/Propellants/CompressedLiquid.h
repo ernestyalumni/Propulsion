@@ -210,7 +210,7 @@ class CompressedLiquid
 
     using Error = PropellantError<Field>;
 
-    /// Tolerance of a temperature over the highest one.
+    /// Tolerance of a temperature over the upper end of its interval.
     static constexpr double temperature_tolerance {1.0e-12};
     static constexpr int root_iterations {400};
 
@@ -443,8 +443,7 @@ class CompressedLiquid
           },
           coldest,
           hottest,
-          static_cast<Field>(temperature_tolerance) *
-            limits.highest_temperature,
+          static_cast<Field>(temperature_tolerance) * hottest,
           root_iterations)};
         return evaluate(temperature, pressure);
       }

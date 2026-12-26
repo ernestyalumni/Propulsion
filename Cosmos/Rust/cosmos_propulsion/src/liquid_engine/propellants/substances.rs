@@ -277,14 +277,14 @@ pub fn parahydrogen<T: RealField>()
 }
 
 /// Oxygen with the translated Peng-Robinson equation. For gases: in the liquid
-/// at 800 bar its speed of sound is 47 percent high.
+/// at 800 bar its speed of sound is 49 percent high.
 pub fn cubic_oxygen<T: RealField>()
   -> Result<CubicFluid<T>, PropellantError<T>>
 {
   OXYGEN.cubic()
 }
 
-/// Methane with the translated Peng-Robinson equation. Within 2 percent in
+/// Methane with the translated Peng-Robinson equation. Within 3 percent in
 /// density above 300 K; not for a coolant near the critical point.
 pub fn cubic_methane<T: RealField>()
   -> Result<CubicFluid<T>, PropellantError<T>>

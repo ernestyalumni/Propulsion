@@ -314,7 +314,7 @@ pub fn methane_enhancement<T: RealField, R: ResidualHelmholtz<T>>(
     * slope * slope * susceptibility.power(T::from_f64(0.4681)) * damping
 }
 
-/// Density of saturated methane vapor, mol/m^3, within 0.05 percent.
+/// Density of saturated methane vapor, mol/m^3, within 0.1 percent.
 fn methane_vapor_density_guess<T: RealField>(temperature: T) -> T
 {
   let (critical, critical_density) = METHANE_CRITICAL;

@@ -368,7 +368,7 @@ class MultiparameterResidual
         products(temperature, molar_density).compressibility_factor();
     }
 
-    /// mol/m^3, within 0.4 percent of the saturated liquid below T_c.
+    /// mol/m^3, within 0.8 percent of the saturated liquid below T_c.
     Field liquid_density_guess(const Field temperature) const
     {
       const Field one {static_cast<Field>(1)};
@@ -377,7 +377,7 @@ class MultiparameterResidual
         (one + Details::sum_of_powers(guess_.liquid, theta));
     }
 
-    /// mol/m^3, within 0.4 percent of the saturated vapor below T_c.
+    /// mol/m^3, within 0.8 percent of the saturated vapor below T_c.
     Field vapor_density_guess(const Field temperature) const
     {
       const Field one {static_cast<Field>(1)};
