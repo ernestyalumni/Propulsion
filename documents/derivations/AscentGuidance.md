@@ -343,14 +343,24 @@ the angle left, and `ŵ` the unit vector perpendicular to ê closest to ĉ:
   χ = min(δ, ω_m Δt),  û = cos χ ê + sin χ ŵ,  (û = ĉ if χ = δ).  (5.10)
 
 If ê and ĉ are opposite, no ŵ is closest, and the substitute of
-`closest_perpendicular` applies. The rate that goes with it is
+`closest_perpendicular` applies.
 
-  û′ = (χ/Δt)(cos χ ŵ − sin χ ê),  0 if Δt = 0,                    (5.11)
+The rate û′ tells the controller how the command goes on until the next call, and
+whoever holds the command between two calls may carry it on with û′. Let
+`t̂ = cos χ ŵ − sin χ ê`, the unit vector along the turn at û.
 
-except in the gravity turn when the limit does not act (χ = δ). There (5.3) is
-used, shortened to ω_m if it is longer. (5.11) is a backward difference: it lags
-by half a call and carries the noise of the velocity, divided by Δt. (5.3) does
-neither.
+- The limit acts (χ < δ): `û′ = min(ω_m, (δ − χ)/Δt) t̂`, and 0 if Δt = 0. In the
+  last stretch the rate falls, so that the command does not run past the target
+  within a period as long as this one.                              (5.11)
+- Pitch-over, target reached: `û′ = Ω × û`. The target is fixed to the ground.
+- Gravity turn, target reached: (5.3), shortened to ω_m if it is longer.
+- Pitch table, target reached: `û′ = (χ/Δt) t̂`, 0 if Δt = 0. This is a backward
+  difference. It lags by half a call and carries the noise of the measured speed,
+  divided by Δt; the exact rate would need the drag.
+
+"Reached" is `δ ≤ ω_m Δt` plus 8 machine epsilons for the rounding of an angle
+between unit vectors. Without that a target that is met but for rounding would
+count as missed when Δt = 0.
 
 Why follow, and not jump: the same few lines limit the pitch-over, take gusts out
 of the direction of the gravity turn, and join the phases.
@@ -683,6 +693,7 @@ defaults.
 |---|---|---|
 | `PITCH_TABLE_CAPACITY` | 16 knots | storage |
 | `AZIMUTH_TOLERANCE_IN_EPSILONS` | 16 | section 3 |
+| `ARRIVAL_TOLERANCE_IN_EPSILONS` | 8 | section 5.4 |
 | `STEPS_PER_ARC` | 16 | section 9.2 |
 | `LEAST_DOWNRANGE_SHARE` | 1/4 | the least λ_θ² in (9.7): thrust 60° above the horizontal |
 | `LARGEST_VELOCITY_RATIO` | 3 | bound on `|v_go|/v_f` |
