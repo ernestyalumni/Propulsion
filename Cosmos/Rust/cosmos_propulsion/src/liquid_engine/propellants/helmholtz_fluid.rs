@@ -207,7 +207,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
     let ideal_entropy = self.ideal_gas.entropy(temperature)
       - (ideal_pressure / T::from_f64(DATUM_PRESSURE)).natural_logarithm();
     let isochoric = self.ideal_gas.heat_capacity(temperature) - one
-      - products.temperature_temperature;
+      + products.isochoric_heat_capacity_departure();
     let isobaric =
       isochoric + temperature_slope * temperature_slope / density_slope;
     let pressure_density_derivative = constant * temperature * density_slope;
@@ -219,7 +219,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
       specific_internal_energy: constant
         * (ideal_enthalpy + temperature * (products.temperature - one)),
       specific_enthalpy: constant * (ideal_enthalpy
-        + temperature * (products.temperature + products.density)),
+        + temperature * products.enthalpy_departure()),
       specific_entropy: constant
         * (ideal_entropy + products.temperature - products.value),
       isochoric_heat_capacity: constant * isochoric,

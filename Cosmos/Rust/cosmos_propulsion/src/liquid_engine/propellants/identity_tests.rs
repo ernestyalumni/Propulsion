@@ -68,7 +68,7 @@ fn fluids() -> Vec<(&'static str, Fluid, States)>
       parahydrogen_states()),
     ("RP-1", Box::new(rocket_propellant_1::<f64>().unwrap()), vec![
       (260.0, 3.0e5, LIQUID), (300.0, 9.0e7, LIQUID), (298.15, 4.0e4, LIQUID),
-      (420.0, 4.0e7, LIQUID), (545.0, 1.0e7, LIQUID)]),
+      (420.0, 4.0e7, LIQUID), (488.0, 1.0e7, LIQUID)]),
   ]
 }
 
@@ -190,6 +190,64 @@ fn all_properties_are_derivatives_of_one_potential()
       assert_close(
         squared.sqrt(), state.speed_of_sound, tolerance, &what("w"));
     }
+  }
+}
+
+/// No corner of the admitted range gives a state that cannot exist.
+#[test]
+fn every_state_that_is_returned_is_stable()
+{
+  for (name, fluid, lowest, highest, highest_pressure) in [
+    ("oxygen", Box::new(oxygen::<f64>().unwrap()) as Fluid,
+      54.361, 1000.0, 8.0e7),
+    ("methane", Box::new(methane().unwrap()), 90.6941, 1000.0, 1.0e8),
+    ("parahydrogen", Box::new(parahydrogen().unwrap()),
+      13.8033, 1000.0, 1.0e8),
+    ("cubic oxygen", Box::new(cubic_oxygen().unwrap()),
+      54.361, 1000.0, 8.0e7),
+    ("cubic methane", Box::new(cubic_methane().unwrap()),
+      90.6941, 1000.0, 1.0e8),
+    ("cubic parahydrogen", Box::new(cubic_parahydrogen().unwrap()),
+      13.8033, 1000.0, 1.0e8),
+    ("RP-1", Box::new(rocket_propellant_1().unwrap()), 250.0, 490.0, 1.0e8),
+  ]
+  {
+    let mut answered = 0;
+    for i in 0..=60
+    {
+      let temperature =
+        (lowest * f64::powf(highest / lowest, i as f64 / 60.0)).min(highest);
+      for j in 0..=40
+      {
+        let pressure = (100.0 * f64::powf(
+          highest_pressure / 100.0, j as f64 / 40.0)).min(highest_pressure);
+        let state = match fluid.state(temperature, pressure)
+        {
+          Ok(state) => state,
+          Err(PropellantError::Solid { .. }
+            | PropellantError::BelowVaporPressure { .. }) => continue,
+          Err(error) => panic!("{name} {temperature} {pressure}: {error:?}"),
+        };
+        answered += 1;
+        let transport = fluid.transport_properties(&state);
+        for (what, value) in [
+          ("density", state.density),
+          ("c_v", state.isochoric_heat_capacity),
+          ("c_p - c_v",
+            state.isobaric_heat_capacity - state.isochoric_heat_capacity),
+          ("speed of sound", state.speed_of_sound),
+          ("compressibility", state.isothermal_compressibility()),
+          ("viscosity", transport.dynamic_viscosity),
+          ("conductivity", transport.thermal_conductivity),
+        ]
+        {
+          assert!(
+            value > 0.0 && value.is_finite(),
+            "{name} {temperature} K {pressure} Pa: {what} {value}");
+        }
+      }
+    }
+    assert!(answered > 1200, "{name}: {answered}");
   }
 }
 

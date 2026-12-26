@@ -109,6 +109,17 @@ impl<T: RealField> CompressedLiquid<T>
           "heat capacity", liquid.reference_heat_capacity(temperature))?;
       }
     }
+    // a density equation stretched too far gives a liquid that is not stable
+    for temperature in
+      [c.limits.lowest_temperature, c.limits.highest_temperature]
+    {
+      for pressure in [c.reference_pressure, c.limits.highest_pressure]
+      {
+        positive_constant(
+          "isochoric heat capacity at a corner of the range",
+          liquid.properties(temperature, pressure).isochoric_heat_capacity)?;
+      }
+    }
     Ok(liquid)
   }
 
@@ -384,6 +395,36 @@ mod tests
   }
 
   #[test]
+  fn pressure_acts_as_on_a_similar_liquid()
+  {
+    // n-Dodecane, CoolProp 8.1.0: K, Pa, and c_p, c_v and speed of sound over
+    // their values at the same temperature and 1 MPa. The second derivative of
+    // the density of RP-1 decides here, which no measurement fixes above 470 K
+    // or 40 MPa. So the last row differs by 12, 23 and 4 percent.
+    let liquid = kerosene();
+    for (temperature, pressure, expected, tolerances) in [
+      (300.0, 1.0e8, [0.9952, 1.0307, 1.3454], [0.01, 0.035, 0.02]),
+      (400.0, 1.0e8, [0.9789, 1.0209, 1.5924], [0.005, 0.02, 0.015]),
+      (450.0, 3.0e7, [0.9785, 1.0043, 1.3293], [0.005, 0.015, 0.01]),
+      (450.0, 1.0e8, [0.9696, 1.0173, 1.7946], [0.025, 0.06, 0.02]),
+      (490.0, 4.0e7, [0.9673, 1.0047, 1.5562], [0.035, 0.09, 0.005]),
+      (490.0, 1.0e8, [0.9604, 1.0146, 2.0309], [0.125, 0.23, 0.045]),
+    ]
+    {
+      let low = liquid.state(temperature, 1.0e6).unwrap();
+      let high = liquid.state(temperature, pressure).unwrap();
+      for (found, (expected, tolerance)) in [
+        high.isobaric_heat_capacity / low.isobaric_heat_capacity,
+        high.isochoric_heat_capacity / low.isochoric_heat_capacity,
+        high.speed_of_sound / low.speed_of_sound,
+      ].into_iter().zip(expected.into_iter().zip(tolerances))
+      {
+        assert_close(found, expected, tolerance);
+      }
+    }
+  }
+
+  #[test]
   fn the_datum_and_the_heat_capacity_are_those_of_the_reference_pressure()
   {
     let liquid = kerosene();
@@ -409,9 +450,9 @@ mod tests
     let liquid = kerosene();
     assert_close(liquid.vapor_pressure(344.0).unwrap(), 2000.0, 1.0e-5);
     assert_close(liquid.vapor_pressure(422.0).unwrap(), 23_000.0, 1.0e-5);
-    // his boiling range at one atmosphere is 460 to 540 K
+    // one atmosphere is reached inside his boiling range of 460 to 540 K
     assert!(liquid.vapor_pressure(460.0).unwrap() < 101_325.0);
-    assert!(liquid.vapor_pressure(540.0).unwrap() > 101_325.0);
+    assert!(liquid.vapor_pressure(490.0).unwrap() > 101_325.0);
   }
 
   #[test]
@@ -452,16 +493,15 @@ mod tests
   fn conductivity_agrees_with_the_points_it_was_fitted_to()
   {
     // NISTIR 6646, Table 10: K, MPa, W/(m K) with the correction for radiation
-    let liquid = kerosene();
     for (temperature, pressure, conductivity) in [
       (301.798, 63.3444, 0.12695), (353.436, 66.4743, 0.12296),
       (402.27, 67.8698, 0.11682), (449.679, 49.9987, 0.10558),
       (503.16, 39.1892, 0.09555), (547.197, 20.5868, 0.08344),
     ]
     {
-      let state = liquid.state(temperature, pressure * 1.0e6).unwrap();
+      // the last two are beyond the range of the density
       assert_close(
-        liquid.transport_properties(&state).thermal_conductivity,
+        rocket_propellant_1_conductivity(temperature, pressure * 1.0e6),
         conductivity, 0.038);
     }
   }
@@ -471,13 +511,13 @@ mod tests
   {
     let liquid = kerosene();
     assert!(matches!(
-      liquid.state(500.0, 1.0e5),
+      liquid.state(490.0, 1.0e5),
       Err(PropellantError::BelowVaporPressure { .. })));
     assert!(matches!(
       liquid.state(249.0, 1.0e6),
       Err(PropellantError::TemperatureOutOfRange { .. })));
     assert!(matches!(
-      liquid.state(551.0, 1.0e6),
+      liquid.state(490.1, 1.0e6),
       Err(PropellantError::TemperatureOutOfRange { .. })));
     assert!(matches!(
       liquid.state(300.0, 1.1e8),
@@ -517,7 +557,9 @@ mod tests
     assert!(refused(|c| c.density_scale = 0.0));
     assert!(refused(|c| c.density_base = 1.0));
     assert!(refused(|c| c.density_exponent = 1.5));
-    assert!(refused(|c| c.density_temperature = 540.0));
+    assert!(refused(|c| c.density_temperature = 480.0));
+    // the heat capacity turns negative at 540 K and 74 MPa
+    assert!(refused(|c| c.limits.highest_temperature = 550.0));
     assert!(refused(|c| c.tait_factor = -0.1));
     assert!(refused(|c| c.tait_pressure[0] = f64::NAN));
     // B(T) negative at the warm end

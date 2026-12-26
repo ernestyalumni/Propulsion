@@ -230,7 +230,8 @@ const METHANE_CONDUCTIVITY: [(f64, f64, f64, f64); 6] = [
 ];
 
 /// Viscosity of methane, Pa s, at a temperature in K and a molar density in
-/// mol/m^3 (Sotiriadou et al. 2025; 0.8 to 4 percent, to 625 K).
+/// mol/m^3 (Sotiriadou et al. 2025; 0.8 to 4 percent to 625 K, shown by the
+/// authors to extrapolate well to 1500 K).
 pub fn methane_viscosity<T: RealField>(temperature: T, molar_density: T) -> T
 {
   let one = T::one();
@@ -259,7 +260,8 @@ pub fn methane_viscosity<T: RealField>(temperature: T, molar_density: T) -> T
 
 /// Conductivity of methane without the critical enhancement, W/(m K), at a
 /// temperature in K, a molar density in mol/m^3 and the ideal-gas c_p over R
-/// (Friend et al. 1989).
+/// (Friend et al. 1989; 2 percent to 700 K). Extrapolated above; estimate: 5
+/// percent at 900 K (note 12.2).
 pub fn methane_background_conductivity<T: RealField>(
   temperature: T, molar_density: T, ideal_heat_capacity: T) -> T
 {
@@ -636,6 +638,24 @@ mod tests
       assert_close(
         fluid.transport_properties(&state).thermal_conductivity, conductivity,
         6.0e-3);
+    }
+  }
+
+  #[test]
+  fn hot_dilute_methane_agrees_with_kinetic_theory()
+  {
+    // Cantera 3.2.0, gri30.yaml, multicomponent transport, pure CH4 at 101 325
+    // Pa: K, Pa s, W/(m K). The conductivity is extrapolated above 700 K.
+    let fluid = methane().unwrap();
+    for (temperature, viscosity, conductivity) in [
+      (500.0, 17.084e-6, 68.61e-3), (700.0, 21.710e-6, 109.22e-3),
+      (900.0, 25.773e-6, 151.75e-3), (1000.0, 27.658e-6, 173.96e-3),
+    ]
+    {
+      let state = fluid.state(temperature, 101_325.0).unwrap();
+      let found = fluid.transport_properties(&state);
+      assert_close(found.dynamic_viscosity, viscosity, 0.013);
+      assert_close(found.thermal_conductivity, conductivity, 0.027);
     }
   }
 

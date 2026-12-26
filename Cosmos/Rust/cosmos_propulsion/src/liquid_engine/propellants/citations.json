@@ -78,7 +78,7 @@
       "url": "https://github.com/CoolProp/CoolProp",
       "title": "I. H. Bell et al., CoolProp 8.1.0, fluid files of oxygen, methane and parahydrogen",
       "accessed": "2026-12-25",
-      "supports": "first guesses of the saturated densities, melting lines of oxygen and parahydrogen after B. A. Younglove 1982 (substances); test: reference states"
+      "supports": "first guesses of the saturated densities, melting lines of oxygen and parahydrogen after B. A. Younglove 1982 (substances); test: reference states, and n-dodecane as a yardstick for RP-1 under pressure"
     },
     {
       "url": "https://srd.nist.gov/jpcrdreprint/1.3606499.pdf",
@@ -90,7 +90,7 @@
       "url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=832303",
       "title": "S. Outcalt, A. Laesecke and K. J. Brumback, Thermophysical Properties Measurements of Rocket Propellants RP-1 and RP-2, J. Propulsion and Power 25, 1032 (2009)",
       "accessed": "2026-12-25",
-      "supports": "density and low-pressure viscosity of RP-1 (substances, transport); test: Table 2 and the speed of sound. The labels in Table 7 are shifted by one row"
+      "supports": "density and low-pressure viscosity of RP-1, and the advice not to go more than 20 K beyond the data, which sets the range (substances, transport); test: Table 2 and the speed of sound. The labels in Table 7 are shifted by one row"
     },
     {
       "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir6646.pdf",
@@ -114,7 +114,7 @@
       "url": "https://github.com/Cantera/cantera/raw/main/src/thermo/PengRobinson.cpp",
       "title": "Cantera, PengRobinson.cpp",
       "accessed": "2026-12-25",
-      "supports": "the three coefficients of m(w) of Peng and Robinson 1976; test: the two critical ratios, and densities and enthalpies calculated with Cantera 3.2.0 (peng_robinson)"
+      "supports": "the three coefficients of m(w) of Peng and Robinson 1976; test: the two critical ratios, and densities and enthalpies calculated with Cantera 3.2.0 (peng_robinson); hot dilute methane against its kinetic theory (transport)"
     },
     {
       "url": "https://raw.githubusercontent.com/nasa/CEA/main/data/thermo.inp",

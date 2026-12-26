@@ -306,13 +306,17 @@ const ROCKET_PROPELLANT_1_SPECIFIC_GRAVITY: f64 = 0.808_793_4;
 /// J/(kg K) in one Btu/(lb F).
 const BRITISH_HEAT_CAPACITY: f64 = 4186.8;
 
-/// Liquid RP-1, 250 to 550 K and to 100 MPa.
+/// Liquid RP-1, 250 to 490 K and to 100 MPa.
 ///
-/// The density is that of Outcalt et al. 2009, measured to 470 K and 40 MPa.
-/// Two properties are estimates: the heat capacity, from the general equation
-/// for petroleum oils of the U.S. Bureau of Standards (Miscellaneous
-/// Publication 97, 1929), and the vapor pressure, from two points in Sutton's
-/// Table 7-1.
+/// The density is that of Outcalt et al. 2009, measured from 270 to 470 K and
+/// to 40 MPa. The authors advise against more than 20 K beyond, and from 540 K
+/// their equation gives a negative heat capacity under pressure. Above 450 K
+/// and 40 MPa the heat capacity is already low, at the corner of the range by
+/// 12 percent.
+/// Two properties are estimates: the heat capacity at low pressure, from the
+/// general equation for petroleum oils of the U.S. Bureau of Standards
+/// (Miscellaneous Publication 97, 1929), and the vapor pressure, from two
+/// points in Sutton's Table 7-1.
 pub fn rocket_propellant_1<T: RealField>()
   -> Result<CompressedLiquid<T>, PropellantError<T>>
 {
@@ -339,7 +343,7 @@ pub fn rocket_propellant_1<T: RealField>()
     vapor_pressure: [number(20.814_626), number(4545.521)],
     limits: FluidLimits {
       lowest_temperature: number(250.0),
-      highest_temperature: number(550.0),
+      highest_temperature: number(490.0),
       highest_pressure: number(1.0e8),
     },
   })

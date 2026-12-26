@@ -75,6 +75,33 @@ impl<T: RealField> ResidualProducts<T>
     self.value + self.density
       - self.compressibility_factor().natural_logarithm()
   }
+
+  /// Enthalpy less that of the ideal gas at the same temperature, over R T.
+  pub fn enthalpy_departure(&self) -> T
+  {
+    self.temperature + self.density
+  }
+
+  /// Entropy less that of the ideal gas at the same temperature and pressure,
+  /// over R.
+  pub fn entropy_departure(&self) -> T
+  {
+    self.enthalpy_departure() - self.fugacity_coefficient_logarithm()
+  }
+
+  /// c_v less that of the ideal gas, over R.
+  pub fn isochoric_heat_capacity_departure(&self) -> T
+  {
+    -self.temperature_temperature
+  }
+
+  /// c_p less that of the ideal gas, over R.
+  pub fn isobaric_heat_capacity_departure(&self) -> T
+  {
+    let slope = self.pressure_temperature_slope();
+    slope * slope / self.pressure_density_slope() - T::one()
+      + self.isochoric_heat_capacity_departure()
+  }
 }
 
 /// An equation of state in the form of a residual Helmholtz energy.

@@ -546,15 +546,21 @@ mod tests
     // Cantera 3.2.0, model Peng-Robinson, one species of molar mass 31.998
     // g/mol with a = 149772.333 Pa m^6/kmol^2, b = 0.0198270914 m^3/kmol and
     // acentric factor 0.022177687, which follow from the constants below:
-    // density in kg/m^3 and enthalpy less that of the ideal gas in J/kg.
+    // density in kg/m^3, then enthalpy in J/kg, entropy, c_p and c_v in
+    // J/(kg K), each less that of the ideal gas at the same state.
     let fluid =
       PengRobinson::new(154.581, 5.043e6, 0.022_177_687, 0.0).unwrap();
     let mass = 0.031998;
-    for (temperature, pressure, density, departure) in [
-      (200.0, 1.0e7, 285.69251, -64905.1279),
-      (250.0, 3.0e7, 526.012817, -83758.0662),
-      (300.0, 8.0e7, 772.859673, -72084.8544),
-      (200.0, 5.0e5, 9.79921369, -2838.52425),
+    for (temperature, pressure, density, enthalpy, entropy, isobaric, isochoric)
+      in [
+      (200.0, 1.0e7, 285.69251, -64905.12787,
+        -232.422177, 912.244043, 59.0330925),
+      (250.0, 3.0e7, 526.012817, -83758.06617,
+        -248.2253642, 584.031681, 88.6758239),
+      (300.0, 8.0e7, 772.859673, -72084.85444,
+        -227.231398, 374.164103, 110.396624),
+      (200.0, 5.0e5, 9.79921369, -2838.52425,
+        -9.47251975, 21.8664932, 2.33278035),
     ]
     {
       let root = fluid.compressibility_roots(temperature, pressure)[0];
@@ -562,9 +568,17 @@ mod tests
       let molar = pressure / (root * thermal);
       assert!((molar * mass / density - 1.0).abs() < 2.0e-7);
       let products = fluid.products(temperature, molar);
-      let enthalpy = thermal * (products.temperature + products.density) / mass;
-      assert!((enthalpy / departure - 1.0).abs() < 2.0e-6,
-        "{temperature} {enthalpy}");
+      let constant = UNIVERSAL_GAS_CONSTANT_SI / mass;
+      for (found, expected) in [
+        (temperature * products.enthalpy_departure(), enthalpy),
+        (products.entropy_departure(), entropy),
+        (products.isobaric_heat_capacity_departure(), isobaric),
+        (products.isochoric_heat_capacity_departure(), isochoric),
+      ]
+      {
+        assert!((constant * found / expected - 1.0).abs() < 2.0e-6,
+          "{temperature} {} {expected}", constant * found);
+      }
     }
   }
 

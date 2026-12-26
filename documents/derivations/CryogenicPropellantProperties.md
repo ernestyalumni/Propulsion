@@ -181,6 +181,11 @@ g° = h° − Ts° + RT ln(p/p°). The difference is RT ln φ:
 
   ln φ = A00 + A01 − ln(1 + A01).
 
+**Departures** from the ideal gas at the same T and p, over R or RT:
+
+  (h − h°)/(RT) = A10 + A01,  (s − s_ideal)/R = (h − h°)/(RT) − ln φ,
+  (c_v − c_v°)/R = −A20,  (c_p − c_p°)/R = (1 + A01 − A11)²/(1 + 2A01 + A02) − 1 − A20.
+
 **Expansion.** κ_T = 1/(ρ̂ (∂p/∂ρ̂)_T) and α_p = κ_T (∂p/∂T)_ρ̂.
 
 **Stability.** A homogeneous state exists only where (∂p/∂ρ̂)_T > 0 and c_v > 0. The
@@ -364,14 +369,15 @@ alike, so
 The constant comes from one measured density, the saturated liquid at the normal
 boiling point: c = ṽ_PR(T_b, p_b) − 1/ρ̂′(T_b).
 
-| | T_b/K | ρ′/(kg/m³) | ω | m | b/(cm³/mol) | c/(cm³/mol) |
+| | ω | T_b/K | ρ̂′(T_b)/(mol/m³) | m | b/(cm³/mol) | c/(cm³/mol) |
 |---|---|---|---|---|---|---|
-| O₂ | 90.1878 | 1141.172 | 0.02218 | 0.4087 | 19.827 | −3.172 |
-| CH₄ | 111.6672 | 422.356 | 0.01142 | 0.3922 | 26.801 | −4.230 |
-| p-H₂ | 20.2713 | 70.828 | −0.2186 | 0.0246 | 16.570 | −5.652 |
+| O₂ | 0.022 177 687 | 90.187 808 | 35 662.966 207 | 0.4087 | 19.827 | −3.172 |
+| CH₄ | 0.011 418 311 | 111.667 205 | 26 326.811 491 | 0.3922 | 26.801 | −4.230 |
+| p-H₂ | −0.218 603 652 | 20.271 251 | 35 135.075 118 | 0.0246 | 16.570 | −5.652 |
 
-T_b, ρ′ and ω follow from the reference equations of §5. The cubic uses the exact gas
-constant R = 8.314 462 618 J/(mol K).
+The first three columns are the inputs, with all digits that the module uses, and
+p_b = 101 325 Pa. They follow from the reference equations of §5. The gas constant
+of the cubic is that of the library, R = 8.314 462 618 J/(mol K).
 
 ### 4.4 The cubic and its roots
 
@@ -456,14 +462,15 @@ the ideal-gas limit is a limit, not a state.
 | uncertainty of c_p | 2 % | 1 % | 1 % |
 | uncertainty of w | 1 % | 0.03 to 0.3 % | 0.5 % below 100 MPa |
 
-ρ̂_c of methane is 162.66 kg/m³ divided by M. **Each equation keeps the gas constant it
+ρ̂_c of methane is 162.66 kg/m³ divided by M, rounded as in the table; the rounded value is
+what the module (and CoolProp) uses, in the viscosity of §12.2 too. **Each equation keeps the gas constant it
 was fitted with.** Replacing it by the 2019 value would shift the pressure by up to
 1.5·10⁻⁵ for nothing.
 
 **Assumption F3.** Oxygen above 300 K and methane above 625 K are extrapolated. At
-these temperatures and up to 80 MPa the fluid is a moderately dense gas
-(ρ̂ below 1.7ρ̂_c for O₂ and 1.3ρ̂_c for CH₄), the ideal part is valid to 3000 K, and Peng–Robinson, which has the
-right second virial behavior, stays within 2 percent in density of the methane
+these temperatures and up to 80 MPa the fluid is a moderately dense gas (ρ̂ below 1.7ρ̂_c
+for O₂ and 1.3ρ̂_c for CH₄), the ideal part is valid to 3000 K, and Peng–Robinson, which
+has the right second virial behavior, stays within 2 percent in density of the methane
 equation from 300 K to 900 K (§13). Setzmann and Wagner report safe extrapolation
 far beyond their data. Decomposition of methane is not modeled.
 
@@ -596,8 +603,8 @@ So the module tells the phases apart up to
   T_s = (1 − g) T_c,  g = max(10⁻⁴, 100 ε^{2/3}),
 
 with ε the machine epsilon. In double precision g = 10⁻⁴, which is 0.003 K for hydrogen
-and 0.019 K for methane; Newton's method converged there at 280 temperatures for each
-of the six fluids. The second expression matters in single precision only
+and 0.019 K for methane; the saturation line was found at 280 temperatures between 10⁻⁴T_c
+and 0.014T_c below T_c for each fluid with either equation. The second expression matters in single precision only
 (g = 2.4·10⁻³): the pressure loop between the phases is as deep as θ^{3/2}, and closer to
 T_c rounding hides it. §7 says what happens between T_s and T_c.
 
@@ -631,8 +638,9 @@ by up to 14 percent in density.
 
 *Why each bracket holds exactly one root.* A stable homogeneous phase has
 (∂p/∂ρ̂)_T > 0, and p is monotonic from zero density to ρ̂″, and from ρ̂′ upward. Above
-T_c it is monotonic everywhere. ρ̂_low is a density where the pressure is certainly below p_c, so
-that the second case needs no saturation calculation, and which is close to ρ̂_c at T_c:
+T_c it is monotonic everywhere, but for the loop of oxygen just described. ρ̂_low is a
+density where the pressure is certainly below p_c, so that the second case needs no
+saturation calculation, and which is close to ρ̂_c at T_c:
 
 - cubic: ρ̂_low = 1/(xb − c), the critical volume. (∂p/∂T)_v > 0 there, so for T < T_c the
   pressure is below p_c, and from there to the liquid root the isotherm first falls
@@ -800,7 +808,7 @@ with t in °F and d the specific gravity at 60/60 °F. In SI, with 1 Btu/(lb °F
 J/(kg K) and t = 1.8T − 459.67:
 
   c₀(T) = k(0.181 148 5 + 0.000 81 T),  k = 4186.8/√d,
-  d = ρ₀(288.705 6 K)/999.016 = 0.8088 (999.016 kg/m³: water at 60 °F),
+  d = ρ₀(288.705 6 K)/999.016 = 0.808 793 4 (999.016 kg/m³: water at 60 °F),
   h₀ = k[0.181 148 5 (T − T₀) + 0.000 405 (T² − T₀²)],
   s₀ = k[0.181 148 5 ln(T/T₀) + 0.000 81 (T − T₀)],  T₀ = 298.15 K.
 
@@ -827,11 +835,38 @@ kJ/kg; Sutton prints 246. Humble's 2275 Pa at 344 K is 14 percent higher.
 
 ### 11.5 Range
 
-T from 250 K to 550 K, p from p_v(T) to 100 MPa. The measurements end at 470 K and 40 MPa.
-The authors expect the equation to hold to 100 MPa and 20 K beyond the measured
-temperatures. Compared with the densities of the NIST surrogate model in Table 10 of
-NISTIR 6646 (another batch) it is within 0.4 percent at 300 K, 0.9 at 450 K, 1.2 at 500 K
-and 2.8 percent at 550 K. RP-1 decomposes from about 650 K.
+T from 250 K to **490 K**, p from p_v(T) to 100 MPa. The measurements cover 270 to 470 K and
+end at 40 MPa. The authors advise against going more than 20 K beyond these temperatures;
+to higher pressures the equation of Tait may be extended at the cost of accuracy.
+Compared with the densities of the NIST surrogate model in Table 10 of NISTIR 6646 (another
+batch) it is within 0.4 percent at 300 K and 0.9 at 450 K.
+
+The limit matters more for the heat capacity than for the density, because
+(∂c_p/∂p)_T = −T v_TT, and the second derivative ν″ grows without bound as T → β₆ = 574 K,
+at every pressure alike. In a real liquid pressure suppresses it. From 540 K the equation
+gives c_v < 0 at 74 MPa, a liquid that cannot exist. (A first version of this module
+admitted 550 K and returned such states.) How far the range is sound shows in a comparison
+with *n*-dodecane, a similar liquid that has a reference equation (CoolProp 8.1.0). The
+table has the change from 1 MPa to p, as the ratio of the property at the two pressures, for
+the model and for *n*-dodecane:
+
+| T/K | p/MPa | c_p | c_v | w |
+|---|---|---|---|---|
+| 300 | 100 | 0.987, 0.995 | 0.997, 1.031 | 1.366, 1.345 |
+| 400 | 100 | 0.981, 0.979 | 1.004, 1.021 | 1.608, 1.592 |
+| 450 | 30 | 0.978, 0.979 | 0.992, 1.004 | 1.317, 1.329 |
+| 450 | 100 | 0.949, 0.970 | 0.958, 1.017 | 1.824, 1.795 |
+| 490 | 40 | 0.935, 0.967 | 0.919, 1.005 | 1.553, 1.556 |
+| 490 | 100 | 0.845, 0.960 | 0.786, 1.015 | 2.119, 2.031 |
+
+So in a pump, and up to 40 MPa in a cooling channel, c_p follows pressure within 3.4
+percent. Above 450 K and 40 MPa it is too low, at the corner of the range by 12 percent. The
+constructor refuses constants that give c_v ≤ 0 at one of the four corners
+(T_min or T_max, p₀ or p_max).
+
+For RP-1 in a hotter channel no sourced equation was found; it would need the surrogate
+mixture of NIST or a corresponding-states model on *n*-dodecane. RP-1 decomposes from about
+650 K.
 
 ## 12. Transport properties
 
@@ -885,7 +920,7 @@ Uncertainty 5 percent.
      + (0.513 + T_r^{−1.48})(1.653 650 300 856 ρ_r + 4.218 535 015 2 ρ_r²
        − 2.846 307 84 ρ_r³ + 0.775 32 ρ_r⁴) ] μPa s,
 
-with T_r = T/190.564 K and ρ_r = ρ/(162.66 kg/m³).
+with T_r = T/190.564 K and ρ_r = ρ̂/(10 139.128 mol/m³).
 
 a = 0.873 963, −0.117 213, 3.292 56·10⁻⁴, 0.026 509 1, −0.009 116 59, −0.001 650 50,
 0.001 788 860, −3.388 60·10⁻⁴.
@@ -929,6 +964,17 @@ C = −3.032 813 828 1, 16.918 880 086, −37.189 364 917, 41.288 861 858, −24
 
 Uncertainty: 2 percent, up to 11 percent near the critical point; 10 percent in the
 dilute gas below 130 K.
+
+**Above these ranges**, to 1000 K. The authors of the viscosity show that it extrapolates
+well to 1500 K. The conductivity above 700 K is extrapolated here, with two checks:
+
+- at 1 atm it is 1.2, 2.6 and 2.5 percent above the kinetic theory of Cantera 3.2.0
+  (transport data of GRI-Mech 3.0) at 700, 900 and 1000 K, after −3.8 percent at 300 K;
+- the factor by which pressure raises it, λ(T, p)/λ(T, 0), differs from that of the method of
+  Chung et al. at 900 K as it does at 600 K, where measurements support it: by −2.5 against
+  −4.3 percent at 300 bar, by −6.1 against −5.6 at 800 bar.
+
+**Estimate** from these: 5 percent at 900 K.
 
 ### 12.3 Hydrogen
 
@@ -1000,7 +1046,7 @@ root mean square 1.5 percent, worst 3.8. Against 44 points of an independent lab
 
 The method of Chung et al. (1988) needs only T_c, ρ_c, ω and M. A trial with it, not part
 of the module, gave errors against the correlations above of up to 38 percent for the
-viscosity of oxygen at 800 bar (90 K), 11 percent for methane, more than a factor of two for
+viscosity of oxygen at 800 bar (90 K), 12 percent for methane, more than a factor of two for
 hydrogen, and 22 percent for the conductivity of oxygen near the critical point. The
 dedicated correlations are no more work.
 
@@ -1074,8 +1120,9 @@ except hydrogen at 35 K and 30 kg/m³ (+1.5 percent, because the paper uses anot
 viscosity in the enhancement). Methane's conductivity agrees with the rounded values of
 Friend's Table A3 within 0.4 percent, and within 0.6 at 200 K and 5 MPa (§12.2).
 
-**RP-1.** Density against the authors' own table: 0.061 percent. The other properties: §11.3
-to §11.5 and §12.5.
+**RP-1.** Density against the authors' own table: 0.061 percent. Speed of sound against their
+measurement at 0.083 MPa: 2.4 percent low at 278 K, 0.4 at 343 K. The change of the heat
+capacity with pressure: §11.5. Transport: §12.5.
 
 ## 14. What is not modeled
 
@@ -1083,7 +1130,7 @@ to §11.5 and §12.5.
 - Pressurant gas dissolved in the liquid, and impurities.
 - Decomposition: methane at high temperature, RP-1 from about 650 K.
 - Metastable states: subcooled vapor, superheated liquid, supercooled liquid.
-- Freezing of RP-1; its range starts at 250 K.
+- Freezing of RP-1; its range starts at 250 K. RP-1 above 490 K (§11.5).
 - Transport and sound speed of a two-phase mixture, surface tension.
 - The non-classical behavior in the immediate neighborhood of the critical point.
 
@@ -1105,7 +1152,11 @@ All functions take and return SI units, pressures absolute, energies per kilogra
   s°/R, all from §3 with the datum of §3.2. Constructor: constant > 0, exponents not 0 or −1,
   level temperatures > 0, weight ≥ −1.
 - `ResidualProducts { value, density, density_density, temperature,
-  temperature_temperature, density_temperature }` = A00, A01, A02, A10, A20, A11.
+  temperature_temperature, density_temperature }` = A00, A01, A02, A10, A20, A11, with
+  `compressibility_factor()`, `pressure_density_slope()` = 1 + 2A01 + A02,
+  `pressure_temperature_slope()` = 1 + A01 − A11, `fugacity_coefficient_logarithm()`, and the
+  four departures of §2: `enthalpy_departure()`, `entropy_departure()`,
+  `isochoric_heat_capacity_departure()`, `isobaric_heat_capacity_departure()`.
 - A residual model has `gas_constant()`, `critical_temperature()`, `critical_pressure()`,
   `products(T, ρ̂)`, `pressure(T, ρ̂)`, `saturated_molar_densities(T)` → (liquid, vapor),
   `dense_side_molar_density(T)` = ρ̂_low and `highest_molar_density()` = ρ̂_max of §7.
@@ -1133,7 +1184,8 @@ All functions take and return SI units, pressures absolute, energies per kilogra
   it fails if the equation has no saturation line there.
 - `CompressedLiquid::new(constants)`: §11. The constants are β₄ to β₇, C, the three
   coefficients of B and the two of c₀ in powers of T in kelvin and in SI units, p₀, T₀, the
-  two of the vapor pressure, and the limits. B(T) and c₀(T) must be positive over the range.
+  two of the vapor pressure, and the limits. B(T) and c₀(T) must be positive over the range,
+and c_v at its four corners (§11.5).
   `state_at_enthalpy` and its companions search between the lowest temperature and the
   smaller of the highest and the boiling temperature 4545.5/(20.8146 − ln p).
 - `TransportProperties { dynamic_viscosity, thermal_conductivity }` in Pa s and W/(m K),
@@ -1163,8 +1215,8 @@ The inlet of `compress` is a `FluidState`, that of `heat` and both outlets are
 `cubic_methane()`, `cubic_parahydrogen()`, `rocket_propellant_1()`.
 
 In double precision, on an Apple M5, a `state` takes 3 to 6 μs and an inversion 20 to
-60 μs. In single precision all fluids can be constructed as well, and density and heat capacity
-keep five digits in the gas and in the liquid.
+60 μs. In single precision all fluids can be constructed as well; the density agrees within
+10⁻⁵ in gas and liquid, heat capacity and boiling temperature within 10⁻⁴.
 
 **Errors**: an invalid constant or argument; temperature or pressure outside the range of
 the fluid; solid (with the melting pressure); too close to the critical point; below the
@@ -1189,7 +1241,7 @@ wrong phase (`require`); no convergence.
 8. Equal p and g of the two saturated phases; Clausius and Clapeyron.
 9. The vapor pressure and the latent heat of the cubic do not depend on c; ω returns.
 10. The closed-form roots of the cubic against Brent; three roots between the spinodals
-    only.
+    only; density and departures against the Peng–Robinson model of Cantera 3.2.0.
 11. p_sat(T_sat(p)) = p; a state just above and just below p_sat has the expected phase.
 
 *Inversion and processes:*
@@ -1204,9 +1256,19 @@ wrong phase (`require`); no convergence.
 15. CoolProp 8.1.0 at tank, pump, channel, ullage and saturation states; the errors of the
     cubic within §13.
 16. The liquid enthalpies that CEA assigns (§3.2).
-17. The check values of the transport papers; for RP-1 the tables of Outcalt et al., the
-    measured speed of sound, and points of NISTIR 6646.
-18. Rejection: NaN, zero, negative and out-of-range input to every constructor and function.
+17. The check values of the transport papers; hot dilute methane against the kinetic theory
+    of Cantera; for RP-1 the tables of Outcalt et al., the measured speed of sound, and
+    points of NISTIR 6646.
+18. The change of c_p, c_v and w of RP-1 with pressure against *n*-dodecane (§11.5).
+
+*Attempts to break it:*
+
+19. A grid over the whole admitted range of all seven fluids: every state that is returned
+    has positive density, c_v, c_p − c_v, compressibility, speed of sound, viscosity and
+    conductivity, and nothing is refused except as solid or below the vapor pressure.
+20. Rejection: NaN, zero, negative and out-of-range input to every constructor and function;
+    limits for RP-1 at which its heat capacity turns negative.
+21. In single precision every fluid can be built and agrees with double precision.
 
 ## 17. Sources
 
