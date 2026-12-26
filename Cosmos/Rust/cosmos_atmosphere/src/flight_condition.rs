@@ -139,9 +139,8 @@ pub fn aerodynamic_angles<T: RealField>(
     // atan2(0, -0) is pi.
     angle_of_attack:
       if in_symmetry_plane == zero { zero } else { w.arctangent_2(u) },
-    sideslip:
-      if in_symmetry_plane == zero && v == zero { zero }
-      else { v.arctangent_2(in_symmetry_plane) },
+    // The second argument is never -0, so this is 0 when both are.
+    sideslip: v.arctangent_2(in_symmetry_plane),
   }
 }
 

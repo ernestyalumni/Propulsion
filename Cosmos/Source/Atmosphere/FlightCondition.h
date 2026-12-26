@@ -139,8 +139,8 @@ COSMOS_HOST_DEVICE AerodynamicAngles<Field> aerodynamic_angles(
   return AerodynamicAngles<Field> {
     // atan2(0, -0) is pi.
     in_symmetry_plane == zero ? zero : std::atan2(w, u),
-    in_symmetry_plane == zero && v == zero ?
-      zero : std::atan2(v, in_symmetry_plane)};
+    // The second argument is never -0, so this is 0 when both are.
+    std::atan2(v, in_symmetry_plane)};
 }
 
 /// The inverse: V (cos alpha cos beta, sin beta, sin alpha cos beta).

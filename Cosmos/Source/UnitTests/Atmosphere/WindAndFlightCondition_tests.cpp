@@ -1293,6 +1293,49 @@ TEST(FlightConditionTests, DynamicPressureIsHalfGammaPressureMachSquared)
   }
 }
 
+TEST(FlightConditionTests, SinglePrecisionFollowsDouble)
+{
+  // One step of a flight, as a kernel would do it, in both precisions. In
+  // single precision a position of 6.4e6 m is known to 0.5 m and the speed of
+  // the ground to 3e-5 m/s; everything else is good to a few units of 1.2e-7.
+  const auto step = []<typename Field>(const Field height, const int trial)
+  {
+    const auto real = [](const double x) { return static_cast<Field>(x); };
+    const Planet<Field> earth {Planet<Field>::earth()};
+    const GeodeticPosition<Field> place {real(0.45), real(-1.7), height};
+    const auto profile {kennedy_launch_wind<Field>(
+      WindPercentile::Ninety, real(4.0), real(0.0))};
+    const auto turbulence {
+      EarthTurbulence<Field>::create(TurbulenceSeverity::Severe, real(1.0))};
+    const HorizontalWind<Field> wind {profile.wind_at(height)};
+    const DrydenParameters<Field> at {turbulence.parameters_at(height)};
+    const Vector3<Field> relative {{real(80.0), real(-20.0), real(400.0)}};
+    const RandomStream stream {3u, static_cast<std::uint32_t>(trial), 0u};
+    const auto state {DrydenState<Field>::stationary(
+      turbulence_normals<Field>(stream, 0u)).advanced(
+        real(4.0), at.scale_lengths, turbulence_normals<Field>(stream, 1u))};
+    const Vector3<Field> gust {turbulence_velocity(wind, at, state, relative)};
+    const Vector3<Field> air {
+      local_to_inertial(place, add(wind.velocity(), gust))};
+    const Vector3<Field> position {position_from_geodetic(earth, place)};
+    return flight_condition_at_altitude(earth,
+      Standard::us_standard_atmosphere_1976<Field>(), height, air, position,
+      add(surface_frame_velocity(earth, position),
+        local_to_inertial(place, relative)));
+  };
+  int trial {0};
+  for (const double height : {30.0, 250.0, 700.0, 5.5e3, 27.0e3, 71.0e3})
+  {
+    const auto exact {step(height, trial)};
+    const auto rounded {step(static_cast<float>(height), trial)};
+    EXPECT_NEAR(rounded.airspeed, exact.airspeed, 5.0e-4) << height;
+    EXPECT_NEAR(rounded.mach / exact.mach, 1.0, 4.0e-6) << height;
+    EXPECT_NEAR(rounded.dynamic_pressure / exact.dynamic_pressure, 1.0, 1.0e-5)
+      << height;
+    ++trial;
+  }
+}
+
 TEST(FlightConditionTests, TheAnglesAreTwoRotations)
 {
   // The velocity is that of the nose turned by beta about +z and then by

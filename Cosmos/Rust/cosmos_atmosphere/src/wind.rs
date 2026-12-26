@@ -23,8 +23,8 @@ pub const MAXIMUM_WIND_ALTITUDES: usize = 32;
 pub const VON_KARMAN_CONSTANT: f64 = 0.4;
 /// Height of NASA's reference wind, 60 ft, m. NASA/TM-2008-215633 Eq. (2.1).
 pub const REFERENCE_WIND_HEIGHT: f64 = 18.3;
-/// The least peak wind at the reference height for which both of NASA's laws for
-/// the ground wind at Kennedy Space Center hold, m/s. NASA/TM-2008-215633,
+/// The least peak wind at the reference height for which both of NASA's laws
+/// for the ground wind at Kennedy Space Center hold, m/s. NASA/TM-2008-215633,
 /// p. 2-23, for the gust factor; p. 2-6 lets the peak wind go down to 2 m/s.
 pub const LEAST_KENNEDY_PEAK_WIND: f64 = 4.0;
 /// Peak wind at the reference height for launch at Kennedy Space Center, m/s:
@@ -1224,7 +1224,8 @@ mod tests
     let (speed, height, roughness): (f64, f64, f64) = (8.0, 10.0, 0.03);
     let layer = LogarithmicSurfaceLayer::new(speed, height, roughness).unwrap();
     assert_close(layer.mean_speed(height), speed, 1.0e-14);
-    for z in [roughness, 0.0, -5.0]
+    // Between the ground and the roughness length the logarithm is negative.
+    for z in [roughness, 0.5 * roughness, 0.0, -5.0]
     {
       assert_eq!(layer.mean_speed(z), 0.0);
     }
@@ -1286,6 +1287,26 @@ mod tests
     };
     check(KENNEDY_LAUNCH_PEAK_WIND, &launch);
     check(24.2, &pad);
+  }
+
+  #[test]
+  fn the_gust_factor_is_that_of_nasa_down_to_weak_winds()
+  {
+    // NASA/TM-2008-215633, Table 2-25, p. 2-23: for hourly peak winds of 9, 18
+    // and 25 knots at 18.3 m. The terms in exp(-0.2 u) fade above that, so a
+    // launch wind does not test them. The speeds are printed to 0.01 m/s.
+    let heights = [10.0, 18.3, 30.5, 61.0, 91.4, 121.9, 152.4];
+    for (reference, factors) in [
+      (4.63, [1.868, 1.812, 1.767, 1.710, 1.679, 1.658, 1.642]),
+      (9.27, [1.676, 1.594, 1.532, 1.459, 1.421, 1.395, 1.377]),
+      (12.90, [1.634, 1.545, 1.480, 1.403, 1.365, 1.339, 1.321])]
+    {
+      let wind = KennedySurfaceWind::new(reference).unwrap();
+      for (height, factor) in heights.iter().zip(factors)
+      {
+        assert_close(wind.gust_factor(*height), factor, 1.5e-3);
+      }
+    }
   }
 
   #[test]

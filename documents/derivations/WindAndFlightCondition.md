@@ -258,6 +258,8 @@ limit has a reason that the formula shows: p changes sign at
 `5 ln(0.435/0.283) = 2.15 m/s`, and below it gusts would grow with height
 relative to the mean. Peak and mean both go to zero at the ground.
 
+G is fitted at Kennedy. For other sites G08 p. 2-23 takes 1.4 at every height.
+
 ### 3.5 From the ground to the table
 
 G08 section 2.4.5.3, p. 2-138, joins the two. With `z_s = 150 m`, `z_c = 300 m`,
@@ -541,6 +543,20 @@ A stationary start is `z1 = eta1`, `z2 = (eta1 + eta2)/2`.
 
 As a grows the factor tends to (1, 1/2, 1/2), which is that start.
 
+**Its spectrum.** The samples of a component have the correlations
+`exp(-|k| a)` and `(1 - |k| a/2) exp(-|k| a)` at a lag of k steps. The first
+series sums to a closed form, and the second is the first plus `a/2` times its
+derivative by a. Per sample and per radian of the phase theta from step to step,
+over both signs and times 2 pi:
+
+```text
+longitudinal  S = sinh a / (cosh a - cos theta)
+transverse    S + (a/2) (1 - cosh a cos theta) / (cosh a - cos theta)^2
+```
+
+These are the densities of section 5.3 folded about half the sampling rate, with
+all the folds summed at once.
+
 ### 5.6 The covariance without cancellation
 
 For a small step `Q11 = 2a`, `Q12 = a^2`, `Q22 = 2a^3/3` to leading order. The
@@ -804,13 +820,20 @@ and loses digits near 90 degrees. The second is equal to it, needs no airspeed
 and is exact to rounding everywhere. alpha runs over the full circle, which a
 vehicle that falls on its belly and lands on its tail needs.
 
-At zero airspeed both angles are 0. That must be asked for: `atan2(0, -0)` is
-pi, and a subtraction can leave -0.
+At zero airspeed both angles are 0. For alpha that must be asked for:
+`atan2(0, -0)` is pi, and a subtraction can leave -0. The second argument of
+beta is a square root and never -0.
 
 ## 7. Comparisons
 
 - **DSNE Table 3.2.5-3** (severe gusts, 25 altitudes by 10 half-widths): section
-  4.2, worst difference 0.005 m/s.
+  4.2, worst difference 0.005 m/s. **Table 3.2.5-1** (moderate gusts, the same
+  altitudes and half-widths) from the moderate column: worst 0.005 m/s too, over
+  another 250 numbers (separate script). So DSNE's gusts confirm the horizontal
+  intensities of both classes and the horizontal scale lengths from 1 to 90 km.
+- **G08 Table 2-25**, p. 2-23 (gust factors from 10 to 152 m): 21 values at 4.63,
+  9.27 and 12.90 m/s within 0.0015. In weak wind the terms in `exp(-0.2 u_r)`
+  count, which the launch wind hardly feels.
 - **DSNE Tables 3.2.1-1, 3.2.1-2** (launch, 10 to 270 m) and **3.1.3-1,
   3.1.3-2** (three pad cases, 10 to 150 m): the laws of section 3.4 give the 64
   numbers to 0.09 m/s. All are printed to one decimal, the reference speed too.
@@ -903,6 +926,24 @@ pi, and a subtraction can leave -0.
 27. All parts together: a climb at speed C through a mean wind W and turbulence
     has the mean square airspeed `C^2 + W^2 + sum sigma_i^2`, and the square
     scatters by `2 V sqrt(sum n_i^2 sigma_i^2)`.
+
+*The C++ tests reach the same truths by other routes.*
+28. The generator again with 16-bit halves. Kolmogorov's test of the uniform and
+    normal laws, along steps and along trajectories, and the chi-square law of
+    the six numbers of a step.
+29. A balloon that drifts with the wind: its path from the radii of curvature of
+    the ellipsoid, its velocity by differences, and then its airspeed is zero.
+30. F and Q by Runge-Kutta from their differential equations.
+31. The transfer function of the filter against the closed spectra of section
+    5.5, to 1e-9 from theta = 1e-4 to pi.
+32. An ensemble in 40,000 directions: the products of the velocities at the two
+    ends of a path form the isotropic tensor. A fall from 90 km to the ground
+    keeps the variance of every height.
+33. `rho V^2/2 = gamma p M^2/2`. The two angles as two rotations. A fall on the
+    belly has alpha = 90 degrees, and a wind from the side of +y positive beta.
+
+*Golden vectors.* Seven tables from the C++ headers, 961 rows. They meet every
+number that either language types out from a source.
 
 ## 10. What is not modelled
 
