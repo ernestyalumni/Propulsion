@@ -10,7 +10,19 @@ use cosmos_dynamics::attitude_control::AttitudeControlError;
 use cosmos_dynamics::flexible_body::FlexibleBodyError;
 use cosmos_dynamics::propellant_slosh::PropellantSloshError;
 
+pub mod bending_moment;
+pub mod control;
+pub mod dispersions;
+pub mod effectors;
+pub mod environment;
+pub mod loads;
+pub mod mass_properties;
+pub mod phase;
+pub mod record;
 pub mod section_load;
+pub mod separation;
+pub mod state;
+pub mod step;
 pub mod surface_actuator;
 pub mod tank;
 pub mod vehicle;
@@ -19,7 +31,19 @@ pub mod vehicle_shapes;
 #[cfg(test)]
 mod tests;
 
+pub use control::{AttitudeController, EffectorSettings, FlightCommand};
+pub use dispersions::{
+  EngineFailure, FlightDispersions, NavigationErrors, ENGINE_FAILURE_CAPACITY,
+};
+pub use environment::{AltitudeGust, FlightEnvironment, TurbulenceModel};
+pub use mass_properties::{mass_properties, MassProperties};
+pub use phase::{fly_phase, PhaseSettings, PhaseStatus};
+pub use record::{
+  FlightRecorder, FlightSample, FlightSummary, NoRecorder, Peak, TimeHistory,
+};
 pub use section_load::{section_load, SectionMotion};
+pub use separation::{separate, SeparatedPart, SeparationError};
+pub use state::{FeedSelection, VehicleState, FILTER_CAPACITY};
 pub use surface_actuator::SurfaceActuator;
 pub use tank::{
   FlightTank, SloshCoordinates, TankKnot, TankKnotParts, TankParts,

@@ -18,12 +18,15 @@ use cosmos_dynamics::flexible_body::{
 use cosmos_dynamics::gimbal::{GimbalActuator, GimbalAngles};
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::Vector3;
-use cosmos_propulsion::liquid_engine::flight_engine::FlightEngine;
+use cosmos_propulsion::liquid_engine::flight_engine::{
+  engine_output, FlightEngine,
+};
 
 use super::surface_actuator::SurfaceActuator;
 use super::tank::{FlightTank, TankParts};
 use super::vehicle_shapes::VehicleShapes;
 use super::FlightVehicleError;
+use crate::guidance::engine_capability::EngineCapability;
 
 /// Most tanks of one vehicle, header tanks included.
 pub const TANK_CAPACITY: usize = 6;
@@ -185,6 +188,9 @@ pub struct EndFaceSection<T, const N: usize>
   pub section: BeamSection<T, N>,
   /// The engine section that fires through the face.
   pub engine_section: Option<usize>,
+  /// How many strips have their middle behind the face. Its axial load goes
+  /// through all of them.
+  pub strips_behind: usize,
 }
 
 /// A flap or fin with the shapes where it is attached.
@@ -194,6 +200,8 @@ pub struct SurfaceSection<T: RealField, const N: usize>
   pub geometry: ControlSurfaceGeometry<T>,
   pub actuator: SurfaceActuator<T>,
   pub section: BeamSection<T, N>,
+  /// How many strips have their middle behind the attachment.
+  pub strips_behind: usize,
 }
 
 /// The outer surface in the arrangement a step reads.
@@ -292,6 +300,17 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
     parts: &FlightVehicleParts<T, N>,
     shapes: &impl VehicleShapes<T, N>) -> Result<Self, FlightVehicleError>
   {
+    let vehicle = Self::arrange(parts, shapes)?;
+    vehicle.check_mass_matrix(true)?;
+    vehicle.check_mass_matrix(false)?;
+    Ok(vehicle)
+  }
+
+  /// All of [`FlightVehicle::new`] but the check of the mass matrix.
+  pub(super) fn arrange(
+    parts: &FlightVehicleParts<T, N>,
+    shapes: &impl VehicleShapes<T, N>) -> Result<Self, FlightVehicleError>
+  {
     let zero = T::zero();
     let section_at = |station: T| {
       if !station.is_finite()
@@ -366,7 +385,7 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
       None => sensor_section,
     };
 
-    let vehicle = Self
+    Ok(Self
     {
       structure: parts.structure.clone(),
       structure_integrals: ShapeIntegrals::from_particles(&parts.structure),
@@ -381,10 +400,31 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
       jet_section,
       sensor_section,
       load_stations,
-    };
-    vehicle.check_mass_matrix(true)?;
-    vehicle.check_mass_matrix(false)?;
-    Ok(vehicle)
+    })
+  }
+
+  /// The engines that `burns` marks, added up for a guidance law: thrust in
+  /// vacuum, exit area and flow at the design chamber pressure, and the range of
+  /// throttle that all of them have. None if there are none.
+  pub fn engine_capability(
+    &self,
+    burns: &[bool; ENGINE_CAPACITY]) -> Option<EngineCapability<T>>
+  {
+    let zero = T::zero();
+    let mut total: Option<[T; 5]> = None;
+    for (installed, _) in self.engines.iter().zip(burns).filter(|(_, &on)| on)
+    {
+      let engine = &installed.engine;
+      let output = engine_output(engine, engine.design_chamber_pressure, zero);
+      let [thrust, area, flow, least, most] = total.unwrap_or(
+        [zero, zero, zero, engine.minimum_throttle, engine.maximum_throttle]);
+      total = Some([
+        thrust + output.thrust, area + engine.exit_area,
+        flow + output.mass_flow, least.maximum(engine.minimum_throttle),
+        most.minimum(engine.maximum_throttle)]);
+    }
+    let [thrust, area, flow, least, most] = total?;
+    EngineCapability::new(thrust, area, flow, least, most).ok()
   }
 
   /// Propellant that fills every tank to its last knot, kg.
@@ -611,6 +651,9 @@ fn arrange_aerodynamics<T: RealField, const N: usize>(
     });
   }
 
+  let strips_behind = |station: T| {
+    parts.strips.iter().filter(|strip| strip.station < station).count()
+  };
   let end_faces = parts.end_faces.iter()
     .map(|installation| {
       let engine_section = match installation.engine_station
@@ -625,6 +668,7 @@ fn arrange_aerodynamics<T: RealField, const N: usize>(
         face: installation.face,
         section: section_at(installation.face.station)?,
         engine_section,
+        strips_behind: strips_behind(installation.face.station),
       })
     })
     .collect::<Result<Vec<_>, FlightVehicleError>>()?;
@@ -639,6 +683,7 @@ fn arrange_aerodynamics<T: RealField, const N: usize>(
         geometry: surface.geometry,
         actuator: surface.actuator,
         section: section_at(surface.attachment_station)?,
+        strips_behind: strips_behind(surface.attachment_station),
       })
     })
     .collect::<Result<Vec<_>, FlightVehicleError>>()?;

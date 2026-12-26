@@ -92,6 +92,10 @@ pub struct TankKnot<T, const N: usize>
   pub slosh_moment: T,
   /// `m_s Lambda`, kg/m: the spring constant per unit axial acceleration.
   pub slosh_stiffness_per_acceleration: T,
+  /// `m_s max(Lambda, 1/R)`, kg/m: the same for liquid that is held because it
+  /// is outside the range of the slosh model, equation (4.7). Held sideways, it
+  /// rests no farther from the axis than the wall.
+  pub holding_stiffness_per_acceleration: T,
   /// `2 m_s zeta_v sqrt(Lambda) a^(1/4)`: damping by viscosity per
   /// `a^(1/4)`, equation (4.8) of the note.
   pub viscous_damping: T,
@@ -341,6 +345,8 @@ impl<T: RealField, const N: usize> TankKnot<T, N>
       slosh_mass,
       slosh_moment: slosh_mass * particles[2].position[0],
       slosh_stiffness_per_acceleration: slosh_mass * reciprocal_length,
+      holding_stiffness_per_acceleration: slosh_mass
+        * reciprocal_length.maximum(T::one() / parts.geometry.radius),
       viscous_damping: per_root * mode.viscous_damping_factor
         * slosh.viscous_group_coefficient,
       baffle_damping: per_root * knot.baffle_damping_ratio,

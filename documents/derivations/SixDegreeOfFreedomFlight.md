@@ -356,8 +356,11 @@ the true gain in velocity is ∫1/m dt. The expansion about the middle leaves
 
 - (7.6) ∫₀ʰ dt/m − h/m_½ = (h³/24)(1/m)″ = (h/m_½)(ṁh/m)²/12.
 
-A relative error of (ṁh/m)²/12: 5·10⁻⁹ for ṁ/m = 5·10⁻³ 1/s and h = 0.05 s. Formally the
-order is two, with this coefficient. Tables of the atmosphere and of coefficients are
+A relative error of (ṁh/m)²/12: 5·10⁻⁹ for ṁ/m = 5·10⁻³ 1/s and h = 0.05 s. In position the
+acceleration a(t) = a_½ + a′(t − h/2) gives −a′h³/12 per step that the step does not see, so
+the path is too long by h²/12 times the change of the acceleration, less the integral of
+the lost speed: 2 mm for a change of 10 m/s² at h = 0.05 s. Formally the order is two, with
+these coefficients. Tables of the atmosphere and of coefficients are
 piecewise: at a knot the order drops for one step.
 
 **With control.** The command of period k uses the state at its start. Refining h at fixed Δ
