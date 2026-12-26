@@ -825,9 +825,9 @@ fn half_the_step_reaches_the_same_orbit()
   println!("bending {:e} {:e}", coarse.flight.stack_summary.bending_moment.value,
     fine.flight.stack_summary.bending_moment.value);
   assert!(shortcomings(&fine).is_empty());
-  // One control period of the cut-off, and its propellant: 2.7 t/s.
+  // One control period of the cut-off, and its propellant: 3.1 t/s.
   assert_near(a.time, b.time, 0.021, "time");
-  assert_near(a.mass, b.mass, 60.0, "mass");
+  assert_near(a.mass, b.mass, 62.0, "mass");
   let bending = |flown: &Flown| flown.flight.stack_summary.bending_moment.value;
   assert_near(bending(coarse), bending(&fine), 0.01 * bending(&fine), "bending");
 }
