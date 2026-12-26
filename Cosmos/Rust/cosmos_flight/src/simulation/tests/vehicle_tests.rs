@@ -241,3 +241,27 @@ fn refuses_parts_that_do_not_fit()
       "case {index}");
   }
 }
+
+/// What guidance knows of the engines is what the loads make of them: thrust in
+/// vacuum and flow of those that burn, throttles that all of them have.
+#[test]
+fn the_capability_of_the_engines_is_their_sum()
+{
+  let mut parts = complete_parts();
+  let other = &mut parts.engines[1].engine;
+  other.minimum_throttle = 0.5;
+  other.maximum_throttle = 0.9;
+  let vehicle = FlightVehicle::new(&parts, &beam()).unwrap();
+  let mut burns = [false; 40];
+  assert!(vehicle.engine_capability(&burns).is_none());
+  burns[..2].copy_from_slice(&[true; 2]);
+  let total = vehicle.engine_capability(&burns).unwrap();
+  let engine = &vehicle.engines[0].engine;
+  // C_F p_c A_t and p_c A_t/c*.
+  let thrust = engine.vacuum_thrust_coefficient * 1.0e7 * 0.056;
+  assert!(close(total.vacuum_thrust, 2.0 * thrust, 1.0e-12));
+  assert!(close(total.mass_flow, 2.0 * 1.0e7 * 0.056 / 1800.0, 1.0e-12));
+  assert!(close(total.exit_area, 2.2, 1.0e-12));
+  assert_eq!(total.minimum_throttle, 0.5);
+  assert_eq!(total.maximum_throttle, 0.9);
+}
