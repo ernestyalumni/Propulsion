@@ -445,7 +445,7 @@ void emit_brent()
       print_root(each.name, each.f, each.lower, each.upper, tolerance);
     }
   }
-  // Found by a random search: the number of evaluations of one or the other
+  // Found by a random search: the number of evaluations of one of the three
   // changes with every detail of the choice between a step along the inverse
   // parabola and one to the middle.
   const PiecewiseLinear<double> uneven_table {
@@ -465,6 +465,15 @@ void emit_brent()
     [&coarse_table](const double x) { return coarse_table.value(x); },
     -3.0,
     8.0,
+    0.5);
+  const PiecewiseLinear<double> flat_table {
+    {-5.0, 4.0, 7.0, 14.0, 15.0},
+    {-4.0, -2.0, 0.001, 0.001, 4.0}};
+  print_root(
+    "flat_table",
+    [&flat_table](const double x) { return flat_table.value(x); },
+    -5.0,
+    15.0,
     0.5);
 }
 

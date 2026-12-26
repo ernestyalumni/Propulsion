@@ -96,6 +96,10 @@ mod tests
     {
       assert_eq!(table.value(x), y);
     }
+    // Also at the end, where 1e16 + (1 - 1e16) is not 1.
+    let falling =
+      PiecewiseLinear::new(vec![0.0, 1.0], vec![1.0e16, 1.0]).unwrap();
+    assert_eq!(falling.value(1.0), 1.0);
     assert!((table.value(0.5) - 0.05).abs() <= 1.0e-16);
     for x in [0.0, -1.0e300, f64::NEG_INFINITY]
     {

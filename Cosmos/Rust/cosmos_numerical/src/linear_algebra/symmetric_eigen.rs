@@ -739,6 +739,16 @@ mod tests
           "mode {k}, mass {}: {actual} {expected}", position[i]);
       }
     }
+    // The rotations give the vector (0, 1, 1) of the value 3 as round-off and
+    // two negative numbers.
+    let turned = symmetric_eigen_decomposition(
+      &matrix([[0.0, -1.0, 1.0], [-1.0, 0.0, 3.0], [1.0, 3.0, 0.0]])).unwrap();
+    assert!((turned.values[2] - 3.0).abs() <= 12.0 * 3.0 * EPSILON);
+    for i in [1, 2]
+    {
+      let component = turned.vectors.get(i, 2);
+      assert!((component - 0.5_f64.sqrt()).abs() <= 16.0 * EPSILON);
+    }
   }
 
   #[test]

@@ -278,7 +278,7 @@ positive direction, which is Wie's choice: `φ_i(0) = 2 > 0` for every mode in
 fails here: an antisymmetric mode has two largest components of opposite sign,
 equal up to round-off, and two compilers may choose differently.
 
-Two warnings for callers:
+Three warnings for callers:
 
 - **Repeated eigenvalue.** Only the subspace is determined, not the vectors in
   it. The double zero of a free beam comes back as some M-orthonormal pair.
@@ -288,6 +288,10 @@ Two warnings for callers:
   −1. Wie's inertia example (printed p. 358) has axes `(2,0,1)/√5`, `(0,1,0)`,
   `(−1,0,2)/√5`. The rule turns the third into `(1,0,−2)/√5`, and the set
   becomes left-handed. Negate one column before using `V` as a rotation.
+- **Mixed units.** The rule compares components as numbers, a deflection in
+  metres with a slope in radians. A common unit for all coordinates cancels. If
+  only some of them change their unit, another component may decide and the sign
+  may turn; with components of comparable size that takes a factor of `1/√ε`.
 
 ### 4.7 Accuracy
 
@@ -890,7 +894,11 @@ their own units), `residual_norm` `‖ρ‖∞`, `step_norm` `‖σ‖∞` of th
     diagonal `∓10³⁰⁸` with coupling `10³⁰⁷` has `λ = ∓10³⁰⁸ √1.01`.
 
 **Roots.**
-11. Error within `tolerance + 4ε|x|` on functions with known roots.
+11. Error within `tolerance + 4ε|x|` on functions with known roots. Each point
+    asked for is the one that follows from the definitions: Lagrange's formula
+    of 5.1 and the distances of 5.2. The parabola `x = (1 + y)²` is solved by its
+    first three points, and a jump from −1 to 1 by halving down to the bracket
+    of 5.3.
 12. Functions that defeat secant steps: `x⁹`, the sigmoid
     `tanh(10⁶(x − 0.3)) + 0.9`, and `x e^{−1/x²}`, flat to all orders at its root.
     False position is still far from the root after the evaluations Brent's
@@ -902,7 +910,10 @@ their own units), `residual_norm` `‖ρ‖∞`, `step_norm` `‖σ‖∞` of th
     leaves its domain; an unknown that starts at 0. Equations without a root end
     with an error: `x² + 1`, and `1/x`, whose full step from `10⁻⁹` is short
     (6.5). `ln(x/10⁻¹²)` from `10⁻⁹`, where the step is as short, must still
-    reach its root.
+    reach its root. With `J = −1` and `F = 1` at the start 0 the points asked for
+    are the fractions `λ` themselves, so values given one after the other show
+    every rule of 6.3 to 6.5: the two sides of the bound for `g`, the vertex of
+    the parabola, the limit 0.1, the halving, the end at `ε`.
 14. Unit change by `2^k` with the scale: the same scaled iterates, bit for bit.
 15. A heated duct against its closed form (below), by differences and with its
     derivatives in physical units.
@@ -913,7 +924,9 @@ their own units), `residual_norm` `‖ρ‖∞`, `step_norm` `‖σ‖∞` of th
 18. Monotone cubic: monotone data give a monotone curve for random and for
     step-like data, where the unlimited cubic overshoots; third order on a
     smooth function; a parabola exactly, on unequal intervals; the derivative is
-    continuous; mirror symmetry; a table that is too steep is refused.
+    continuous; mirror symmetry; a table that is too steep is refused. Turns
+    and plateaus of random steps are those of the curve, whose slope integrates
+    to its values.
 19. Bilinear reproduces `a + bx + cy + dxy`; the transposed table agrees.
 20. `FixedTable` equals `PiecewiseLinear` bit for bit.
 
@@ -962,7 +975,7 @@ digits, and the `golden_tests.rs` of each Rust directory compute them again. The
 tables carry their inputs. Both languages use the same correctly rounded
 operations `+ − × ÷ √`; only `sin`, `cos`, `exp`, `ln`, `tanh` and `arctan` come
 from a library. With contraction switched off, equal operations in equal order
-give equal numbers, and they do: the 1744 rows agree in every bit, although the
+give equal numbers, and they do: the 1745 rows agree in every bit, although the
 C++ was written from this note and not from the Rust. The tolerances are for the
 day when one side is rearranged, or runs with another library.
 
@@ -986,7 +999,7 @@ given here for the first three tables, and uses at most 26 % of one.
 | `cholesky` | `[[4,−2,1],[−2,4,−2],[1,−2,4]]` (`κ = 6`); the mass matrix of one beam element (`κ = 1295`) | the matrix, `lower`, the solution for `b = (1, 2, …)`, `Lb`, `log_determinant` | `4nκε` of the largest entry |
 | `lu` | the same two; `[[0,1],[1,1]]` (`κ = 4`); `[[2,1,1],[−2,1,0],[2,−1,4]]`, whose candidates for a pivot are of equal size (`κ = 7`); the 6 × 6 Hilbert matrix (`κ = 29070279`) | the matrix, `lower`, `upper`, `permutation`, the solution for `b = (1, 2, …)`, `determinant` | the same; the permutation equal |
 | `symmetric_eigen` | tests 4 (`n = 7`), 6 (node, `n = 9`), 7 (`n = 5`, both masses), 8 (1 and 8 elements); Wie's inertia matrix; `[[2,1,1],[1,2,1],[1,1,2]]` with the values 1, 1, 4 | the matrices, values, vectors, sweeps | values `4nε λ_max`; vectors that over the gap; for a repeated value the projector, twice that |
-| `brent` | `x³ − 2` on `[0, 2]`, `cos x` on `[0, 3]`, `e^{x−1} − 1` on `[−4, 1.5]`, `(x + 3)(x − 1)²` on `[−4, 4/3]`, the three functions of test 12 on `[−1, 4]`; tolerances 10⁻⁸ and, for four of them, 0. Two tables, linear between the knots: `(0, 6, 9, 15, 21)` with `(−0.1, −60, 0.008, 3, 0.03)` to 10⁻⁸, and `(−3, −2, 1, 8)` with `(−1000, −4, 1, 1000)` to 0.5. A random search found them: one or the other needs another number of evaluations as soon as a detail of 5.3 or 5.4 is changed | function, interval, tolerance, root, evaluations | a hundredth of the tolerance plus `8ε` of the root |
+| `brent` | `x³ − 2` on `[0, 2]`, `cos x` on `[0, 3]`, `e^{x−1} − 1` on `[−4, 1.5]`, `(x + 3)(x − 1)²` on `[−4, 4/3]`, the three functions of test 12 on `[−1, 4]`; tolerances 10⁻⁸ and, for four of them, 0. Three tables, linear between the knots: `(0, 6, 9, 15, 21)` with `(−0.1, −60, 0.008, 3, 0.03)` to 10⁻⁸, and to 0.5 `(−3, −2, 1, 8)` with `(−1000, −4, 1, 1000)` and `(−5, 4, 7, 14, 15)` with `(−4, −2, 0.001, 0.001, 4)`. A random search found them: one of the three needs another number of evaluations as soon as a detail of 5.3 or 5.4 is changed | function, interval, tolerance, root, evaluations | a hundredth of the tolerance plus `8ε` of the root |
 | `newton` | differences, working precision, unit scales: `x² − 2` from 1, `arctan x` from 1.5 and 10, `x/√(1 + x²)` from 10 and −10³, `x³ − 1` from 0.1, `ln x` from 10, `cos x − x` from 0; the heated duct from the inlet state | case, start, scales, solution, `iterations`, `evaluations` | 10⁻¹⁴ of the value or of its scale |
 | `failure` | thirteen inputs without an answer: dependent rows, an indefinite matrix and mass, no change of sign, a gap in the domain, too few steps, a start that is NaN or outside the domain, an infinite derivative, two equations that contradict each other, `x² + 1`, `abs(x) + 1` | problem, kind of error, its fields | kind, place and counts equal; estimates `4√ε` |
 | `interpolation` | knots `(0, 1, 1.1, 3, 3.5, 9)`, values `(0, 0.1, 5.1, 5.2, 80, 80.1)`, where the limiter acts and both end slopes are 0; knots `(−0.5, 1, 2.5, 4.5, 8)`, values `(1, 2, 2.5, 1.5, −3)`, where neither happens; the knots, `±10³⁰⁰`, and `x` from −1 to 10 in steps of 0.1 | `x`, linear, its slope, fixed, cubic, its slope | `8ε` of the largest value, `32ε` of the steepest secant |

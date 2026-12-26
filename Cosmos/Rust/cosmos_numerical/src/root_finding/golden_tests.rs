@@ -69,6 +69,9 @@ fn brent_agrees_with_the_cpp()
       "coarse_table" => |x| PiecewiseLinear::new(
         vec![-3.0, -2.0, 1.0, 8.0],
         vec![-1000.0, -4.0, 1.0, 1000.0]).unwrap().value(x),
+      "flat_table" => |x| PiecewiseLinear::new(
+        vec![-5.0, 4.0, 7.0, 14.0, 15.0],
+        vec![-4.0, -2.0, 0.001, 0.001, 4.0]).unwrap().value(x),
       name => panic!("{name} is not a function of the table"),
     };
     let (lower, upper) = (number(row[1]), number(row[2]));
@@ -82,8 +85,8 @@ fn brent_agrees_with_the_cpp()
     let allowed = 0.01 * tolerance + 8.0 * f64::EPSILON * golden.abs();
     worst.check(root, golden, allowed, &context);
   }
-  assert_eq!(rows(BRENT).count(), 13);
-  println!("brent: 13 rows, {} of the tolerance used", worst.0);
+  assert_eq!(rows(BRENT).count(), 14);
+  println!("brent: 14 rows, {} of the tolerance used", worst.0);
 }
 
 #[test]

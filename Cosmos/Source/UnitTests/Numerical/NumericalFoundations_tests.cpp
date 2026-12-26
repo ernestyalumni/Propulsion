@@ -1081,6 +1081,13 @@ TEST(SymmetricEigenTests, EveryVectorObeysTheSignRule)
     EXPECT_NEAR(modes.vectors.get(0, mode), 0.0, 1.0e-14);
     EXPECT_GT(modes.vectors.get(1, mode), 0.1);
   }
+  // The rotations give the vector (0, 1, 1) of the value 3 as round-off and two
+  // negative numbers.
+  const auto turned = symmetric_eigen_decomposition(
+    Matrix::from_rows({{0.0, -1.0, 1.0}, {-1.0, 0.0, 3.0}, {1.0, 3.0, 0.0}}));
+  EXPECT_NEAR(turned.values[2], 3.0, 16.0 * epsilon);
+  EXPECT_NEAR(turned.vectors.get(1, 2), std::sqrt(0.5), 16.0 * epsilon);
+  EXPECT_NEAR(turned.vectors.get(2, 2), std::sqrt(0.5), 16.0 * epsilon);
 }
 
 TEST(SymmetricEigenTests, NumbersNextToTheLargestAndTheSmallest)
@@ -1141,17 +1148,23 @@ TEST(SymmetricEigenTests, WhatIsNotAnEigenproblemIsRefused)
     EXPECT_EQ(error.pivot().pivot_value, 0.0);
   }
   // A mass below zero is no lack of symmetry.
-  try
+  for (const int place : {0, 1})
   {
-    generalized_symmetric_eigen_decomposition(
-      good,
-      Matrix::from_rows({{-4.0, 0.0}, {0.0, 1.0}}));
-    FAIL() << "a negative mass was accepted";
-  }
-  catch (const MassNotPositiveDefinite<double>& error)
-  {
-    EXPECT_EQ(error.pivot().pivot_index, 0);
-    EXPECT_EQ(error.pivot().pivot_value, -4.0);
+    Matrix mass {Matrix::identity(2)};
+    mass.set(
+      static_cast<std::size_t>(place),
+      static_cast<std::size_t>(place),
+      -4.0);
+    try
+    {
+      generalized_symmetric_eigen_decomposition(good, mass);
+      FAIL() << "a negative mass was accepted";
+    }
+    catch (const MassNotPositiveDefinite<double>& error)
+    {
+      EXPECT_EQ(error.pivot().pivot_index, place);
+      EXPECT_EQ(error.pivot().pivot_value, -4.0);
+    }
   }
   // The asymmetry is judged in the unit of each entry, the root of the product
   // of the two diagonal ones: 1e-6 of it is a mistake and 1e-9 round-off,
@@ -1379,23 +1392,31 @@ TEST(BracketedRootTests, EveryPointFollowsFromTheDefinitions)
     double upper;
     double tolerance;
   };
-  // The two tables are those of the golden vectors.
+  // The three tables are those of the golden vectors.
   const PiecewiseLinear<double> uneven {
     {0.0, 6.0, 9.0, 15.0, 21.0},
     {-0.1, -60.0, 0.008, 3.0, 0.03}};
   const PiecewiseLinear<double> coarse {
     {-3.0, -2.0, 1.0, 8.0},
     {-1000.0, -4.0, 1.0, 1000.0}};
+  const PiecewiseLinear<double> flat {
+    {-5.0, 4.0, 7.0, 14.0, 15.0},
+    {-4.0, -2.0, 0.001, 0.001, 4.0}};
   const std::vector<Case> cases {
     {[&uneven](const double x) { return uneven.value(x); }, 0.0, 21.0, 1.0e-8},
     {[&coarse](const double x) { return coarse.value(x); }, -3.0, 8.0, 0.5},
+    {[&flat](const double x) { return flat.value(x); }, -5.0, 15.0, 0.5},
     {[](const double x) { return x * x * x - 2.0; }, 0.0, 2.0, 1.0e-10},
     {[](const double x) { return 1.0 - 8.0 * x * x * x; }, -2.0, 2.0, 1.0e-10},
     {[](const double x) { return (x + 3.0) * (x - 1.0) * (x - 1.0); },
       -4.0,
       4.0 / 3.0,
       1.0e-10},
-    {[](const double x) { return x * x * x; }, -1.0, 4.0, 1.0e-8}};
+    {[](const double x) { return x * x * x; }, -1.0, 4.0, 1.0e-8},
+    {[](const double x) { return x * x * x * x * x * x * x * x * x; },
+      -1.0,
+      4.0,
+      1.0e-8}};
   for (std::size_t i {0}; i < cases.size(); ++i)
   {
     const Case& each {cases[i]};
@@ -2408,6 +2429,10 @@ TEST(TableTests, AFixedTableIsTheSameFunctionBitForBit)
     EXPECT_EQ(full.value(knots[i]), values[i]);
     EXPECT_EQ(table.value(knots[i]), values[i]);
   }
+  // Also at the end, where 1e16 + (1 - 1e16) is not 1.
+  const auto falling =
+    FixedTable<double, 2>::from_knots({0.0, 1.0}, {1.0e16, 1.0});
+  EXPECT_EQ(falling.value(1.0), 1.0);
   const auto constant = FixedTable<double, 3>::from_knots({2.0}, {9.0});
   for (const double x : {-infinity, 2.0, 5.0})
   {
@@ -2476,6 +2501,11 @@ TEST(TableTests, TheMonotoneCubicHasNoTurningPointBetweenItsKnots)
         values.back() + direction * std::pow(10.0, random.between(-3.0, 3.0)));
     }
     const MonotoneCubic<double> curve {knots, values};
+    for (std::size_t i {0}; i < knots.size(); ++i)
+    {
+      EXPECT_EQ(curve.value(knots[i]), values[i]);
+      EXPECT_EQ(curve.derivative(knots[i]), curve.slopes()[i]);
+    }
     for (std::size_t i {0}; i + 1 < knots.size(); ++i)
     {
       const double secant {

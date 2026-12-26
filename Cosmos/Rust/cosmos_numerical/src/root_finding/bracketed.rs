@@ -298,10 +298,11 @@ mod tests
         let expected =
           if inside && shrinking { parabola } else { 0.5 * (b + c) };
 
-        for sign in [1.0, -1.0]
+        // Only the ratios of the values count.
+        for unit in [3.0, -0.2]
         {
           let mut calls = Vec::new();
-          let values = [-sign, sign * v, sign * w, 0.0];
+          let values = [-unit, unit * v, unit * w, 0.0];
           let scripted = |x| { calls.push(x); values[calls.len() - 1] };
           let last = brent_root(scripted, c, a, 0.0, 9).unwrap();
           assert_eq!((calls.len(), last), (4, calls[3]));

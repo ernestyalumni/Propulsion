@@ -659,8 +659,11 @@ mod tests
         assert!((second[3] - expected).abs() <= 4.0 * EPSILON, "{y} {z}");
       }
     }
-    // Good enough: the next step starts from there.
+    // Good enough, after the full step and after half of it: the next step
+    // starts from there.
     assert_eq!(calls_for(&[1.0, 0.99988]), [0.0, 1.0, 1.0 + 0.99988]);
+    assert_eq!(
+      calls_for(&[1.0, 1.0, 0.99993]), [0.0, 1.0, 0.5, 0.5 + 0.99993]);
     // Not a number, or one whose square is not: half of it.
     for y in [f64::NAN, f64::INFINITY, 1.0e200]
     {
@@ -714,9 +717,10 @@ mod tests
   #[test]
   fn the_better_of_the_last_two_points_is_returned()
   {
-    // A full step of 1e-9 ends the search. Noise can make the residual after
-    // it the larger one.
-    let settings = NewtonSettings::new(1.0e-12, 1.0e-6, 5).unwrap();
+    // A full step of 1e-9, as long as the tolerance, ends the search if the
+    // better residual is no larger than that. Noise can make the residual after
+    // the step the larger one.
+    let settings = NewtonSettings::new(0.0, 1.0e-9, 5).unwrap();
     for (after, unknown, residual) in
       [(2.0e-9, 0.0, 1.0e-9), (5.0e-10, 1.0e-9, 5.0e-10)]
     {
