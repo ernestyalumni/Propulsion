@@ -1414,6 +1414,37 @@ TEST(StarshipErrorTests, ImpossibleDataAreRefused)
   EXPECT_EQ(plane({masses, 1.0e7, 1.0e7, 1.1e7}), InvalidLoading);
   EXPECT_EQ(plane({{}, 1.0e7, 1.0e7, 0.0}), InvalidLoading);
   EXPECT_FALSE(plane({masses, 1.0e7, 1.0e7, 0.0}).has_value());
+  for (const double speed :
+    {0.0, -100.0, std::nan(""), std::numeric_limits<double>::infinity()})
+  {
+    EXPECT_EQ(
+      error_of([&] {
+        PitchPlane<double> {
+          vehicle, {masses, 1.0e7, 1.0e7, 0.0},
+          AirStream<double> {speed, AerodynamicEnvironment<double>::create(
+            Atmosphere::Earth::us_standard_atmosphere_1976<double>()
+              .state_at_altitude(1.0e4), 1200.0)}};
+      }),
+      InvalidLoading);
+  }
+  auto gains = ControlData<double>::booster_alone();
+  gains.natural_frequency = std::nan("");
+  EXPECT_THROW(
+    ControlDesign<double>::make(gains, starship().unpublished, 0.02),
+    std::invalid_argument);
+  // A loop that cannot be evaluated is not reported as stable.
+  auto design = ControlDesign<double>::make(
+    ControlData<double>::booster_alone(), starship().unpublished, 0.02);
+  design.natural_frequency = std::nan("");
+  const PitchLoop<double> loop {
+    PitchPlane<double> {vehicle, {masses, 1.0e7, 1.0e7, 0.0}, std::nullopt},
+    design};
+  EXPECT_GT(loop.margins().unstable_poles, 0);
+  auto unloaded = starship();
+  unloaded.ship.payload_mass = 0.0;
+  EXPECT_NEAR(
+    unloaded.ship_alone(true).vehicle->structure_integrals.mass,
+    unloaded.ship.dry_mass, 1.0e-6);
   EXPECT_STREQ(
     StarshipException {NoWalls}.what(), "Starship: NoWalls");
 }

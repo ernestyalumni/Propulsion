@@ -551,6 +551,11 @@ StageMassModel<Field> payload_mass_model(const ShipData<Field>& ship)
   const Field offset {half * (top - ship.payload_bay_height) /
     std::sqrt(static_cast<Field>(3))};
   StageMassModel<Field> model;
+  // A beam has no points without mass.
+  if (ship.payload_mass == static_cast<Field>(0))
+  {
+    return model;
+  }
   for (const Field station : {middle - offset, middle + offset})
   {
     model.parts.push_back(Details::on_axis(

@@ -26,7 +26,7 @@ use super::linear_stability::{
   attitude_controller, highest_angular_frequency, AirStream, ControlDesign,
   Loading, PitchLoop, PitchPlane, StabilityMargins};
 use super::mass_model::{
-  header_propellant_mass_model, payload_mass_model, ship_outline};
+  header_propellant_mass_model, payload_mass_model, ship_outline, Part};
 use super::structure::{beam_model, vehicle_beam, MainPropellant};
 use super::StarshipError;
 use super::vehicle::{
@@ -280,6 +280,27 @@ fn shapes_are_alike_in_both_planes()
   assert!(shapes.section(123.0).is_none());
 }
 
+/// A payload bay may be empty: the stack is lighter by the payload and bends
+/// faster.
+#[test]
+fn the_stack_flies_without_payload()
+{
+  let mut data = starship().clone();
+  data.ship.payload_mass = 0.0;
+  let empty = data.full_stack().unwrap().vehicle;
+  let loaded = &stack().vehicle;
+  assert!((loaded.structure_integrals.mass - empty.structure_integrals.mass
+    - 100.0e3).abs() < 1.0e-5);
+  let loading = stack_loading(&data.full_propellant(), 8.0e7);
+  let [with, without] = [loaded, &empty].map(|vehicle| {
+    PitchPlane::new(vehicle, &loading, None).unwrap()
+      .free_angular_frequencies().unwrap()[2]
+  });
+  assert!((1.02..1.1).contains(&(without / with)), "{}", without / with);
+  let alone = data.ship_alone(true).unwrap().vehicle.structure_integrals;
+  close(alone.mass, data.ship.dry_mass, 1.0e-12);
+}
+
 /// Behind the thrust plate the shape goes on along its tangent.
 #[test]
 fn the_engines_hang_on_a_rigid_extension()
@@ -425,6 +446,36 @@ fn the_dry_beam_turns_like_the_particles()
   // About both transverse axes: the shield and the flaps make them differ.
   let mean = 0.5 * (particles.inertia[1][1] + particles.inertia[2][2]);
   close(across + rotary, mean, 2.0e-4);
+}
+
+/// Two neighbours become one mass at their centre with the inertia of the
+/// pair; a third part 3 m away stays alone, and one behind the wall goes to its
+/// edge with the inertia of its distance.
+#[test]
+fn neighbours_become_one_mass()
+{
+  let data = starship();
+  let part = |mass: f64, x: f64, y: f64, ring_radius: f64| Part
+  {
+    mass, position: [x, y, 0.0], ring_radius,
+  };
+  let mut model = data.structure(Configuration::Booster);
+  let edge = model.walls[0].aft_station;
+  model.parts = vec![
+    part(300.0, 21.5, 0.0, 2.0), part(100.0, 20.0, 3.0, 0.0),
+    part(50.0, 24.5, 0.0, 0.0), part(10.0, edge - 1.5, 0.0, 0.0)];
+  let beam = vehicle_beam(&model, &data.materials, 1.0, vec![]).unwrap();
+  let points = beam.point_masses();
+  assert_eq!(points.len(), 3);
+  assert_eq!((points[0].station, points[0].mass), (edge, 10.0));
+  close(points[0].transverse_inertia, 10.0 * 1.5 * 1.5, 1.0e-12);
+  close(points[1].station, 21.125, 1.0e-14);
+  assert_eq!(points[1].mass, 400.0);
+  // Reduced mass 75 kg at a distance of 1.5 m, half of 300 kg on a ring of 2 m
+  // and half of 100 kg 3 m off the axis.
+  close(points[1].transverse_inertia, 75.0 * 2.25 + 600.0 + 450.0, 1.0e-12);
+  close(points[1].axial_inertia, 1200.0 + 900.0, 1.0e-12);
+  assert_eq!((points[2].station, points[2].mass), (24.5, 50.0));
 }
 
 /// The skin is a thin tube times the stiffness factor, all four stiffnesses
@@ -625,6 +676,16 @@ fn slosh_frequencies()
     // The damping of the baffles is 1 % of critical.
     let critical = 2.0 * knot.slosh_mass * square.sqrt();
     close(knot.baffle_damping * acceleration.sqrt() / critical, 0.01, 1.0e-12);
+    // That of viscosity in deep liquid is 4.98 / (2 pi) of the root of
+    // nu / sqrt(a R^3), Mikishev and Dorozhkin: note PS, equation (53). These
+    // tanks are not quite deep, which adds up to 4 %.
+    let radius: f64 = if index == 0 { 18.0_f64.sqrt() } else { 4.5 };
+    let is_oxygen = index == 0 || index == 3;
+    let viscosity = if is_oxygen { 3.02e-7_f64 } else { 4.03e-7 };
+    close(
+      knot.viscous_damping * acceleration.powf(0.25) / critical,
+      4.98 / HERTZ
+        * (viscosity / (acceleration * radius.powi(3)).sqrt()).sqrt(), 5.0e-2);
     if index == 0
     {
       let depth = knot.mass / 1237.8
@@ -1301,6 +1362,23 @@ fn impossible_vehicles_and_loadings_are_refused()
   {
     assert_eq!(PitchPlane::new(vehicle, &bad, None).unwrap_err(),
       StarshipError::InvalidLoading);
+  }
+  let mut air = dense_air();
+  for speed in [0.0, -100.0, f64::NAN, f64::INFINITY]
+  {
+    air.speed = speed;
+    assert_eq!(PitchPlane::new(vehicle, &good, Some(&air)).unwrap_err(),
+      StarshipError::InvalidLoading);
+  }
+  let gains = ControlData::<f64>::booster_alone();
+  for gains in [
+    ControlData { natural_frequency: f64::NAN, ..gains },
+    ControlData { natural_frequency: 0.0, ..gains },
+    ControlData { damping_ratio: f64::NAN, ..gains },
+    ControlData { low_pass_frequency: 0.0, ..gains }]
+  {
+    let design = ControlDesign::new(&gains, &starship().unpublished, 0.02);
+    assert!(matches!(design, Err(StarshipError::Control(_))));
   }
   let build = |change: fn(&mut Starship<f64>)| {
     let mut data = starship().clone();

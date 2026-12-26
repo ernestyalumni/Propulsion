@@ -10,8 +10,8 @@ use cosmos_aerodynamics::axial_force::EngineExhaust;
 use cosmos_aerodynamics::environment::AerodynamicEnvironment;
 use cosmos_aerodynamics::strip::{AerodynamicLoad, LocalFlow};
 use cosmos_dynamics::attitude_control::{
-  gain_crossings, phase_crossings, Complex, GainCrossing, PhaseCrossing,
-  QuaternionFeedback, SecondOrderFilter};
+  gain_crossings, phase_crossings, AttitudeControlError, Complex, GainCrossing,
+  PhaseCrossing, QuaternionFeedback, SecondOrderFilter};
 use cosmos_dynamics::gimbal::GimbalActuator;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::dense_matrix::DenseMatrix;
@@ -36,7 +36,8 @@ const FREQUENCY_SAMPLES: usize = 4000;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loading<T>
 {
-  /// Of each tank of the vehicle, kg.
+  /// Of each tank of the vehicle, kg. A mass outside the table of a tank counts
+  /// as the nearest end.
   pub tank_masses: Vec<T>,
   /// Of all engines, N.
   pub thrust: T,
@@ -50,7 +51,7 @@ pub struct Loading<T>
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AirStream<T: RealField>
 {
-  /// m/s.
+  /// Positive, m/s.
   pub speed: T,
   pub environment: AerodynamicEnvironment<T>,
 }
@@ -92,6 +93,7 @@ impl<T: RealField> PitchPlane<T>
     if loading.tank_masses.len() != vehicle.tanks.len()
       || !(loading.gimballed_thrust > zero)
       || !(loading.thrust >= loading.gimballed_thrust)
+      || air.is_some_and(|air| !(air.speed > zero && air.speed.is_finite()))
     {
       return Err(StarshipError::InvalidLoading);
     }
@@ -594,6 +596,17 @@ impl<T: RealField> ControlDesign<T>
     unpublished: &UnpublishedData<T>,
     sample_time: T) -> Result<Self, StarshipError>
   {
+    let is_positive = |x: T| x > T::zero() && x.is_finite();
+    if !is_positive(data.natural_frequency)
+    {
+      return Err(StarshipError::Control(
+        AttitudeControlError::InvalidNaturalFrequency));
+    }
+    if !is_positive(data.damping_ratio)
+    {
+      return Err(StarshipError::Control(
+        AttitudeControlError::InvalidDampingRatio));
+    }
     Ok(Self
     {
       natural_frequency: data.natural_frequency,
@@ -643,7 +656,8 @@ pub struct StabilityMargins<T: RealField>
   pub gain_crossings: Vec<GainCrossing<T>>,
   /// Ascending in frequency.
   pub phase_crossings: Vec<PhaseCrossing<T>>,
-  /// Of the closed loop, in the right half of the plane.
+  /// Of the closed loop, in the right half of the plane. All poles count if the
+  /// loop has a number that is not finite: it is not known to be stable.
   pub unstable_poles: usize,
 }
 
@@ -775,6 +789,10 @@ impl<T: RealField> PitchLoop<T>
       let next = function(T::from_f64(lowest * (step * i as f64).exp()));
       turned = turned + (next / last).argument();
       last = next;
+    }
+    if !turned.is_finite()
+    {
+      return degree;
     }
     // Both halves of the axis: 2 turned = -2 pi Z.
     (-turned.to_f64() / core::f64::consts::PI).round().max(0.0) as usize
@@ -963,6 +981,37 @@ mod tests
     let (up, down) = margins.gain_margins();
     assert!(up.unwrap() > 1.0 && down.is_none());
     assert_eq!(margins.unstable_poles, 0);
+  }
+
+  /// At its own frequency the actuator is a quarter turn behind and gives
+  /// 1 / (2 zeta); far above it the command arrives reversed.
+  #[test]
+  fn the_actuator_lags()
+  {
+    let control = design(0.5, 0.8);
+    let pitch = PitchLoop { plane: plane(false), control };
+    let effectiveness = THRUST * ARM / INERTIA;
+    let response = |w: f64| {
+      let command = Complex
+      {
+        real: 0.25 / effectiveness, imaginary: 0.8 * w / effectiveness,
+      };
+      pitch.controller_response(w) / command
+    };
+    let resonance = response(30.0);
+    assert!((resonance - Complex { real: 0.0, imaginary: -1.0 / 1.4 })
+      .magnitude() < 1.0e-12);
+    let above = response(3.0e4);
+    assert!((above.real * 1.0e6 + 1.0).abs() < 1.0e-5, "{above:?}");
+  }
+
+  /// A loop that cannot be evaluated is not reported as stable.
+  #[test]
+  fn a_loop_without_numbers_is_not_stable()
+  {
+    let control = design(f64::NAN, 0.8);
+    let margins = PitchLoop { plane: plane(false), control }.margins();
+    assert_eq!(margins.unstable_poles, 2);
   }
 
   /// Residual of a complex system, and the determinant of a triangular one

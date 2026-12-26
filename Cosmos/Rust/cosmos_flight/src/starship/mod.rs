@@ -54,8 +54,8 @@ pub enum StarshipError
   ShapesUndefined(f64),
   /// A vehicle without any wall.
   NoWalls,
-  /// Fewer or more tanks than the vehicle has, no thrust that turns, or drag
-  /// above thrust.
+  /// Fewer or more tanks than the vehicle has, no thrust that turns, drag
+  /// above thrust, or an airspeed that is not positive.
   InvalidLoading,
   /// The frequencies of the vehicle in its shapes were not found.
   NoModes,

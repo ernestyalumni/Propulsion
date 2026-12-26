@@ -445,10 +445,14 @@ pub fn payload_mass_model<T: RealField>(ship: &ShipData<T>)
   let middle = ship.station(half * (ship.payload_bay_height + top));
   let offset = half * (top - ship.payload_bay_height)
     / T::from_f64(3.0).square_root();
-  let parts = [middle - offset, middle + offset]
+  // A beam has no points without mass.
+  let stations = if ship.payload_mass == T::zero() { Vec::new() }
+    else { vec![middle - offset, middle + offset] };
+  let parts = stations.into_iter()
     .map(|station| on_axis(half * ship.payload_mass, station,
-      ship.radius * half.square_root()));
-  StageMassModel { walls: Vec::new(), parts: parts.to_vec() }
+      ship.radius * half.square_root()))
+    .collect();
+  StageMassModel { walls: Vec::new(), parts }
 }
 
 /// What the header tanks hold, as points: a sphere of liquid does not turn with

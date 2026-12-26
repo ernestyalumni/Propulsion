@@ -310,7 +310,7 @@ list gives the particles of FB and the beam of FM, so the two cannot differ.
 - *Tube*: a ring of radius r_t on four Gauss points.
 - *Heat shield*: spread over azimuth ±105° of every frustum of the ship, 13.12 kg/m².
 - *Payload*: two disks (rings R/√2) at ±(half length)/√3 from the middle of the bay between
-  32.9 m and the base of the nose: the inertia of a cylinder that fills it.
+  32.9 m and the base of the nose: the inertia of a cylinder that fills it. An empty bay has none.
 - *Header propellant* of the stack: two points.
 
 What remains of the dry mass is spread evenly over the wall, because stringers, rings, lines
@@ -616,7 +616,9 @@ argument principle: with
 which has no poles on the right (those of L are zeros of det D) and is constant at infinity,
 Z = −(1/π) Δarg P over ω from 1e-5 to 1e4 rad/s, 16,000 steps equal in the logarithm. Margins
 from 4,000 steps between 0.01 and 100 rad/s; a mode with half a percent of damping spans about
-ten of them. Goal: 6 dB and 40° (NASA SP-8036, p. 27).
+ten of them. Goal: 6 dB and 40° (NASA SP-8036, p. 27). An airspeed that is not positive, a gain
+that is not a positive number, and a loop whose phase cannot be computed are never reported as
+stable: the first two are refused, the last counts every pole as unstable.
 
 **10.4 Designs.** SpaceX has published none. Lift-off and cut-off come from a search
 (SciPy 1.18.1, differential evolution) for the best worst case of eight variants: payload 0, 36,
@@ -750,6 +752,8 @@ stable.
   earlier version of this note had overlooked that and called the gap unexplained.
 - The code took the roots of (2.2) and (2.4) from differences of squares. With a fused
   multiply-add, which compilers use unless told not to, a sphere as wide as the hull gave NaN.
+- Without an airspeed the linear model gave NaN, and its count of unstable poles then came out
+  as zero. A payload of zero was refused by the beam. Both are mended.
 - Humble's ullage of 1 to 3 % and his example with 10 %; Sutton 3 to 10 %.
 - The "350 s" of Raptor has no place in the source; at sea level it would beat equilibrium.
 - FAA-EIS39A describes engines of 2.94 MN in its noise report and of about 2.45 MN in its air

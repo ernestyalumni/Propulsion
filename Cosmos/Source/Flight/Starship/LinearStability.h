@@ -35,6 +35,7 @@
 #include <exception>
 #include <numbers>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -58,7 +59,8 @@ inline constexpr int FREQUENCY_SAMPLES {4000};
 template <std::floating_point Field = double>
 struct Loading
 {
-  /// Of each tank of the vehicle, kg.
+  /// Of each tank of the vehicle, kg. A mass outside the table of a tank counts
+  /// as the nearest end.
   std::vector<Field> tank_masses;
   /// Of all engines, N.
   Field thrust;
@@ -72,7 +74,7 @@ struct Loading
 template <std::floating_point Field = double>
 struct AirStream
 {
-  /// m/s.
+  /// Positive, m/s.
   Field speed;
   AerodynamicEnvironment<Field> environment;
 };
@@ -260,7 +262,8 @@ class PitchPlane
       if (loading.tank_masses.size() !=
           static_cast<std::size_t>(vehicle.tank_count) ||
         !(loading.gimballed_thrust > zero) ||
-        !(loading.thrust >= loading.gimballed_thrust))
+        !(loading.thrust >= loading.gimballed_thrust) ||
+        (speed_.has_value() && !(*speed_ > zero && std::isfinite(*speed_))))
       {
         throw StarshipException {StarshipError::InvalidLoading};
       }
@@ -716,6 +719,16 @@ struct ControlDesign
     const UnpublishedData<Field>& unpublished,
     const Field sample_time)
   {
+    const auto is_positive = [](const Field x)
+    {
+      return x > static_cast<Field>(0) && std::isfinite(x);
+    };
+    if (!is_positive(data.natural_frequency) ||
+      !is_positive(data.damping_ratio))
+    {
+      throw std::invalid_argument(
+        "Natural frequency and damping ratio must be positive and finite");
+    }
     return ControlDesign {
       data.natural_frequency,
       data.damping_ratio,
@@ -766,7 +779,8 @@ struct StabilityMargins
   std::vector<Dynamics::AttitudeControl::GainCrossing<Field>> gain_crossings;
   /// Ascending in frequency.
   std::vector<Dynamics::AttitudeControl::PhaseCrossing<Field>> phase_crossings;
-  /// Of the closed loop, in the right half of the plane.
+  /// Of the closed loop, in the right half of the plane. All poles count if the
+  /// loop has a number that is not finite: it is not known to be stable.
   int unstable_poles;
 
   /// The smallest phase, either way, that takes the loop to -1, rad.
@@ -901,6 +915,10 @@ struct PitchLoop
           function(static_cast<Field>(lowest * std::exp(step * i)))};
         turned += (next / last).argument();
         last = next;
+      }
+      if (!std::isfinite(turned))
+      {
+        return static_cast<int>(degree);
       }
       // Both halves of the axis: 2 turned = -2 pi Z.
       return static_cast<int>(std::max(
