@@ -194,6 +194,8 @@ pub struct ShipData<T>
   pub oxygen_header_volume: T,
   /// m^3.
   pub methane_header_volume: T,
+  /// Of oxygen and methane that stay in the main tanks, kg.
+  pub residual_masses: [T; 2],
   /// Share of a main tank left free at lift-off.
   pub ullage_fraction: T,
   /// Without propellant and payload, kg.
@@ -243,6 +245,9 @@ impl<T: RealField> ShipData<T>
       // Published estimates [DLR-2022].
       oxygen_header_volume: f(19.0),
       methane_header_volume: f(17.0),
+      // Official for the ship of Flight 1 at impact [FAA-WR2023A, p. 6 of the
+      // PDF].
+      residual_masses: [f(10.0e3), f(4.0e3)],
       // Estimate: the 3 % that Sutton's range begins with and Humble's ends
       // with (section 4.1).
       ullage_fraction: f(0.03),
@@ -350,6 +355,8 @@ pub struct BoosterData<T>
   pub transfer_tube_radius: T,
   /// Both liquids, kg.
   pub propellant_mass: T,
+  /// Of oxygen and methane that stay in the tanks, kg.
+  pub residual_masses: [T; 2],
   /// Kept for the way back, kg.
   pub return_propellant_mass: T,
   /// With the truss, without propellant, kg.
@@ -412,6 +419,8 @@ impl<T: RealField> BoosterData<T>
       transfer_tube_radius: f(1.5),
       // Official [SX-VEHICLE].
       propellant_mass: f(3.65e6),
+      // Official, from an example of 2026 [FAA-EIS39A-C2, p. 5 of the PDF].
+      residual_masses: [f(22.0e3), f(14.0e3)],
       // Estimate from the webcasts, 310 to 355 t (section 9).
       return_propellant_mass: f(330.0e3),
       // Published estimate, 45 t either way [DLR-2025].
@@ -513,6 +522,11 @@ pub struct UnpublishedData<T>
   pub stiffness_factor: T,
   /// Of every structural mode.
   pub structural_damping_ratio: T,
+  /// Height in the ship at which the attitude of the ship and of the stack is
+  /// measured, m.
+  pub ship_sensor_height: T,
+  /// Height in the booster at which the attitude of the booster is measured, m.
+  pub booster_sensor_height: T,
   /// Of the first slosh mode in every main tank, with baffles.
   pub slosh_damping_ratio: T,
   /// First-order lag of the chamber pressure, s.
@@ -545,6 +559,10 @@ impl<T: RealField> UnpublishedData<T>
       // percent for loads (NTRS 20190033320). A model of Saturn V had 0.4 to
       // 0.8 % (NASA TN D-4872, tables II and III: g = 2 zeta).
       structural_damping_ratio: f(0.005),
+      // Avionics near the payload bay, and on the wall of the booster's upper
+      // tank.
+      ship_sensor_height: f(33.0),
+      booster_sensor_height: f(60.0),
       // Ring baffles as wide as in section 6.3 of the note.
       slosh_damping_ratio: f(0.01),
       // The turbopumps set it; full power takes them a few tenths of a second.

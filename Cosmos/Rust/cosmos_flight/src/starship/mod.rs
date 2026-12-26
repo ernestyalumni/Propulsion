@@ -7,11 +7,15 @@ pub mod data;
 pub mod mass_model;
 pub mod outline;
 pub mod raptor;
+pub mod structure;
 pub mod tanks;
+pub mod vehicle;
 
 use cosmos_aerodynamics::AerodynamicsError;
 use cosmos_dynamics::flexible_body::FlexibleBodyError;
+use cosmos_dynamics::gimbal::GimbalError;
 use cosmos_dynamics::propellant_slosh::PropellantSloshError;
+use cosmos_dynamics::structural_modes::StructuralModesError;
 use cosmos_propulsion::liquid_engine::flight_engine::FlightEngineError;
 
 use crate::simulation::FlightVehicleError;
@@ -41,7 +45,11 @@ pub enum StarshipError
   PartsHeavierThanStage,
   /// No shapes at the station (m) of some part.
   ShapesUndefined(f64),
+  /// A vehicle without any wall.
+  NoWalls,
+  Structure(StructuralModesError),
   FlexibleBody(FlexibleBodyError),
   Aerodynamics(AerodynamicsError),
+  Gimbal(GimbalError),
   Vehicle(FlightVehicleError),
 }
