@@ -618,6 +618,42 @@ mod tests
   }
 
   #[test]
+  fn a_line_keeps_its_resistance()
+  {
+    // Turbulent losses: the pressure drop goes with the square of the flow and
+    // the inverse of the density, so this ratio must not change.
+    let materials = Materials::new();
+    let hardware = hardware(
+      &materials, Cycle::OxidizerRichStaged { gas_temperature: 750.0 }, 8.0e6);
+    let changed =
+      hardware.respond(Parameter::OxidizerPumpEfficiency, 1.03).unwrap();
+    let resistances = |response: &Response<f64>|
+    {
+      let (state, flows) = (&response.state, &response.state.flows);
+      let turbine = state.oxidizer_rich.unwrap();
+      let (gas, point) = (turbine.outlet, &state.point);
+      // the face of the injector is at the chamber pressure here
+      [
+        (gas.pressure - point.chamber_pressure) * gas.density
+          / turbine.mass_flow.powi(2),
+        (point.fuel_discharge_pressure - point.chamber_pressure)
+          * state.fuel_pump.mean_density() / flows.fuel_to_chamber.powi(2),
+        (point.oxidizer_discharge_pressure - turbine.inlet.pressure)
+          * state.oxidizer_pump.mean_density()
+          / flows.oxidizer_to_oxidizer_rich.powi(2),
+      ]
+    };
+    let flow = |response: &Response<f64>|
+      response.state.oxidizer_rich.unwrap().mass_flow;
+    assert!(flow(&changed) / flow(&hardware.design()) > 1.005);
+    for (after, before) in
+      resistances(&changed).iter().zip(resistances(&hardware.design()))
+    {
+      assert!((after / before - 1.0).abs() < 1.0e-8, "{after} {before}");
+    }
+  }
+
+  #[test]
   fn an_unchanged_engine_stays_where_it_is()
   {
     let materials = Materials::new();

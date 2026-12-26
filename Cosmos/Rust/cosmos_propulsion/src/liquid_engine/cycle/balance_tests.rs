@@ -111,6 +111,24 @@ fn mass_energy_and_oxidizer_are_conserved_in_every_component()
 }
 
 #[test]
+fn the_fuel_leaves_the_jacket_with_what_its_pump_gave_less_the_losses()
+{
+  // In every one of these engines the way through the jacket sets the pressure
+  // behind the fuel pump: jacket 12 %, line 2 % and 0.5 bar.
+  let materials = Materials::new();
+  for specification in specifications(&materials)
+  {
+    let engine = engine(specification);
+    let state = design_balance(&engine, 9.0e6).unwrap();
+    let behind_jacket = network(&engine, &state)
+      .station(StationName::JacketOutlet).unwrap().pressure;
+    near(
+      1.02 * 1.12 * behind_jacket + 5.0e4,
+      state.point.fuel_discharge_pressure, 1.0e-12);
+  }
+}
+
+#[test]
 fn turbine_temperatures_are_met_and_every_shaft_is_in_balance()
 {
   let materials = Materials::new();
@@ -204,6 +222,10 @@ fn a_gas_generator_loses_what_its_exhaust_does_not_give()
     near(
       exhaust.vacuum_exhaust_velocity / ideal.vacuum_exhaust_velocity,
       exhaust_efficiency, 1.0e-14);
+    near(exhaust.exit_area / exhaust.throat_area, exhaust_area_ratio, 1.0e-14);
+    near(
+      performance.vacuum_thrust - performance.thrust(2.0e4),
+      2.0e4 * (performance.exit_area + exhaust.exit_area), 1.0e-9);
 
     // The share by hand: incompressible pumps, constant heat capacity.
     let turbine = state.fuel_rich.unwrap();
@@ -654,6 +676,134 @@ fn engines_outside_their_domain_are_refused()
     thrust_coefficient_efficiency: 1.0,
   };
   assert!(Engine::new(specification).is_ok());
+}
+
+#[test]
+fn every_pump_reaches_every_place_it_feeds()
+{
+  // Losses by hand: burner injector 12 %, line 2 % and 0.5 bar, jacket 12 %.
+  let materials = Materials::new();
+  let line = |p: f64| 1.02 * p + 5.0e4;
+  for mut cycle in pumped_cycles()
+  {
+    // a generator above the chamber sets the pressure behind both pumps
+    if let Cycle::GasGenerator { generator_pressure_ratio, .. } = &mut cycle
+    {
+      *generator_pressure_ratio = 1.6;
+    }
+    if matches!(cycle, Cycle::Expander { .. })
+    {
+      continue;
+    }
+    let engine = engine(materials.methane_engine(cycle));
+    let state = design_balance(&engine, 9.0e6).unwrap();
+    let highest = state.turbines()
+      .fold(0.0_f64, |p, turbine| p.max(turbine.inlet.pressure));
+    let to_burner = line(1.12 * highest);
+    let point = &state.point;
+    match cycle
+    {
+      Cycle::GasGenerator { .. } =>
+      {
+        near(highest, 1.6 * 9.0e6, 1.0e-14);
+        near(point.oxidizer_discharge_pressure, to_burner, 1.0e-13);
+        near(point.fuel_discharge_pressure, to_burner, 1.0e-13);
+      }
+      Cycle::FullFlow { .. } =>
+      {
+        near(point.oxidizer_discharge_pressure, to_burner, 1.0e-13);
+      }
+      _ => near(point.kick_discharge_pressure, to_burner, 1.0e-13),
+    }
+  }
+}
+
+#[test]
+fn the_oxidizer_rich_burner_can_set_the_pressure_behind_the_fuel_pump()
+{
+  // Cool oxidizer-rich gas needs a pressure so high that the fuel reaches that
+  // burner only if its pump gives more than the way through the jacket asks.
+  let materials = Materials::new();
+  let mut given = materials.methane_engine(Cycle::FullFlow {
+    oxidizer_rich_temperature: 550.0, fuel_rich_temperature: 1000.0 });
+  given.efficiencies.oxidizer_rich_turbine = 0.6;
+  let state = design_balance(&engine(given), 1.5e7).unwrap();
+  let (rich, lean) = (
+    state.oxidizer_rich.unwrap().inlet.pressure,
+    state.fuel_rich.unwrap().inlet.pressure);
+  assert!(rich > 1.13 * lean, "{rich} {lean}");
+  near(
+    state.point.fuel_discharge_pressure, 1.02 * 1.12 * rich + 5.0e4, 1.0e-13);
+}
+
+#[test]
+fn a_limit_beside_a_corner_is_found()
+{
+  // The oxidizer-rich turbine gives out here at nearly the pressure from which
+  // on it sets the one behind the fuel pump. The path turns back in `s` at
+  // that corner, and a search across it met values of `s` without a solution.
+  let materials = Materials::new();
+  for (efficiency, temperatures) in [
+    (0.5, [816.0, 817.0, 818.0, 819.0]), (0.4, [829.0, 830.0, 831.0, 832.0])]
+  {
+    let mut last = 0.0_f64;
+    for temperature in temperatures
+    {
+      let mut given = materials.methane_engine(Cycle::FullFlow {
+        oxidizer_rich_temperature: temperature,
+        fuel_rich_temperature: 1000.0 });
+      given.efficiencies = Efficiencies {
+        oxidizer_pump: efficiency,
+        fuel_pump: efficiency,
+        kick_pump: efficiency,
+        oxidizer_rich_turbine: efficiency,
+        fuel_rich_turbine: efficiency,
+      };
+      let engine = engine(given);
+      let limit = highest_chamber_pressure(&engine, None).unwrap();
+      assert_eq!(limit.bound, Bound::TurbinePower(Drive::OxidizerRich));
+      // a kelvin gives 0.14 to 0.18 % throughout, without a jump
+      let highest = limit.chamber_pressure;
+      let growth = highest / last - 1.0;
+      assert!(last == 0.0 || (growth > 1.3e-3 && growth < 1.9e-3), "{growth}");
+      last = highest;
+      assert!(design_balance(&engine, highest * (1.0 - 1.0e-4)).is_ok());
+      assert!(matches!(
+        balance_error(&engine, highest * (1.0 + 1.0e-4)),
+        CycleError::PowerLimit { .. }));
+    }
+  }
+}
+
+#[test]
+fn the_balance_is_the_one_of_the_lower_pressures()
+{
+  // Close to the limit of poor machines Newton's method goes from the estimate
+  // to the other solution, with a higher burner pressure for the same chamber.
+  let materials = Materials::new();
+  let mut given = materials.methane_engine(
+    Cycle::OxidizerRichStaged { gas_temperature: 750.0 });
+  given.mixture_ratio = 2.5;
+  given.efficiencies = Efficiencies {
+    oxidizer_pump: 0.3,
+    fuel_pump: 0.3,
+    kick_pump: 0.3,
+    oxidizer_rich_turbine: 0.3,
+    fuel_rich_turbine: 0.3,
+  };
+  let engine = engine(given);
+  let limit = highest_chamber_pressure(&engine, None).unwrap();
+  let burner = |state: &EngineState<f64>|
+    state.oxidizer_rich.unwrap().inlet.pressure;
+  let mut last = 0.0_f64;
+  for share in [0.9, 0.98, 0.99, 0.995, 0.999]
+  {
+    let state = design_balance(&engine, share * limit.chamber_pressure)
+      .unwrap();
+    assert!(burner(&state) > last, "{share}");
+    last = burner(&state);
+  }
+  assert!(burner(&limit.state) > last);
 }
 
 #[test]

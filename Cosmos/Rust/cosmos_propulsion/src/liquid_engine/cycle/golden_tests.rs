@@ -335,7 +335,7 @@ fn highest_pressure_near_a_corner_matches_cpp()
       &row[6..], DISCHARGE_AT_LIMIT_TOLERANCE, &context);
     count += 1;
   }
-  assert_eq!(count, 7);
+  assert_eq!(count, 10);
   println!("cycle_corner {:e}, burner {:e}", worst.0, worst_burner.0);
 }
 

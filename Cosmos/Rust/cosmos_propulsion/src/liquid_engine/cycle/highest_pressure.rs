@@ -292,7 +292,9 @@ fn advance<T: RealField>(
 struct Corner<T>
 {
   point: PathPoint<T>,
-  /// The turbine that has to lift its own gas from there on.
+  /// The turbine that gives out if the corner is the maximum: the one that has
+  /// to lift its own gas from there on, or that feeds the pumps of the other
+  /// one too.
   drive: Drive,
   /// Whether the chamber pressure rises towards the corner.
   is_rising_before: bool,
@@ -317,16 +319,38 @@ fn corner_behind<T: RealField>(
   equations: &DesignEquations<'_, '_, T>, last: &PathPoint<T>, span: T)
   -> Option<Corner<T>>
 {
+  let before = equations.loads(&last.unknowns)?;
+  if before != Loads::Own
+  {
+    return corner_between(equations, last, span, before, true);
+  }
+  let one_side =
+    corner_between(equations, last, span, Loads::ByFuelRich, false);
+  let other =
+    corner_between(equations, last, span, Loads::ByOxidizerRich, false);
+  match (one_side, other)
+  {
+    (Some(one_side), Some(other)) =>
+      Some(if other.point.s < one_side.point.s { other } else { one_side }),
+    (one_side, other) => one_side.or(other),
+  }
+}
+
+/// The corner between the system in which one burner sets both demands on a
+/// pump, as `shared` names it, and the one in which each sets its own.
+/// `is_left` if the path comes from the first of the two.
+fn corner_between<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, last: &PathPoint<T>, span: T,
+  shared: Loads, is_left: bool) -> Option<Corner<T>>
+{
   let &[of_oxidizer_rich, of_fuel_rich] = equations.pressure_unknowns() else
   {
     return None;
   };
-  let (drive, before) = match equations.loads(&last.unknowns)?
+  let (drive, other_drive) = match shared
   {
-    Loads::ByFuelRich => (Drive::OxidizerRich, Loads::ByFuelRich),
-    Loads::ByOxidizerRich => (Drive::FuelRich, Loads::ByOxidizerRich),
-    // from here a turbine can only be freed of its own load: no maximum
-    Loads::Own => return None,
+    Loads::ByFuelRich => (Drive::OxidizerRich, Drive::FuelRich),
+    _ => (Drive::FuelRich, Drive::OxidizerRich),
   };
   let count = equations.unknown_count();
   // all unknowns and the chamber pressure but the oxidizer-rich pressure
@@ -367,12 +391,27 @@ fn corner_behind<T: RealField>(
     },
     point.chamber_pressure(), &point.unknowns[..count])
     .map(|all| all[count]).ok();
-  let (ahead, behind) = (slope(before)?, slope(Loads::Own)?);
-  Some(Corner {
-    point,
-    drive,
-    is_rising_before: ahead > T::zero(),
-    is_falling_behind: behind < T::zero(),
+  let (of_shared, of_own) = (slope(shared)?, slope(Loads::Own)?);
+  let (rises_with_shared, falls_with_own) =
+    (of_shared > T::zero(), of_own < T::zero());
+  Some(if is_left
+  {
+    Corner {
+      point,
+      drive,
+      is_rising_before: rises_with_shared,
+      is_falling_behind: falls_with_own,
+    }
+  }
+  else
+  {
+    // the path runs the other way
+    Corner {
+      point,
+      drive: other_drive,
+      is_rising_before: falls_with_own,
+      is_falling_behind: rises_with_shared,
+    }
   })
 }
 
@@ -493,6 +532,32 @@ fn between<T: RealField>(points: &[PathPoint<T>], s: T) -> Vec<T>
     .map(|(&a, &b)| a + share * (b - a)).collect()
 }
 
+/// The maximum of the smooth curve on which the demands that `loads` name
+/// always hold, between the first and the last of `path`. None if those demands
+/// are not the larger ones there: then it is none of the path.
+fn maximum_on_branch<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, path: &[PathPoint<T>],
+  loads: Loads) -> Option<PathPoint<T>>
+{
+  let count = equations.unknown_count();
+  let at = |s: T| equations.solve_with(
+    Some(loads), &between(path, s),
+    &|z: &[T]| (z[count].exponential(), z[..count].to_vec()),
+    &|z: &[T]| Some(path_parameter(equations, z) - s))
+    .map(|(solution, state)|
+      PathPoint { s, unknowns: solution.unknowns, state });
+  let s = brent_root(
+    |s: T| at(s)
+      .and_then(|point| responses(
+        equations, Some(loads), |z: &[T]| path_parameter(equations, z),
+        point.chamber_pressure(), &point.unknowns[..count]))
+      .map_or(T::from_f64(f64::NAN), |all| all[count]),
+    path[0].s, path[path.len() - 1].s, T::from_f64(PATH_TOLERANCE),
+    MAXIMUM_ROOT_ITERATIONS).ok()?;
+  let point = at(s).ok()?;
+  (equations.loads(&point.unknowns) == Some(loads)).then_some(point)
+}
+
 /// The maximum between the last points of a path, with the turbine that gives
 /// out there.
 fn maximum<T: RealField>(
@@ -508,17 +573,53 @@ fn maximum<T: RealField>(
     CycleError::NotForThisCycle { operation: "path without a maximum" };
   let count = equations.unknown_count();
   let end = &path[path.len() - 1];
-  let begin = &path[path.len().saturating_sub(3)];
-  for pair in path[path.len().saturating_sub(3)..].windows(2)
+  let first = path.len().saturating_sub(3);
+  let begin = &path[first];
+  for k in first..path.len() - 1
   {
-    if equations.loads(&pair[0].unknowns) != equations.loads(&pair[1].unknowns)
+    let (here, next) = (&path[k], &path[k + 1]);
+    if equations.loads(&here.unknowns) == equations.loads(&next.unknowns)
     {
-      match corner_behind(equations, &pair[0], pair[1].s - pair[0].s)
+      continue;
+    }
+    let Some(corner) = corner_behind(equations, here, next.s - here.s) else
+    {
+      continue;
+    };
+    if corner.is_maximum()
+    {
+      return Ok((corner.point, corner.drive));
+    }
+    // The maximum is on a side to which the chamber pressure rises, and there
+    // can be one on both. A search across the corner could meet values of `s`
+    // without a solution where the path turns back.
+    let on_side = |side: &[PathPoint<T>], inside: &PathPoint<T>| equations
+      .loads(&inside.unknowns)
+      .and_then(|loads| maximum_on_branch(equations, side, loads));
+    let mut highest = None;
+    if !corner.is_rising_before
+    {
+      let mut side = path[first..=k].to_vec();
+      side.push(corner.point.clone());
+      highest = on_side(&side, here);
+    }
+    if !corner.is_falling_behind
+    {
+      let mut side = vec![corner.point];
+      side.extend_from_slice(&path[k + 1..]);
+      let behind = on_side(&side, next);
+      highest = match (highest, behind)
       {
-        Some(corner) if corner.is_maximum() =>
-          return Ok((corner.point, corner.drive)),
-        _ => {}
-      }
+        (Some(before), Some(behind)) => Some(
+          if behind.chamber_pressure() > before.chamber_pressure() { behind }
+          else { before }),
+        (before, behind) => before.or(behind),
+      };
+    }
+    if let Some(point) = highest
+    {
+      let drive = limiting_drive(equations, &point)?.ok_or(no_maximum)?;
+      return Ok((point, drive));
     }
   }
   let mut failure = None;

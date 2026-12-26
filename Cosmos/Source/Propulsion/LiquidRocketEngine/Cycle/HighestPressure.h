@@ -273,7 +273,9 @@ class SolutionPath
     struct Corner
     {
       Point point;
-      /// The turbine that has to lift its own gas from there on.
+      /// The turbine that gives out if the corner is the maximum: the one that
+      /// has to lift its own gas from there on, or that feeds the pumps of the
+      /// other one too.
       Drive drive;
       /// Whether the chamber pressure rises towards the corner.
       bool is_rising_before;
@@ -488,14 +490,38 @@ class SolutionPath
       const Field span) const
     {
       const std::optional<Loads> before {equations_.loads(last.unknowns)};
-      if (!before || *before == Loads::Own)
+      if (!before)
       {
-        // From there a turbine can only be freed of its own load: no maximum.
         return std::nullopt;
       }
-      const Drive drive {*before == Loads::ByFuelRich ?
+      if (*before != Loads::Own)
+      {
+        return corner_between(last, span, *before, true);
+      }
+      const auto one_side =
+        corner_between(last, span, Loads::ByFuelRich, false);
+      const auto other =
+        corner_between(last, span, Loads::ByOxidizerRich, false);
+      return !one_side || (other && other->point.s < one_side->point.s) ?
+        other :
+        one_side;
+    }
+
+    /// The corner between the system in which one burner sets both demands on a
+    /// pump, as `shared` names it, and the one in which each sets its own.
+    /// `is_left` if the path comes from the first of the two.
+    std::optional<Corner> corner_between(
+      const Point& last,
+      const Field span,
+      const Loads shared,
+      const bool is_left) const
+    {
+      const Drive drive {shared == Loads::ByFuelRich ?
         Drive::OxidizerRich :
         Drive::FuelRich};
+      const Drive other_drive {shared == Loads::ByFuelRich ?
+        Drive::FuelRich :
+        Drive::OxidizerRich};
       const std::vector<std::size_t> pressures {equations_.pressure_unknowns()};
       const std::size_t of_oxidizer_rich {pressures[0]};
       const std::size_t of_fuel_rich {pressures[1]};
@@ -560,13 +586,20 @@ class SolutionPath
             without_pressure(point)).back();
         });
       };
-      const auto ahead = slope(*before);
-      const auto behind = slope(Loads::Own);
-      if (!ahead.value || !behind.value)
+      const auto of_shared = slope(shared);
+      const auto of_own = slope(Loads::Own);
+      if (!of_shared.value || !of_own.value)
       {
         return std::nullopt;
       }
-      return Corner {point, drive, *ahead.value > zero, *behind.value < zero};
+      if (is_left)
+      {
+        return Corner {
+          point, drive, *of_shared.value > zero, *of_own.value < zero};
+      }
+      // The path runs the other way.
+      return Corner {
+        point, other_drive, *of_own.value < zero, *of_shared.value > zero};
     }
 
     /// The path from its entry to the first point behind the maximum, which it
@@ -741,6 +774,54 @@ class SolutionPath
         excess);
     }
 
+    /// The maximum of the smooth curve on which the demands that `loads` name
+    /// always hold, between the first and the last of `path`. None if those
+    /// demands are not the larger ones there: then it is none of the path.
+    std::optional<Point> maximum_on_branch(
+      const std::vector<Point>& path,
+      const Loads loads) const
+    {
+      const auto at = [&](const Field s)
+      {
+        const BalancedPoint<Field> found {equations_.solve_with(
+          loads,
+          between(path, s),
+          [this](const Vector& z)
+          {
+            return DesignPoint<Field> {
+              std::exp(z[count_]),
+              Vector(z.begin(), z.begin() + count_offset())};
+          },
+          [this, s](const Vector& z, Vector& residuals)
+          {
+            residuals.push_back(parameter(z) - s);
+          })};
+        return Point {s, found.solution.unknowns, found.state};
+      };
+      const auto found = attempt([&]()
+      {
+        return at(Numerical::RootFinding::brent_root(
+          [&](const Field s)
+          {
+            const Point point {at(s)};
+            return responses(
+              loads,
+              [this](const Vector& z) { return parameter(z); },
+              point.chamber_pressure(),
+              without_pressure(point)).back();
+          },
+          path.front().s,
+          path.back().s,
+          static_cast<Field>(path_tolerance),
+          maximum_root_iterations));
+      });
+      if (!found.value || equations_.loads(found.value->unknowns) != loads)
+      {
+        return std::nullopt;
+      }
+      return found.value;
+    }
+
     /// The maximum between the last points of a path, with the turbine that
     /// gives out there.
     Summit maximum(const Path& whole) const
@@ -765,6 +846,39 @@ class SolutionPath
           if (corner && corner->is_maximum())
           {
             return Summit {corner->point, corner->drive};
+          }
+          if (!corner)
+          {
+            continue;
+          }
+          // The maximum is on a side to which the chamber pressure rises, and
+          // there can be one on both. A search across the corner could meet
+          // values of s without a solution where the path turns back.
+          const auto here = path.begin() + static_cast<std::ptrdiff_t>(k);
+          std::optional<Point> highest {};
+          if (!corner->is_rising_before)
+          {
+            std::vector<Point> side(
+              path.begin() + static_cast<std::ptrdiff_t>(first), here + 1);
+            side.push_back(corner->point);
+            highest =
+              maximum_on_branch(side, *equations_.loads(here->unknowns));
+          }
+          if (!corner->is_falling_behind)
+          {
+            std::vector<Point> side {corner->point};
+            side.insert(side.end(), here + 1, path.end());
+            const std::optional<Point> behind {
+              maximum_on_branch(side, *equations_.loads(here[1].unknowns))};
+            if (behind && (!highest ||
+              behind->chamber_pressure() > highest->chamber_pressure()))
+            {
+              highest = behind;
+            }
+          }
+          if (highest)
+          {
+            return Summit {*highest, limiting_drive(*highest)};
           }
         }
       }
