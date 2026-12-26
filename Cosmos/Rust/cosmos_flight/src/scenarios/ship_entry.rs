@@ -32,7 +32,7 @@ use cosmos_numerical::field::RealField;
 use cosmos_numerical::interpolation::fixed_table::FixedTable;
 use cosmos_numerical::interpolation::knots::TableError;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  add, add_scaled, cross, dot, hamilton_product, conjugate,
+  add_scaled, cross, dot, hamilton_product, conjugate,
   matrix_vector_product, norm, rotation_matrix, scale, subtract,
   transpose_vector_product, Vector3};
 use cosmos_numerical::random::RandomStream;
@@ -59,7 +59,8 @@ use crate::guidance::navigation_state::NavigationState;
 use crate::simulation::control::navigation_state;
 use crate::simulation::loads::center_of_mass;
 use crate::simulation::{
-  fly_phase, mass_properties, AerodynamicParts, EffectorSettings,
+  fly_phase, mass_properties, AerodynamicParts, AttitudeController,
+  EffectorSettings,
   FeedSelection, FlightCommand, FlightDispersions, FlightEnvironment,
   FlightRecorder, FlightSample, FlightSummary, FlightVehicle,
   NavigationErrors, Peak, PhaseSettings, PhaseStatus, VehicleState,
@@ -336,8 +337,8 @@ pub fn flap_authority<T: RealField>(
   let both = |axis: usize| greatest[axis].minimum(-least[axis]) / inertia[axis];
   FlapAuthority {
     roll: both(0),
-    // A positive moment about +y lowers the nose in these axes: z points to
-    // the windward side.
+    // y = z x x with z to windward, so a positive moment about y raises the
+    // nose and the angle of attack.
     pitch_up: greatest[1] / inertia[1],
     pitch_down: -least[1] / inertia[1],
     yaw: both(2),
@@ -405,8 +406,10 @@ pub struct ShipEntryDesign<T: RealField>
   /// The attitude loop on flaps and jets, with the rates (rad/s) and angular
   /// accelerations (rad/s^2) that an error may ask for.
   pub aerodynamic_gains: ControlData<T>,
-  pub aerodynamic_rate: T,
-  pub aerodynamic_acceleration: T,
+  pub entry_rate: Vector3<T>,
+  pub entry_acceleration: Vector3<T>,
+  pub glide_rate: Vector3<T>,
+  pub glide_acceleration: Vector3<T>,
   /// rad, the least angle of attack of the glide, and the least deflection
   /// that its trim leaves the forward flaps.
   pub glide_least_angle: T,
@@ -604,6 +607,8 @@ pub struct FlightPoint<T>
   pub time: T,
   /// m
   pub altitude: T,
+  /// m over the ground of the ellipsoid to the site, straight.
+  pub distance_to_site: T,
   /// m/s relative to the air.
   pub airspeed: T,
   pub mach: T,
@@ -771,8 +776,12 @@ where
     let record = &mut *self.record;
     if record.phase_start[self.phase].is_none()
     {
+      let relative =
+        relative_state(&mission.environment.planet, &mission.site, navigation);
       record.phase_start[self.phase] = Some(FlightPoint {
         time,
+        distance_to_site: norm(&add_scaled(
+          &relative.position, -relative.height, &relative.up)),
         altitude: navigation.altitude,
         airspeed,
         mach: navigation.mach,
@@ -1271,12 +1280,14 @@ impl ShipEntryDesign<f64>
         natural_frequency: 0.5, damping_ratio: 0.8, low_pass_frequency: 12.0,
         low_pass_damping: 0.8,
       },
-      aerodynamic_rate: 0.2,
-      aerodynamic_acceleration: 0.1,
-      glide_least_angle: degrees(70.0),
-      glide_flap_margin: degrees(5.0),
-      glide_reference_tilt: 0.38,
-      glide_response_time: 3.0,
+      entry_rate: [0.2; 3],
+      entry_acceleration: [0.1; 3],
+      glide_rate: [0.05; 3],
+      glide_acceleration: [0.1, 0.03, 0.03],
+      glide_least_angle: degrees(60.0),
+      glide_flap_margin: degrees(15.0),
+      glide_reference_tilt: 0.46,
+      glide_response_time: 6.0,
       glide_heading_threshold: 0.02,
       switch_speed: 15.0,
       first_throttle: 0.6,
@@ -1613,19 +1624,22 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     // On the engines the forward flaps stay out and the aft ones fold: the
     // tail leads, and what is behind the centre of mass steadies it.
     let landing_neutral = neutral_of(0.0, data.ship.aft_flaps.largest_deflection);
-    let on_air = attitude_controller(
-      &design.aerodynamic_gains, period, [design.aerodynamic_rate; 3],
-      [design.aerodynamic_acceleration; 3])?;
+    let in_entry = attitude_controller(
+      &design.aerodynamic_gains, period, design.entry_rate,
+      design.entry_acceleration)?;
+    let in_glide = attitude_controller(
+      &design.aerodynamic_gains, period, design.glide_rate,
+      design.glide_acceleration)?;
     let on_engines = attitude_controller(
       &design.landing_gains, period, [design.landing_rate; 3],
       [design.landing_acceleration; 3])?;
     let phase = |
-      flaps: bool, jets: bool, engines: bool,
-      neutral: [f64; SURFACE_CAPACITY]| PhaseSettings {
+      controller: AttitudeController<f64>, flaps: bool, jets: bool,
+      engines: bool, neutral: [f64; SURFACE_CAPACITY]| PhaseSettings {
       control_period: period,
       steps_per_period: if engines { design.landing_steps }
         else { design.aerodynamic_steps },
-      controller: if engines { on_engines } else { on_air },
+      controller,
       effectors: EffectorSettings {
         uses_engines: engines,
         uses_surfaces: flaps,
@@ -1637,10 +1651,10 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       latest_time: design.latest_time,
     };
     let settings = [
-      phase(false, true, false, entry_neutral),
-      phase(true, true, false, entry_neutral),
-      phase(true, false, false, glide_neutral),
-      phase(false, false, true, landing_neutral)];
+      phase(in_entry, false, true, false, entry_neutral),
+      phase(in_entry, true, true, false, entry_neutral),
+      phase(in_glide, true, false, false, glide_neutral),
+      phase(on_engines, false, false, true, landing_neutral)];
 
     let first = STRUCTURAL_COORDINATES;
     let mut mission = Self {
@@ -1848,9 +1862,4 @@ pub fn ground_distance<T: RealField>(
   radius * norm(&cross(from, to)).arctangent_2(dot(from, to))
 }
 
-/// The sum of two vectors, kept for the tests of the budgets.
-#[allow(dead_code)]
-fn sum<T: RealField>(a: &Vector3<T>, b: &Vector3<T>) -> Vector3<T>
-{
-  add(a, b)
-}
+
