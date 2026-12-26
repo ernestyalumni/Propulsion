@@ -7,7 +7,8 @@ its worked example.
 
 This file is the contract between the modules. It fixes frames, units, shared
 types and the rules every module meets. The physics is derived in
-`documents/derivations/`, one note per module.
+`documents/derivations/`, one note per module. What is finished, what is not, and how
+good each flight is: `Cosmos/handover/README.md`.
 
 ## Layout
 
@@ -24,7 +25,7 @@ types and the rules every module meets. The physics is derived in
 | cooling | `.../liquid_engine/cooling` | `.../Cooling` | `RegenerativeCooling.md` |
 | turbopump | `.../liquid_engine/turbopump` | `.../Turbopump` | `Turbopumps.md` |
 | cycle | `.../liquid_engine/cycle` | `.../Cycle` | `EngineCycles.md` |
-| engine transients | `.../liquid_engine/engine_dynamics` | `.../EngineDynamics` | `EngineTransients.md` |
+| engine transients | `.../liquid_engine/engine_dynamics` | not written yet | `EngineTransients.md` |
 | combustion stability | `.../liquid_engine/combustion_stability` | `.../CombustionStability` | `CombustionStability.md` |
 | feed system | `.../liquid_engine/feed_system` | `.../FeedSystem` | `PropellantFeedSystem.md` |
 | structural modes | `cosmos_dynamics/src/structural_modes` | `Dynamics/StructuralModes` | `FreeFreeBeamModes.md` |
@@ -37,8 +38,8 @@ types and the rules every module meets. The physics is derived in
 | ascent guidance | `cosmos_flight/src/guidance/ascent` | `Flight/Guidance/Ascent` | `AscentGuidance.md` |
 | entry and landing guidance | `cosmos_flight/src/guidance/descent` | `Flight/Guidance/Descent` | `EntryAndLandingGuidance.md` |
 | flight simulation | `cosmos_flight/src/simulation` | `Flight/Simulation` | `SixDegreeOfFreedomFlight.md` |
-| scenarios | `cosmos_flight/src/scenarios` | `Flight/Scenarios` | same note |
-| CUDA batch kernels | none | `Cosmos/SourceCUDA` | `CudaBatchKernels.md` |
+| scenarios | `cosmos_flight/src/scenarios` | not written yet | `{EarthAscent,BoosterReturn,ShipEntry,MarsEntry,MarsAscent}Flight.md` |
+| CUDA batch launcher and first kernel | none | `Cosmos/SourceCUDA` | not written yet; see `Cosmos/handover/README.md` |
 
 A name is the same in both languages: Rust `struct FlightEngine` in
 `flight_engine.rs` is C++ `struct FlightEngine` in `FlightEngine.h`, and

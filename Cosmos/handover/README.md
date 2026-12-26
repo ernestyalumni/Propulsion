@@ -18,21 +18,38 @@ this repository. Written 2026-12-26 on branch
 
 | Group | Modules | Rust | C++ and golden tables |
 |---|---|---|---|
-| Finished | numerics; planet and Earth atmosphere; Mars atmosphere; wind; propellants; thermochemistry; nozzle and flight engine; injector and chamber; cooling; turbopump; feed system; structural modes; slosh; flexible 6-DOF; gimbal and attitude control; aerodynamics; ascent guidance; entry and landing guidance; flight simulation | done | done |
-| C++ being checked | Starship configuration; engine cycles; combustion stability | done | see "Side branches" |
-| Rust only | engine start-up and shutdown; five flights: Earth ascent, booster flip and landing, ship entry, Mars entry, Mars ascent | see "Side branches" and each note here | not started, by decision |
+| Finished | numerics; planet and Earth atmosphere; Mars atmosphere; wind; propellants; thermochemistry; nozzle and flight engine; injector and chamber; cooling; turbopump; feed system; combustion stability; structural modes; slosh; flexible 6-DOF; gimbal and attitude control; aerodynamics; ascent guidance; entry and landing guidance; flight simulation; Starship and Super Heavy | done | done |
+| C++ being checked | engine cycles | done | branch `swarm/cycle` |
+| Rust only | engine start-up and shutdown; five flights: Earth ascent, booster flip and landing, ship entry, Mars entry, Mars ascent | done, see below | not started, by decision |
 | Not started | three large GPU workloads; independent audit | | |
 
-"Done" means: derived, tested, written a second time in C++ by a separate reader
-of the derivation note, and compared through golden tables.
+"Done" in both languages means: derived, tested, written a second time in C++ by a
+second reader, and compared through golden tables. The Rust-only modules had one
+author, their own tests and a small mutation check, and **no second reader**.
+
+### How good each flight is
+
+Every flight runs from start to end and its tests pass. That is not the same as a
+vehicle that lands. Run them from `Cosmos/Rust` with
+`cargo run --release -p cosmos_flight --example <name>`.
+
+| Flight | Nominal | With random variations | Verdict |
+|---|---|---|---|
+| `earth_ascent` | orbit, 0.9 m and -644 m at the apsides | 20 of 20 | solid |
+| `mars_ascent` | orbit, 1.9 m in radius | 20 of 20, twice | solid; payload depends on the ship's mass |
+| `booster_return` | flip settles; landing ends 0.9 m off | flip 20 of 20, landing 18 of 20, in calm air | good in calm air; 10 to 20 m off in steady wind |
+| `mars_entry` | touchdown inside generous limits | 63 of 100; median miss 15 km | first version; a single flight is not converged in the step |
+| `ship_entry` | lands 6 m off, after an aim correction measured on that same flight | 2 of 20 and 1 of 20, with wind | first version; the landing is not robust |
+
+Each has its own note here with causes, failed attempts and next steps. The engine
+start-up example is `cargo run --release -p cosmos_propulsion --example
+engine_transient -- full_flow`. Its hardware data are invented, and its peak turbine
+temperature is not converged: do not use that number.
 
 ### Side branches
 
-Each unfinished module is on a local branch `swarm/<module>`, for example
-`swarm/mars_entry`. A commit named "wip" there is unreviewed. When a module is
-finished it is merged into the feature branch; `git branch --no-merged
-feat/liquid-engine-flexible-starship` lists what is still open. These branches
-exist only on the machine where the work was done unless someone pushed them.
+Work was done on local branches `swarm/<module>`. `git branch --no-merged
+feat/liquid-engine-flexible-starship` lists any that still hold unmerged work.
 
 ## Build and test
 
@@ -115,8 +132,12 @@ the CPU, plus a thin `.cu` launcher and a section in
 
 ## Facts that took effort to find
 
-- Public Starship masses do not close: about 100 t is missing at ship cut-off. Do
-  not tune it away; `StarshipConfiguration.md` explains.
+- The model ship is about 100 t lighter at cut-off than the webcasts imply. Much of
+  that is probably propellant left in the main tanks: a public FAA document has about
+  70 t there at landing. Do not tune it away; see `StarshipConfiguration.md`, 9.3.
+- During entry the air pushes loose propellant toward the nose, not to the tank
+  bottoms, where the simulation keeps it. That moves the ship's trim by 16 degrees
+  with 14 t and about 90 degrees with 70 t. `ship_entry` does not include this yet.
 - The stack's first bending mode is 0.67 to 1.03 Hz and the first axial mode is
   1.79 Hz. Attitude gains must stay below the first.
 - The ship needs at least two Runge-Kutta steps per 20 ms control period.
@@ -138,6 +159,8 @@ Ordered by how much they could affect a result.
    case: `solid_rocket_motor::forward_restriction_mass_flow` returns zero flow for
    a NaN downstream pressure, in both languages.
 2. Chamber-pressure meaning at each hand-over between engine modules.
+   Also the slosh model outside its range: the entries hold the residual liquid at
+   the wall for nearly the whole flight, so flip loads are not to be trusted.
 3. The Starship thrust-structure coefficient, 2.55e-4 kg/N, has no opened source.
    Find one or mark it as an estimate without one.
 4. Interpolation tables hold their end values. Check callers for which that is
@@ -158,14 +181,17 @@ Ordered by how much they could affect a result.
 
 ## Suggested order of work
 
-1. Merge any side branch whose module meets its finish line.
-2. C++ versions of the five flights and of the engine transients, each from its
-   derivation note. Write the C++ before reading the Rust closely: that is how the
-   earlier modules found real errors.
+1. `mars_entry`: find what amplifies small differences after 100 s, then steer the
+   final fall. `ship_entry`: give the glide the measured wind and place the loose
+   propellant forward. Both notes say how to tell that each step is done.
+2. A second reader for the six Rust-only modules: write the C++ version from the
+   derivation note before reading the Rust closely. That is how the earlier modules
+   found real errors. The C++ landing law first needs `least_sideways_time`
+   (equation 8.20a) and `FallingBody` (equations 6.10 to 6.13).
 3. `check_on_gpu.sh` on an NVIDIA machine, then the GPU workloads.
 4. The audit list above.
 
-## Measured on 2026-12-26 at commit `60e032b`, Apple silicon
+## Measured on 2026-12-26 at commit `5288613`, Apple silicon
 
-Rust: all pass except the two tests under "Known failures". C++ `CheckVehicle`:
-720 of 720. Golden tables: all the same.
+Rust: `cosmos_flight`, all 493, whole missions included (`cargo test --release -p
+cosmos_flight -- --include-ignored`). C++ `CheckVehicle`: 793 of 793 at `b2ae7bc`.

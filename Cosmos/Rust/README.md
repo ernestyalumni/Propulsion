@@ -43,6 +43,7 @@ pin; brace placement is kept by hand.
 | `cosmos_web` (wasm-bindgen `RigidBodyLab`, `OrbitLab`; TypeScript/three.js WebGPU viewer in `cosmos_web/web/`; run with `cosmos_web/run-lab.sh`) | — | `cosmos_web/web/README.md` | — | native tests in `rigid_body_lab`, `orbit_lab` |
 | `linear_algebra::cholesky` | 2.9 | `documents/derivations/CholeskyFactorization.md` | none yet | none yet |
 | `cosmos_propulsion::solid_rocket_motor` (grain, burning rate, erosive burning, compressible flow, pintle valves, motor, gas generator + plenum + N valves) | — (Sutton ch. 12, H&P §12.7, Humble §6.5, Huzel pp. 116/148, Turns §6, Williams ch. 7) | `documents/derivations/SolidRocketMotorGasGenerator.md` | `Propulsion/SolidRocketMotor/*.h` | `golden/solid_rocket_motor_{components,huzel_cartridge,tubular_booster,gas_generator}.tsv` (trajectories bitwise identical to C++ on x86-64 Linux) |
+| `cosmos_atmosphere`, `cosmos_aerodynamics`, `cosmos_flight`, `cosmos_dynamics::{structural_modes, propellant_slosh, flexible_body, gimbal, attitude_control}`, `cosmos_propulsion::liquid_engine` (liquid engines, atmospheres of Earth and Mars, flexible Starship flight) | — | one note per module, listed in `Cosmos/VEHICLE_LIBRARY.md`; state in `Cosmos/handover/README.md` | same names under `Cosmos/Source`, except engine transients and the five flights | `golden/<module>_*.tsv`, written by `tools/emit_vehicle_golden.sh` |
 
 ### Hairer reference golden vectors
 
