@@ -160,7 +160,20 @@ fn without_an_igniter_everything_leaves_unburnt()
   }
   let mut run = Simulation::at_rest(
     gas_generator_engine(&materials).unwrap(), controls, 293.15).unwrap();
-  run.run(0.3, 1.0e-3, |_| Ok(())).unwrap();
+  run.run(0.3, 1.0e-3, |now|
+  {
+    // nothing is injected before the volume of a dome is full
+    let found = now.instant()?;
+    for (k, line) in now.model().lines.iter().enumerate()
+    {
+      let filled = now.dome_masses()[k]
+        / (now.model().pumps[line.pump].density * line.dome_volume);
+      assert_eq!(now.flags().primed[k], filled > 1.0 - 1.0e-5, "{k} {filled}");
+      assert!(filled > 1.0 - 1.0e-5 || found.lines[k].injected_flow == 0.0);
+    }
+    Ok(())
+  }).unwrap();
+  assert!(run.flags().primed[0] && run.flags().primed[1]);
   let (oxidizer, fuel) = run.unburnt();
   assert!(oxidizer > 1.0 && fuel > 1.0, "{oxidizer} {fuel}");
   assert_eq!(run.accumulated(Accumulator::InjectedEnthalpy), 0.0);
