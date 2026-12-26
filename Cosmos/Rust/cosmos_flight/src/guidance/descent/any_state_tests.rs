@@ -1,6 +1,6 @@
 //! Every law answers every state with a command that a vehicle can follow:
-//! over the poles, below the ground, rising, at rest, at 12 km/s, with a site on
-//! the other side of the planet and with a memory that fits nothing.
+//! over the poles, below the ground, rising, at rest, at 12 km/s, with a site
+//! on the other side of the planet and with a memory that fits nothing.
 
 use super::belly_flop::{
   belly_flop_guidance, straight_fall_miss, BellyFlopGuidance,

@@ -28,8 +28,9 @@ use cosmos_atmosphere::planetary_atmosphere::{
   MolarMassPoint, PlanetaryAtmosphere, UpperAtmosphereNode};
 use cosmos_numerical::linear_algebra::fixed_size::{
   add, add_scaled, conjugate, cross, dot, hamilton_product, identity_quaternion,
-  matrix_vector_product, norm, normalized_quaternion, quaternion_from_axis_angle,
-  rotation_matrix, scale, subtract, transpose_vector_product};
+  matrix_vector_product, norm, normalized_quaternion,
+  quaternion_from_axis_angle, rotation_matrix, scale, subtract,
+  transpose_vector_product};
 use cosmos_numerical::ode::runge_kutta::state_vector::
   runge_kutta_4_step_state;
 
@@ -484,8 +485,8 @@ impl LandingCase
     [east_north_up[0], east_north_up[1]]
   }
 
-  /// Land from the ignition on, with a line of numbers every `every` steps.
-  pub fn land(&self, body: Body, every: usize) -> Touchdown
+  /// Land from the ignition on.
+  pub fn land(&self, body: Body) -> Touchdown
   {
     let (burn, world) = (&self.burn, &self.world);
     let mut body = body;
@@ -537,18 +538,6 @@ impl LandingCase
       result.was_limited |= command.below_least_thrust
         || command.above_greatest_thrust || command.beyond_tilt;
       result.was_cut_off |= memory.cut_off;
-      if every > 0 && count % every == 0
-      {
-        println!("t {:6.2} h {:8.2} w {:7.2} side {:8.2} u {:7.2} x {:.3} T {:5.2} P {:6.2} aim {:7.2} tilt {:4.1} {}{}{}{}{}",
-          body.time, relative.height, descent_speed, result.miss,
-          result.sideways_speed, throttle, command.time_to_touchdown,
-          command.demand, result.aim_offset, result.tilt.to_degrees(),
-          if command.second_engines { "2" } else { "1" },
-          if command.below_least_thrust { " low" } else { "" },
-          if command.above_greatest_thrust { " high" } else { "" },
-          if command.beyond_tilt { " tilt" } else { "" },
-          if memory.tracking { " track" } else { "" });
-      }
       let areas = if memory.turned { self.burning_areas }
         else { self.falling_areas };
       let nose = body.nose();
@@ -576,6 +565,6 @@ impl LandingCase
   pub fn fly(&self, body: Body) -> Touchdown
   {
     let (lit, _) = self.fall(body).unwrap();
-    self.land(lit, 0)
+    self.land(lit)
   }
 }

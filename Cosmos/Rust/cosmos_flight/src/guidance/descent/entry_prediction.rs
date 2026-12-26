@@ -367,7 +367,8 @@ pub(super) fn predict_entry_refined<T: RealField, const N: usize>(
     let longest = if climb * longest_step > greatest_climb
       { greatest_climb / climb } else { longest_step };
     let loss = relative_loss * now.air_speed;
-    let step = if now.drag * longest > loss { loss / now.drag } else { longest };
+    let step =
+      if now.drag * longest > loss { loss / now.drag } else { longest };
     let next = runge_kutta_4_step_state(&derivative, zero, &state, step);
     let after = motion_at(&next, lift_fraction);
 

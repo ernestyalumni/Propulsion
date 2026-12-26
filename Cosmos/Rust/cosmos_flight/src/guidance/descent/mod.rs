@@ -5,7 +5,8 @@
 //! twin, host and device: `Cosmos/Source/Flight/Guidance/Descent`.
 //!
 //! - [`entry_corridor`]: closed forms for limits, equilibrium glide, heating;
-//! - [`entry_prediction`]: the motion with lift and drag, integrated to a speed;
+//! - [`entry_prediction`]: the motion with lift and drag down to a speed, and
+//!   how it keeps within its limits;
 //! - [`entry_guidance`]: angle of attack, size and sign of the bank angle;
 //! - [`belly_flop`]: the fall at 90 degrees and how a tilt steers it;
 //! - [`landing_burn`]: the last moment at which the engines can stop the fall;

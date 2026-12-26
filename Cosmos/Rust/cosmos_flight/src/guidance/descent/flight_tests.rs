@@ -136,8 +136,9 @@ fn a_booster_lands_with_wrong_thrust_wind_and_a_wrong_start()
   // sideways speed. Within 40 m of the vertical the burn reaches the site or
   // misses it by a few metres; further away it says by how much.
   let mut dice = Dice(1);
-  for (spread, limits) in
-    [(40.0, [15.0, 0.2, 3.1, 0.15, 0.04]), (150.0, [160.0, 0.2, 3.1, 0.2, 0.04])]
+  for (spread, limits) in [
+    (40.0, [15.0, 0.2, 3.1, 0.15, 0.04]),
+    (150.0, [160.0, 0.2, 3.1, 0.2, 0.04])]
   {
     let mut case = booster();
     let mut worst = Worst::default();
@@ -328,7 +329,7 @@ fn the_reach_tells_which_sites_the_burn_can_serve()
   let mut miss = |distance: f64| {
     let site = case.world.site(0.0, distance / 1.0e9);
     case.site = site;
-    let end = case.land(lit, 0);
+    let end = case.land(lit);
     assert!(end.height <= 0.0 && end.descent_speed < 1.7
       && end.sideways_speed < 0.2 && end.tilt < 0.04, "{end:?}");
     assert!((end.miss - end.aim_offset).abs() < 0.2);
@@ -387,7 +388,7 @@ fn a_burn_that_begins_too_late_brakes_as_hard_as_it_can()
   {
     *part -= 0.6 * height * up[axis] / size;
   }
-  let end = case.land(body, 0);
+  let end = case.land(body);
   assert!(end.height <= 0.0 && end.tilt < 0.05);
   assert!(end.descent_speed > 20.0 && end.descent_speed < 250.0, "{end:?}");
   assert!(end.was_limited && !end.was_cut_off);

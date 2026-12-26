@@ -953,7 +953,8 @@ mod tests
       let expected = [
         0.0771 * offset + 0.0284 * speed * time,
         -0.340 * offset / time - 0.0931 * speed];
-      assert!((y[0] - expected[0]).abs() < 1e-4 && (y[1] - expected[1]).abs() < 3e-4);
+      assert!((y[0] - expected[0]).abs() < 1e-4
+        && (y[1] - expected[1]).abs() < 3e-4);
     }
   }
 

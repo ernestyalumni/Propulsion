@@ -252,7 +252,8 @@ mod tests
   fn nitrogen_and_argon_hardly_change_the_coefficient_of_mars()
   {
     let gases = [
-      (0.951, 44.01, 0.1210), (0.0259, 28.013, 0.1112), (0.0194, 39.948, 0.1495)];
+      (0.951, 44.01, 0.1210), (0.0259, 28.013, 0.1112),
+      (0.0194, 39.948, 0.1495)];
     let mass: f64 = gases.iter().map(|(x, m, _)| x * m).sum();
     let sum: f64 = gases.iter().map(|(x, m, k)| x * m / mass / (k * k)).sum();
     let change =
