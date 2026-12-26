@@ -19,11 +19,15 @@ use crate::simulation::VehicleShapes;
 /// change by less than 1e-3 when it is a fifth of this (test).
 const LONGEST_ELEMENT: f64 = 20.0;
 
+/// Radius of the tip where its mass is concerned, m: a beam must have some
+/// everywhere. It adds half a kilogram.
+const TIP_RADIUS: f64 = 1.0e-3;
+
 /// Parts this close to the first of a group, m, are one mass of the beam.
 const NEIGHBOUR_DISTANCE: f64 = 2.0;
 
-/// Least radius of the nose as a beam, m. It keeps the last metre from having
-/// no stiffness; nothing hangs there.
+/// Least radius for the stiffness of the nose, m. It keeps the last metre from
+/// having none; nothing hangs there.
 const LEAST_BEAM_RADIUS: f64 = 0.5;
 
 /// Liquid in the main tanks, kg. The methane of the booster fills the tube
@@ -200,9 +204,10 @@ pub fn vehicle_beam<T: RealField>(
       (wall.aft_station, wall.aft_radius),
       (wall.forward_station, wall.forward_radius)]
     {
-      let radius = radius.maximum(T::from_f64(LEAST_BEAM_RADIUS));
-      let skin = shell(radius, materials, wall.is_cold).section()
+      let stiff_radius = radius.maximum(T::from_f64(LEAST_BEAM_RADIUS));
+      let skin = shell(stiff_radius, materials, wall.is_cold).section()
         .map_err(StarshipError::Structure)?;
+      let radius = radius.maximum(T::from_f64(TIP_RADIUS));
       let mass_per_length = wall.mass_per_length(radius);
       stations.push(BeamStation
       {

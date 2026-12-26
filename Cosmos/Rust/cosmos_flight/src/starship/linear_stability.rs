@@ -11,10 +11,11 @@ use cosmos_aerodynamics::environment::AerodynamicEnvironment;
 use cosmos_aerodynamics::strip::{AerodynamicLoad, LocalFlow};
 use cosmos_dynamics::attitude_control::{
   gain_crossings, phase_crossings, Complex, GainCrossing, PhaseCrossing,
-  SecondOrderFilter};
+  QuaternionFeedback, SecondOrderFilter};
 use cosmos_dynamics::gimbal::GimbalActuator;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::dense_matrix::DenseMatrix;
+use cosmos_numerical::linear_algebra::fixed_size::Vector3;
 use cosmos_numerical::linear_algebra::symmetric_eigen::
   generalized_symmetric_eigen_decomposition;
 
@@ -22,7 +23,7 @@ use super::aerodynamic_shape::surface_load;
 use super::data::{ControlData, UnpublishedData};
 use super::StarshipError;
 use crate::simulation::vehicle::VehicleAerodynamics;
-use crate::simulation::FlightVehicle;
+use crate::simulation::{AttitudeController, FlightVehicle};
 
 /// Change of the angle of attack from which slopes are taken, rad.
 const ANGLE_STEP: f64 = 1.0e-3;
@@ -540,6 +541,31 @@ impl<T: RealField> ControlDesign<T>
   }
 }
 
+/// The same design for the simulation, on all three axes. The largest angular
+/// velocity (rad/s) and acceleration (rad/s^2) that the error may ask for are
+/// limits of the mission, not of the loop.
+pub fn attitude_controller<T: RealField>(
+  data: &ControlData<T>,
+  sample_time: T,
+  largest_angular_velocity: Vector3<T>,
+  largest_angular_acceleration: Vector3<T>)
+  -> Result<AttitudeController<T>, StarshipError>
+{
+  let mut controller = AttitudeController::without_filters(
+    QuaternionFeedback::new(
+      [data.natural_frequency; 3], [data.damping_ratio; 3],
+      largest_angular_velocity, largest_angular_acceleration)
+      .map_err(StarshipError::Control)?);
+  let filter = SecondOrderFilter::low_pass(
+    data.low_pass_frequency, data.low_pass_damping, sample_time)
+    .map_err(StarshipError::Control)?;
+  for filters in &mut controller.filters
+  {
+    filters[0] = Some(filter);
+  }
+  Ok(controller)
+}
+
 /// How far a loop is from instability.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StabilityMargins<T: RealField>
@@ -671,7 +697,7 @@ impl<T: RealField> PitchLoop<T>
     // From almost zero to far above everything, in equal steps of the
     // logarithm.
     let (lowest, highest) = (1.0e-5_f64, 1.0e4_f64);
-    let samples = 10 * FREQUENCY_SAMPLES;
+    let samples = 4 * FREQUENCY_SAMPLES;
     let step = (highest / lowest).ln() / samples as f64;
     let mut turned = T::zero();
     let mut last = function(T::from_f64(lowest));
@@ -683,5 +709,213 @@ impl<T: RealField> PitchLoop<T>
     }
     // Both halves of the axis: 2 turned = -2 pi Z.
     (-turned.to_f64() / core::f64::consts::PI).round().max(0.0) as usize
+  }
+}
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+  use cosmos_dynamics::attitude_control::{
+    BendingMode, PlanarVehicle, SloshMass, TransferFunction, Polynomial};
+
+  const MASS: f64 = 3.0e6;
+  const INERTIA: f64 = 3.0e9;
+  const THRUST: f64 = 5.0e7;
+  const ARM: f64 = 45.0;
+
+  /// One slosh mass (8 m forward of the centre of mass, 3e5 kg) and one bending
+  /// mode, orthogonal to rigid motion, written into the matrices by hand.
+  fn plane(with_parts: bool) -> PitchPlane<f64>
+  {
+    let a = THRUST / MASS;
+    let (m, x, w, z) = (3.0e5, ARM + 8.0, 2.2, 0.02);
+    // Generalized mass, frequency, damping, and the shape at the gimbal, the
+    // slosh mass and the sensor.
+    let (mb, wb, zb) = (2.0e6, 5.0, 0.01);
+    let (f0, s0, fs, ss, sensor) = (1.0, -0.03, -0.4, 0.004, 0.02);
+    let size = if with_parts { 4 } else { 2 };
+    let mut mass = DenseMatrix::zeros(size, size);
+    let mut damping = DenseMatrix::zeros(size, size);
+    let mut elastic = DenseMatrix::zeros(size, size);
+    let mut stiffness = DenseMatrix::zeros(size, size);
+    mass.set(0, 0, MASS);
+    mass.set(0, 1, -MASS * ARM);
+    mass.set(1, 0, -MASS * ARM);
+    mass.set(1, 1, INERTIA + MASS * ARM * ARM);
+    let mut control = vec![-THRUST, 0.0];
+    let mut sensors = vec![0.0, 0.0];
+    if with_parts
+    {
+      for (i, j, value) in [
+        (0, 2, m), (1, 2, -m * x), (2, 2, m), (2, 3, m * fs), (3, 3, mb)]
+      {
+        mass.set(i, j, value);
+        mass.set(j, i, value);
+      }
+      damping.set(2, 2, 2.0 * z * w * m);
+      damping.set(3, 3, 2.0 * zb * wb * mb);
+      elastic.set(3, 3, mb * wb * wb);
+      stiffness.set(3, 3, mb * wb * wb - THRUST * f0 * s0);
+      stiffness.set(2, 2, m * w * w);
+      stiffness.set(2, 3, -a * m * ss);
+      stiffness.set(3, 2, -a * m * ss);
+      stiffness.set(1, 2, a * m);
+      stiffness.set(0, 3, -THRUST * s0);
+      stiffness.set(1, 3, -THRUST * f0);
+      control.extend([0.0, -THRUST * f0]);
+      sensors.extend([0.0, sensor]);
+    }
+    PitchPlane
+    {
+      mass, damping, elastic, stiffness, control, sensor: sensors,
+      aerodynamic: vec![0.0; size], axial_acceleration: a, speed: None,
+    }
+  }
+
+  fn planar_vehicle() -> PlanarVehicle<f64>
+  {
+    PlanarVehicle::new(
+      MASS, INERTIA, THRUST, ARM,
+      Some(SloshMass
+      {
+        mass: 3.0e5, station: 8.0, natural_frequency: 2.2,
+        damping_ratio: 0.02,
+      }),
+      Some(BendingMode
+      {
+        generalized_mass: 2.0e6, natural_frequency: 5.0, damping_ratio: 0.01,
+        geometric_stiffness: 0.0, gimbal_displacement: 1.0,
+        gimbal_slope: -0.03, slosh_displacement: -0.4, slosh_slope: 0.004,
+        sensor_slope: 0.02,
+      })).unwrap()
+  }
+
+  /// `attitude_control` derives the vehicle with one slosh mass and one mode
+  /// by itself, about the centre of mass instead of O, and as polynomials.
+  #[test]
+  fn one_tank_and_one_mode_agree_with_the_planar_vehicle()
+  {
+    let (here, there) =
+      (plane(true), planar_vehicle().sensed_attitude_response());
+    for i in 0..60
+    {
+      let w = 0.05 * 1.12_f64.powi(i);
+      let (found, expected) =
+        (here.attitude_response(w), there.frequency_response(w));
+      assert!((found - expected).magnitude() < 1.0e-9 * expected.magnitude(),
+        "{w} rad/s: {found:?} {expected:?}");
+    }
+    assert!((here.center_of_mass() - ARM).abs() < 1.0e-12);
+    assert!((here.inertia() / INERTIA - 1.0).abs() < 1.0e-12);
+    assert!((here.control_effectiveness() - THRUST * ARM / INERTIA).abs()
+      < 1.0e-12);
+  }
+
+  /// A rigid vehicle in the air: theta'' = mu theta_air + ... has the closed
+  /// form L / (s^2 - mu) once the lift is too small to move the path.
+  #[test]
+  fn an_unstable_rigid_vehicle()
+  {
+    let mut rigid = plane(false);
+    rigid.speed = Some(1.0e12);
+    // A pure couple of the air, 1e9 N m/rad.
+    rigid.aerodynamic = vec![0.0, 1.0e9];
+    assert!((rigid.aerodynamic_instability() - 1.0 / 3.0).abs() < 1.0e-12);
+    for w in [0.1, 1.0, 10.0]
+    {
+      let expected = -(THRUST * ARM / INERTIA) / (w * w + 1.0 / 3.0);
+      let found = rigid.attitude_response(w);
+      assert!((found.real / expected - 1.0).abs() < 1.0e-9);
+      assert!(found.imaginary.abs() < 1.0e-9 * expected.abs());
+    }
+  }
+
+  fn design(w: f64, damping: f64) -> ControlDesign<f64>
+  {
+    ControlDesign
+    {
+      natural_frequency: w, damping_ratio: damping, filters: vec![],
+      actuator: GimbalActuator::new(30.0, 0.7, 0.2, 0.3).unwrap(), delay: 0.0,
+    }
+  }
+
+  /// The argument principle against Hurwitz's determinants of the closed loop:
+  /// some of these loops are stable and some are not.
+  #[test]
+  fn unstable_poles_are_counted()
+  {
+    let there = planar_vehicle().sensed_attitude_response();
+    let effectiveness = THRUST * ARM / INERTIA;
+    let mut stable = 0;
+    for w in [0.05, 0.2, 0.5, 1.0, 2.0, 4.0]
+    {
+      for damping in [0.1, 0.5, 1.0]
+      {
+        let here = PitchLoop { plane: plane(true), control: design(w, damping) };
+        let controller = TransferFunction
+        {
+          numerator: Polynomial::new(
+            &[w * w / effectiveness, 2.0 * damping * w / effectiveness]),
+          denominator: Polynomial::new(
+            &[1.0, 1.4 / 30.0, 1.0 / 900.0]),
+        };
+        let closed = there.in_series_with(&controller).closed_loop_polynomial();
+        let found = here.margins().unstable_poles;
+        assert_eq!(found == 0, closed.is_hurwitz(), "{w} {damping}: {found}");
+        assert_eq!(found % 2, 0, "complex poles come in pairs");
+        stable += usize::from(found == 0);
+      }
+    }
+    assert!(stable > 2 && stable < 16, "{stable} of 18 loops are stable");
+  }
+
+  /// A double integrator with rate feedback alone in the way: the crossover
+  /// and its phase have closed forms.
+  #[test]
+  fn margins_of_a_rigid_vehicle()
+  {
+    let mut control = design(0.5, 0.8);
+    control.actuator = GimbalActuator::new(1.0e6, 0.7, 0.2, 0.3).unwrap();
+    control.delay = 0.1;
+    let margins = PitchLoop { plane: plane(false), control }.margins();
+    let (w, z) = (0.5_f64, 0.8_f64);
+    // |L| = 1: x^2 = 4 z^2 x + 1 with x = (omega / w)^2.
+    let b = 4.0 * z * z;
+    let x = 0.5 * (b + (b * b + 4.0).sqrt());
+    let crossing = w * x.sqrt();
+    assert_eq!(margins.gain_crossings.len(), 1);
+    assert!((margins.gain_crossings[0].angular_frequency / crossing - 1.0).abs()
+      < 1.0e-5);
+    let phase = (2.0 * z * x.sqrt()).atan() - 0.1 * crossing;
+    assert!((margins.phase_margin().unwrap() - phase).abs() < 1.0e-5);
+    // A delay limits the gain from above only.
+    let (up, down) = margins.gain_margins();
+    assert!(up.unwrap() > 1.0 && down.is_none());
+    assert_eq!(margins.unstable_poles, 0);
+  }
+
+  /// Residual of a complex system, and the determinant of a triangular one
+  /// whose rows were exchanged.
+  #[test]
+  fn elimination()
+  {
+    let c = |real: f64, imaginary: f64| Complex { real, imaginary };
+    let matrix = vec![
+      vec![c(0.0, 0.0), c(2.0, -1.0), c(1.0, 1.0)],
+      vec![c(3.0, 1.0), c(1.0, 0.0), c(0.0, 4.0)],
+      vec![c(1.0, 0.0), c(0.0, -2.0), c(5.0, 0.0)]];
+    let right = vec![c(1.0, 0.0), c(0.0, 2.0), c(-1.0, 1.0)];
+    let (x, _) = solve(matrix.clone(), right.clone());
+    for (row, &b) in matrix.iter().zip(&right)
+    {
+      let sum = row.iter().zip(&x)
+        .fold(c(0.0, 0.0), |sum, (&a, &x)| sum + a * x);
+      assert!((sum - b).magnitude() < 1.0e-14);
+    }
+    let swapped = vec![
+      vec![c(0.0, 0.0), c(3.0, 0.0)], vec![c(0.0, 2.0), c(7.0, 0.0)]];
+    let (_, determinant) = solve(swapped, vec![c(1.0, 0.0); 2]);
+    assert!((determinant - c(0.0, -6.0)).magnitude() < 1.0e-14);
   }
 }

@@ -12,6 +12,9 @@ pub mod structure;
 pub mod tanks;
 pub mod vehicle;
 
+#[cfg(test)]
+mod tests;
+
 use cosmos_aerodynamics::AerodynamicsError;
 use cosmos_dynamics::attitude_control::AttitudeControlError;
 use cosmos_dynamics::flexible_body::FlexibleBodyError;
