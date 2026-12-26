@@ -172,9 +172,9 @@ fn main()
     result.monitor.gimbal_rate.to_degrees(),
     result.monitor.fin_deflection.to_degrees(),
     result.monitor.slosh_displacement, result.monitor.tip_deflection);
-  println!("  attitude lag {:.2} deg, angle of attack {:.2} deg, rate {:.2} deg/s",
+  println!("  attitude lag {:.2} deg, q times angle of attack {:.0} Pa rad, rate {:.2} deg/s",
     result.monitor.attitude_error.to_degrees(),
-    result.monitor.angle_of_attack.to_degrees(),
+    result.monitor.pressure_angle,
     result.monitor.angular_rate.to_degrees());
   println!("  q {:.0} Pa at {:.1} s, Mach {:.2}, bending {:.3e} N m at {:.1} m, axial {:.2} at {:.1} s, lateral {:.2} m/s^2, heat {:.0} W/m^2",
     result.summary.dynamic_pressure.value, result.summary.dynamic_pressure.time,

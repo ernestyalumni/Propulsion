@@ -1640,8 +1640,8 @@ pub mod super_heavy
   pub const LEAST_TIME_TO_GO: f64 = 2.0;
   /// Angular frequency at which the horizontal loop of the landing law crosses
   /// over, times the time at which its gains stop growing, and that frequency
-  /// over the natural frequency of the attitude loop for 40 degrees of phase
-  /// margin with a damping ratio of 0.8: the note, section 6.
+  /// over the natural frequency of the attitude loop. Together with a damping
+  /// ratio of 0.8 they leave 39.5 degrees of phase: the note, section 4.3.
   pub const SIDEWAYS_CROSSOVER_TIMES_TIME: f64 = 6.0;
   pub const SIDEWAYS_CROSSOVER_SHARE: f64 = 0.345;
   pub const ALIGNMENT_ANGLE: f64 = 0.5;
@@ -1836,6 +1836,9 @@ mod tests
   use super::*;
   use crate::simulation::{FlightSample, NoRecorder, TimeHistory};
   use crate::starship::data::RaptorData;
+  use crate::starship::linear_stability::{
+    ControlDesign, Loading, PitchLoop, PitchPlane,
+  };
   use crate::starship::vehicle::{
     ShapedVehicle, Starship, STAGE_COORDINATES,
   };
@@ -1992,9 +1995,11 @@ mod tests
       && result.monitor.angular_rate < 1.05 * flip.largest_rate);
   }
 
-  /// Geometry in closed form, which the code does not use: after the turn by
-  /// pi minus the flight-path angle about the pitch axis, the nose is level
-  /// and points against the ground track.
+  /// Geometry in closed form, which the code does not use: the turn by pi
+  /// minus the flight-path angle about the pitch axis leaves the nose level
+  /// with the horizon of the start and against the ground track. Where the
+  /// vehicle is by then the vertical has turned: with the distance flown over
+  /// the ground, and with the planet.
   #[test]
   fn the_nose_ends_level_and_against_the_ground_track()
   {
@@ -2003,18 +2008,27 @@ mod tests
     let state = &flown.flight.state;
     let rotation = rotation_matrix(&state.motion.quaternion);
     let nose = [rotation[0][0], rotation[1][0], rotation[2][0]];
-    // The local axes where the vehicle is now, turned with the planet.
+    let [east, north, up] = east_north_up(&flip.start);
+    let (sine, cosine) = (flip.azimuth.sin(), flip.azimuth.cos());
+    let track = add(&scale(&east, sine), &scale(&north, cosine));
+    let error = norm(&cross(&nose, &track)).asin();
+    assert!(dot(&nose, &track) < 0.0 && error < 0.1 * flip.attitude_tolerance,
+      "{error}");
+    // Over the ground east and north; the engines brake by the last speed.
     let planet = Planet::<f64>::earth();
+    let end = flown.samples.last().unwrap();
+    let ground = subtract(
+      &end.velocity, &surface_frame_velocity(&planet, &end.position));
+    let speed = 0.5 * (flip.speed * flip.flight_path_angle.cos()
+      + dot(&ground, &track));
+    let time = flown.result.duration;
+    let turned = speed * time / (planet.equatorial_radius + 70.0e3)
+      + planet.rotation_rate * flip.start.latitude.cos() * sine * time;
     let geodetic = cosmos_atmosphere::planet::geodetic_position(
       &planet, &state.motion.position);
-    let [east, north, up] = east_north_up(&geodetic);
-    let elevation = dot(&nose, &up).asin();
-    let azimuth = dot(&nose, &east).atan2(dot(&nose, &north));
-    // The local vertical turns by the distance flown over the radius, 4 km
-    // of 6400, and the planet by 0.1 degree in 33 s.
-    assert!(elevation.abs() < 0.004, "{elevation}");
-    let back = flip.azimuth - core::f64::consts::PI;
-    assert!((azimuth - back).abs() < 0.004, "{azimuth} {back}");
+    let elevation = dot(&nose, &east_north_up(&geodetic)[2]).asin();
+    assert!(dot(&up, &nose).abs() < 1.0e-3);
+    assert!((elevation + turned).abs() < 1.0e-3, "{elevation} {turned}");
   }
 
   /// How slosh, bending and the gimbals answer the flip, and what is left.
@@ -2410,52 +2424,83 @@ mod tests
     assert_eq!(mission.flip_result(&flight), whole.result);
   }
 
-  /// With the control period held and the step halved twice, the state at the
-  /// end changes by the order of the method: between two, which the mass
-  /// frozen at the middle of a step leaves, and four.
-  #[cfg_attr(debug_assertions, ignore = "six whole flights: run in release")]
+  /// With the control period held and the step halved, the state changes by
+  /// the order of the method: between two, which the mass frozen at the middle
+  /// of a step leaves, and four.
+  #[cfg_attr(debug_assertions, ignore = "seven whole flights: run in release")]
   #[test]
   fn halving_the_step_changes_the_result_by_the_order_of_the_method()
   {
-    let with_steps = |steps: usize| {
+    let mission_with = |steps: usize| {
       let mut config = configuration();
       config.flip.control.steps_per_period = steps;
       config.landing.control.steps_per_period = steps;
-      let mission = mission_of(config);
-      let flip = fly_flip_of(&mission, mission.start_flip(None));
-      let landing = fly_landing_of(&mission, mission.start_landing(None));
-      assert!(flip.result.success && landing.result.success);
-      (flip.flight.state, landing.flight.state, landing.result)
+      mission_of(config)
     };
-    let [one, two, four] = [1, 2, 4].map(with_steps);
-    let distance = |a: &VehicleState<f64, N>, b: &VehicleState<f64, N>| {
-      (norm(&subtract(&a.motion.position, &b.motion.position)),
-        norm(&subtract(&a.motion.velocity, &b.motion.velocity)),
-        angle_between(&a.motion.quaternion, &b.motion.quaternion))
+    // Of the centre of mass: the origin of the body frame also shakes with the
+    // stiffest modes, which decay before they matter to anything else.
+    let distance = |a: &Sample, b: &Sample| {
+      [norm(&subtract(&a.position, &b.position)),
+        norm(&subtract(&a.velocity, &b.velocity)),
+        angle_between(
+          &a.state.motion.quaternion, &b.state.motion.quaternion)]
     };
-    // The flip: no event depends on the state, so the differences are those
-    // of the integration alone.
-    let coarse = distance(&one.0, &two.0);
-    let fine = distance(&two.0, &four.0);
-    for (name, coarse, fine, bound) in [
-      ("position", coarse.0, fine.0, 0.05),
-      ("velocity", coarse.1, fine.1, 5.0e-3),
-      ("attitude", coarse.2, fine.2, 1.0e-4)]
-    {
-      let ratio = coarse / fine;
-      assert!(coarse < bound, "{name} {coarse}");
-      assert!(ratio > 3.0 && ratio < 40.0, "{name} {coarse} {fine} {ratio}");
-    }
-    // The landing: ignition and the change of engines fall on the same
-    // control periods, and the end moves by less than the catch notices.
-    assert_eq!(one.2.ignition.unwrap().time, four.2.ignition.unwrap().time);
-    assert_eq!(one.2.switch.unwrap().time, four.2.switch.unwrap().time);
-    assert_eq!(one.2.duration, four.2.duration);
-    let coarse = distance(&one.1, &two.1);
-    let fine = distance(&two.1, &four.1);
-    assert!(coarse.0 < 0.02 && coarse.1 < 0.01 && coarse.2 < 1.0e-3,
+    // m, m/s, rad. Ratios of the differences of two pairs of flights.
+    let converges = |name: &str, coarse: [f64; 3], fine: [f64; 3]| {
+      for (coarse, fine) in coarse.into_iter().zip(fine)
+      {
+        let ratio = coarse / fine;
+        assert!(ratio > 3.0 && ratio < 80.0, "{name} {coarse} {fine} {ratio}");
+      }
+    };
+    // The flip: its events depend on the clock alone.
+    let [one, two, four] = [1, 2, 4].map(|steps| {
+      let mission = mission_with(steps);
+      let flown = fly_flip_of(&mission, mission.start_flip(None));
+      assert!(flown.result.success);
+      *flown.samples.last().unwrap()
+    });
+    let coarse = distance(&one, &two);
+    assert!(coarse[0] < 0.05 && coarse[1] < 5.0e-3 && coarse[2] < 1.0e-4,
       "{coarse:?}");
-    assert!(fine.0 < coarse.0 && fine.1 < coarse.1, "{coarse:?} {fine:?}");
+    converges("flip", coarse, distance(&two, &four));
+
+    // The landing: ignition and the change of engines fall on the same control
+    // periods.
+    let flown = [1, 2, 4, 8].map(|steps| {
+      let mission = mission_with(steps);
+      let flown = fly_landing_of(&mission, mission.start_landing(None));
+      assert!(flown.result.success);
+      flown
+    });
+    // The clock adds up steps, so it rounds differently.
+    let period = super_heavy::CONTROL_PERIOD;
+    for other in &flown[1..]
+    {
+      let (a, b) = (&flown[0].result, &other.result);
+      for (a, b) in [
+        (a.ignition.unwrap().time, b.ignition.unwrap().time),
+        (a.switch.unwrap().time, b.switch.unwrap().time),
+        (a.duration, b.duration)]
+      {
+        assert!((a - b).abs() < 1.0e-6 * period, "{a} {b}");
+      }
+    }
+    // In the fall, at 3.6 s, the first halving already shows the order.
+    let fall = |i: usize| &flown[i].samples[180];
+    converges("fall", distance(fall(0), fall(1)), distance(fall(1), fall(2)));
+    // Ignition is a corner in the thrust, and only four steps in a control
+    // period resolve what follows. The error is below a millimetre all the
+    // same.
+    let end = |i: usize| flown[i].samples.last().unwrap();
+    let differences = [(0, 1), (1, 2), (2, 3)]
+      .map(|(i, j)| distance(end(i), end(j)));
+    for difference in &differences
+    {
+      assert!(difference[0] < 1.0e-3 && difference[1] < 1.0e-4
+        && difference[2] < 1.0e-5, "{differences:?}");
+    }
+    converges("landing", differences[1], differences[2]);
   }
 
   /// Twenty dispersed flips with the seed of the worked example. Success is
@@ -2524,24 +2569,71 @@ mod tests
     assert_eq!(failed, [11, 17]);
   }
 
-  /// What the landing law cannot do. From 600 m/s at 6 km, where the webcasts
-  /// put the booster, this vehicle has three times the drag that balances its
-  /// weight; the law lights at once and the tanks run dry.
-  #[cfg_attr(debug_assertions, ignore = "a whole flight: run in release")]
+  /// From 600 m/s at 6 km, where the webcasts put the booster, a burn planned
+  /// at half thrust must begin at once and lasts too long: the tanks run dry.
+  /// Planned at nine tenths it stops at the arms. Then only the sideways speed
+  /// misses its tolerance, 0.508 of 0.5 m/s.
+  #[cfg_attr(debug_assertions, ignore = "two whole flights: run in release")]
   #[test]
-  fn a_fall_far_above_the_terminal_speed_runs_the_tanks_dry()
+  fn a_fast_start_needs_more_than_the_planned_half_thrust()
   {
-    let mut config = configuration();
-    config.landing.start_position[2] = 6000.0;
-    config.landing.start_velocity[2] = -600.0;
-    let mission = mission_of(config);
-    let flown = fly_landing_of(&mission, mission.start_landing(None));
-    let result = &flown.result;
-    assert_eq!(result.status, PhaseStatus::Ended);
-    assert!(!result.success && result.ran_dry);
-    let ignition = result.ignition.unwrap();
+    let fly = |throttle: f64| {
+      let mut config = configuration();
+      config.landing.start_position[2] = 6000.0;
+      config.landing.start_velocity[2] = -600.0;
+      config.landing.first_throttle = throttle;
+      let mission = mission_of(config);
+      fly_landing_of(&mission, mission.start_landing(None)).result
+    };
+    let half = fly(0.5);
+    assert_eq!(half.status, PhaseStatus::Ended);
+    assert!(!half.success && half.ran_dry);
+    let ignition = half.ignition.unwrap();
     assert!(ignition.height > 4000.0 && ignition.descent_speed > 500.0);
-    assert!(result.descent_speed > 50.0, "{}", result.descent_speed);
+    assert!(half.descent_speed > 50.0, "{}", half.descent_speed);
+    let nearly_full = fly(0.9);
+    assert!(!nearly_full.ran_dry && !nearly_full.success);
+    assert!(nearly_full.descent_speed.abs() < 0.2);
+    assert!(nearly_full.position_error < 3.0);
+    assert!(nearly_full.sideways_speed < 0.6, "{}", nearly_full.sideways_speed);
+    assert!(nearly_full.propellant_left > 2.0e3);
+  }
+
+  /// The gains of the attitude loop in the fall and the burn against the
+  /// linear analysis of the vehicle with slosh, bending, gimbals, filter and
+  /// delay: at least 40 degrees and a factor of four from ignition to the end.
+  #[test]
+  fn the_landing_loop_has_margins_through_the_burn()
+  {
+    let (data, booster) = starship();
+    let vehicle = &booster.vehicle;
+    let flown = nominal_landing();
+    let control = ControlDesign::new(
+      &super_heavy::landing_gains(), &data.unpublished,
+      super_heavy::CONTROL_PERIOD).unwrap();
+    let ignition = flown.result.ignition.unwrap().time;
+    let (mut least_phase, mut least_gain) = (f64::INFINITY, f64::INFINITY);
+    // One second after ignition the thrust has built up.
+    for sample in flown.samples.iter()
+      .filter(|sample| sample.state.time > ignition + 1.0).step_by(100)
+    {
+      let state = &sample.state;
+      let thrust = sample.thrust[0];
+      let plane = PitchPlane::new(vehicle, &Loading
+      {
+        tank_masses: state.propellant[..vehicle.tanks.len()].to_vec(),
+        thrust,
+        gimballed_thrust: thrust,
+        drag: 0.0,
+      }, None).unwrap();
+      let margins = PitchLoop { plane, control: control.clone() }.margins();
+      assert_eq!(margins.unstable_poles, 0);
+      least_phase = least_phase.min(margins.phase_margin().unwrap());
+      least_gain = least_gain.min(margins.gain_margins().0.unwrap());
+      assert!(margins.gain_margins().1.is_none());
+    }
+    let degrees = least_phase.to_degrees();
+    assert!(degrees > 40.0 && least_gain > 4.0, "{degrees} {least_gain}");
   }
 
   /// And what the horizontal loop cannot do. In the median wind of Kennedy

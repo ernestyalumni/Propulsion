@@ -152,12 +152,10 @@ pub struct LandingGuidance<T: RealField>
   /// rad, the angle between nose and demanded thrust at which the turn at the
   /// beginning of the burn is over.
   pub alignment_angle: T,
-  /// s, the same as `least_time_to_go` for the horizontal part alone, and not
-  /// below it: the gains on the horizontal position and velocity stop growing
-  /// when the time to go falls to this. Thrust is turned by turning the body,
-  /// so `sqrt(12)` over this time must stay well below the bandwidth of the
-  /// attitude loop; the vertical part goes through the throttle and may be
-  /// quicker. Section 8.8.
+  /// s, the same for the horizontal part alone, equation (8.25): its gains
+  /// stop growing when the time to go falls to this. Zero, from `new`, leaves
+  /// it to `least_time_to_go`. Thrust is turned by turning the body, the
+  /// vertical part goes through the throttle and may be quicker.
   pub least_sideways_time: T,
 }
 
@@ -185,7 +183,7 @@ impl<T: RealField> LandingGuidance<T>
       alignment_angle: within(
         positive(alignment_angle, "alignment_angle")?, T::zero(), T::pi(),
         "alignment_angle")?,
-      least_sideways_time: least_time_to_go,
+      least_sideways_time: T::zero(),
     })
   }
 

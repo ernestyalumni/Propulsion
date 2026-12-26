@@ -6,15 +6,18 @@ use super::belly_flop::BellyFlopGuidance;
 use super::crossflow_drag::CrossflowDrag;
 use super::divert_reach::divert_reach;
 use super::landing_burn::LandingBurn;
-use super::landing_guidance::{natural_displacement, LandingGuidance};
+use super::landing_guidance::{
+  landing_guidance, natural_displacement, sideways_demand, vertical_stop,
+  LandingGuidance, LandingMemory};
 use super::landing_site::{relative_state, turned_about_spin_axis};
 use super::test_flight::{
-  isothermal, Body, Dice, LandingCase, Touchdown, World};
+  isothermal, navigation_at, Body, Dice, LandingCase, Touchdown, World};
 use crate::guidance::engine_capability::EngineCapability;
+use crate::guidance::navigation_state::NavigationState;
 use cosmos_atmosphere::planet::{east_north_up, geodetic_position, Planet};
 use cosmos_numerical::linear_algebra::fixed_size::{
-  add, add_scaled, dot, hamilton_product, quaternion_from_axis_angle,
-  transpose_vector_product};
+  add, add_scaled, dot, hamilton_product, norm, quaternion_from_axis_angle,
+  scale, subtract, transpose_vector_product};
 
 /// 300 t that fall engines first and land on thirteen engines, then three.
 fn booster() -> LandingCase
@@ -462,4 +465,63 @@ fn a_ship_comes_down_on_its_belly_and_lands_on_the_site()
     worst.take(&case.fly(body));
   }
   assert!(worst.stays_below([0.1, 0.1, 2.0, 0.1, 0.04]), "{worst:.2?}");
+}
+
+/// Equation (8.25): below the least sideways time the horizontal gains stand
+/// still and the vertical part goes on with the true time to go; above it, and
+/// for a law that was not given one, nothing changes.
+#[test]
+fn the_sideways_gains_stop_growing_at_their_own_time()
+{
+  let case = booster();
+  let slow = case.guidance.with_least_sideways_time(12.0).unwrap();
+  let planet = Planet::<f64>::earth();
+  let axes = east_north_up(
+    &geodetic_position(&planet, &case.site.position));
+  let state_at = |height: f64, descent: f64| {
+    let position = add(
+      &case.site.position,
+      &transpose_vector_product(&axes, &[3.0, -2.0, height]));
+    let rate = planet.rotation_rate;
+    let carried = [-rate * position[1], rate * position[0], 0.0];
+    NavigationState {
+      mass: 3.0e5,
+      ..navigation_at(0.0, position, add(&carried,
+        &transpose_vector_product(&axes, &[-0.4, 0.3, -descent])))
+    }
+  };
+  // On three engines, 10 s and 20 s before the ground.
+  for (height, descent, floor) in [(110.0, 20.0, true), (310.0, 29.0, false)]
+  {
+    let state = state_at(height, descent);
+    let relative = relative_state(&planet, &case.site, &state);
+    let memory = LandingMemory {
+      turned: true, second_engines: true, ..LandingMemory::new() };
+    let ask = |law: &LandingGuidance<f64>| {
+      let (command, _) =
+        landing_guidance(law, &case.burn, &relative, &state, &memory);
+      assert!(!command.beyond_tilt && !command.below_least_thrust);
+      assert_eq!(command.aim_offset, [0.0; 3]);
+      scale(&command.thrust_direction, command.demand)
+    };
+    let (usual, slower) = (ask(&case.guidance), ask(&slow));
+    let up = &relative.up;
+    assert!((dot(&usual, up) - dot(&slower, up)).abs() < 1.0e-9);
+    let time = vertical_stop(
+      relative.height, -dot(&relative.velocity, up),
+      case.burn.touchdown_speed).time;
+    assert_eq!(time < 12.0, floor, "{time}");
+    let across = |vector: &[f64; 3]| add_scaled(vector, -dot(vector, up), up);
+    let to_site = scale(&across(&relative.position), -1.0);
+    let velocity = across(&relative.velocity);
+    for (demand, time) in [(usual, time), (slower, time.max(12.0))]
+    {
+      let found = across(&add(&demand, &relative.gravity));
+      let expected = sideways_demand(&to_site, &velocity, time);
+      assert!(norm(&subtract(&found, &expected)) < 1.0e-9 * norm(&expected)
+        + 1.0e-12, "{found:?} {expected:?}");
+    }
+  }
+  assert!(case.guidance.with_least_sideways_time(1.4).is_err());
+  assert!(case.guidance.with_least_sideways_time(f64::INFINITY).is_err());
 }
