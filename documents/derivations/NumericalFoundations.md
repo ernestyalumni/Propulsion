@@ -962,11 +962,21 @@ The test uses hydrogen as a perfect gas with `γ = 1.4`, `R = 8.314462618/0.0020
 J/(kg K), `p₁ = 300` kPa, `T₁ = 500` K, `M₁ = 0.2` and `q = 1.5 × 10⁷` J/kg. The
 scales are `(p₁, T₁, v₁)` for the unknowns and `(G, p₁, q)` for the residuals.
 
-**How much the tests see.** Of 74 single errors planted in a copy of the Rust
-module, one at a time, the tests caught 72. The other two do not change a result
-beyond round-off: dropping `|e| < δ` in 5.4 costs only evaluations, and
-`1 − x²` in place of `(1 − x)(1 + x)` in the weight changes only the constant in
-its error.
+**How much the tests see.** Single errors were planted in scratch copies of both
+languages, one at a time in every line of code: an operator exchanged, a
+comparison turned or made strict, an absolute value or a root dropped, a constant
+changed, an assignment deleted. Of the 699 that still compile in the Rust the
+tests notice 669, 13 of them through the golden vectors alone. Of the 1130 in the
+C++ headers the C++ tests, which do not read the golden vectors, notice 1063. The
+other 30 and 67 were read one by one. They
+
+- have no effect: a start value that is overwritten, a sum with a term that is
+  zero, a condition that another one repeats, the absolute value of a Newton step
+  that is always positive (8.3);
+- decide a tie, `<` in place of `≤`;
+- or change the number of evaluations of Brent's method in rare cases. Without
+  the reset of `d` in the last line of 5.4 the count differed in 4 of 8 million
+  random tables, and the root never by more than the tolerance.
 
 ### Golden vectors
 

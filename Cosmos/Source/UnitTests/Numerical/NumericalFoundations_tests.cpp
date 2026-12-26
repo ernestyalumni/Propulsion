@@ -1081,13 +1081,29 @@ TEST(SymmetricEigenTests, EveryVectorObeysTheSignRule)
     EXPECT_NEAR(modes.vectors.get(0, mode), 0.0, 1.0e-14);
     EXPECT_GT(modes.vectors.get(1, mode), 0.1);
   }
-  // The rotations give the vector (0, 1, 1) of the value 3 as round-off and two
-  // negative numbers.
-  const auto turned = symmetric_eigen_decomposition(
-    Matrix::from_rows({{0.0, -1.0, 1.0}, {-1.0, 0.0, 3.0}, {1.0, 3.0, 0.0}}));
-  EXPECT_NEAR(turned.values[2], 3.0, 16.0 * epsilon);
-  EXPECT_NEAR(turned.vectors.get(1, 2), std::sqrt(0.5), 16.0 * epsilon);
-  EXPECT_NEAR(turned.vectors.get(2, 2), std::sqrt(0.5), 16.0 * epsilon);
+  // A first coordinate that hardly takes part: its component, of the order of
+  // 1e-10 and of either sign, is below the threshold. Masses that are strongly
+  // coupled give columns without a large positive component.
+  const auto loosened = [&random](Matrix a)
+  {
+    for (std::size_t j {1}; j < a.columns(); ++j)
+    {
+      const double coupling {random.between(-1.0e-10, 1.0e-10)};
+      a.set(0, j, coupling);
+      a.set(j, 0, coupling);
+    }
+    return a;
+  };
+  for (int trial {0}; trial < 200; ++trial)
+  {
+    const double coupled {trial % 2 == 0 ? 0.95 : -0.95};
+    const Matrix mass {Matrix::from_rows(
+      {{1.0, 0.0, 0.0}, {0.0, 1.0, coupled}, {0.0, coupled, 1.0}})};
+    expect_sign_rule(
+      generalized_symmetric_eigen_decomposition(
+        loosened(random.symmetric(3)),
+        mass).vectors);
+  }
 }
 
 TEST(SymmetricEigenTests, NumbersNextToTheLargestAndTheSmallest)
