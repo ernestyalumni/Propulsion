@@ -2056,7 +2056,7 @@ pub fn nominal_configuration<T: RealField>(
       throttle_fade: f(0.05),
     },
     insertion: InsertionSettings::new(
-      f(FLOWN_ACCELERATION), f(2.0_f64.to_radians()), f(10.0), 24, 2)
+      f(FLOWN_ACCELERATION), f(2.0_f64.to_radians()), f(20.0), 24, 2)
       .map_err(MarsAscentError::Guidance)?,
     solution_periods: 25,
     control_period,
