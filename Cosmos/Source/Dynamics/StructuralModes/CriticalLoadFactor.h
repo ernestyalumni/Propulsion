@@ -22,8 +22,8 @@ namespace Dynamics
 namespace StructuralModes
 {
 
-/// The smallest positive factor on the load at which the beam stays bent without
-/// a side force, equation (44); nothing if the load never does that.
+/// The smallest positive factor on the load at which the beam stays bent
+/// without a side force, equation (44); nothing if the load never does that.
 ///
 /// For a vehicle in flight the factor is the margin of a controlled vehicle
 /// against static divergence, and of any vehicle whose thrust keeps its

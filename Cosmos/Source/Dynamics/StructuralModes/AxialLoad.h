@@ -34,8 +34,8 @@ struct AxialForce
 };
 
 /// The acceleration and the forces belong together: with the thrust they
-/// satisfy acceleration * mass = sum of forces. Thrust at the aft end lies ahead
-/// of nothing and may be left out; at any other station it must be given.
+/// satisfy acceleration * mass = sum of forces. Thrust at the aft end lies
+/// ahead of nothing and may be left out; at any other station it must be given.
 template <std::floating_point Field = double>
 struct AxialLoad
 {

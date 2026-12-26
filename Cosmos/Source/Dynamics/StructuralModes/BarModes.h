@@ -242,8 +242,8 @@ class AxialModes
     }
 
     /// w of the liquid of one column, 1/sqrt(kg).
-    /// \throws StructuralModesException for a mode or column that does not exist
-    ///   and a station (m) outside the liquid.
+    /// \throws StructuralModesException for a mode or column that does not
+    ///   exist and a station (m) outside the liquid.
     Field liquid_displacement(
       const std::size_t mode,
       const std::size_t column,

@@ -13,7 +13,8 @@
 /// solver, and the largest mu, which are the accurate ones, are the lowest
 /// frequencies.
 ///
-/// Derivation: documents/derivations/FreeFreeBeamModes.md, sections 6, 7.4, 9.3.
+/// Derivation: documents/derivations/FreeFreeBeamModes.md, sections 6, 7.4 and
+/// 9.3.
 /// Rust twin: cosmos_dynamics::structural_modes::elastic_modes.
 //------------------------------------------------------------------------------
 #ifndef DYNAMICS_STRUCTURAL_MODES_ELASTIC_MODES_H

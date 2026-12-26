@@ -3,8 +3,8 @@
 /// \brief Why an input of the structural-modes module is refused.
 ///
 /// Derivation: documents/derivations/FreeFreeBeamModes.md, section 10.
-/// Rust twin: cosmos_dynamics::structural_modes::StructuralModesError. Its index
-/// is a field of the variant, here it is a member of the exception.
+/// Rust twin: cosmos_dynamics::structural_modes::StructuralModesError. Its
+/// index is a field of the variant, here it is a member of the exception.
 //------------------------------------------------------------------------------
 #ifndef DYNAMICS_STRUCTURAL_MODES_STRUCTURAL_MODES_ERROR_H
 #define DYNAMICS_STRUCTURAL_MODES_STRUCTURAL_MODES_ERROR_H

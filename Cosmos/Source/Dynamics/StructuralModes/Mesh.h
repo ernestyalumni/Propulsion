@@ -204,9 +204,9 @@ class Mesh
     std::vector<std::size_t> intervals_;
 };
 
-/// Call visit(station, weight) at the Gauss points between lower and upper, with
-/// a rule of its own between every two of the breaks. The weight has the unit of
-/// the station.
+/// Call visit(station, weight) at the Gauss points between lower and upper,
+/// with a rule of its own between every two of the breaks. The weight has the
+/// unit of the station.
 template <std::floating_point Field, typename Visit>
 void visit_quadrature_points(
   const Field lower,

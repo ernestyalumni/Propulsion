@@ -267,8 +267,8 @@ void emit_vehicles()
 {
   std::printf(
     "# source: emit_structural_modes_golden.cpp, table vehicles, SI units\n"
-    "vehicle\tpart\tstation, then the fields of the part in their order; a load "
-    "has only its acceleration\n");
+    "vehicle\tpart\tstation, then the fields of the part in their order; a "
+    "load has only its acceleration\n");
   const std::vector<Case> all {cases()};
   for (std::size_t v {0}; v < all.size(); ++v)
   {

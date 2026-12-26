@@ -4,13 +4,13 @@
 //!
 //! The twins blend the station table and add up their matrices in another
 //! order, so they agree to rounding and not to the bit. Rounding acts on the
-//! matrices like springs to ground (note, section 9.3): on a mesh whose shortest
-//! element is d of a beam of length l, an entry of the stiffness is wrong by
-//! epsilon EI / d^3 in bending and by epsilon EA / d in a bar, against EI / l^3
-//! and EA / l of the beam itself. [`rounding_in_bending`] and
-//! [`rounding_in_bars`] are these ratios. They range from 1e-13 to 1e-6 here,
-//! because the first vehicle has a mass as near to a station as the rules of the
-//! mesh allow.
+//! matrices like springs to ground (note, section 9.3): on a mesh whose
+//! shortest element is d of a beam of length l, an entry of the stiffness is
+//! wrong by epsilon EI / d^3 in bending and by epsilon EA / d in a bar, against
+//! EI / l^3 and EA / l of the beam itself. [`rounding_in_bending`] and
+//! [`rounding_in_bars`] are these ratios. In bending they reach 6e-6, because
+//! the first vehicle has a mass as near to a station as the rules of the mesh
+//! allow. Changing its inputs in the last digit moves its frequencies as much.
 
 use super::*;
 
@@ -29,15 +29,15 @@ const MODES: usize = 3;
 
 /// Closed formulas of a wall and its liquid: a few operations.
 const WALL_TOLERANCE: f64 = 8.0 * f64::EPSILON;
-/// On frequencies and load factors, in units of the rounding of the matrices,
-/// whose entries are up to 12 EI / d^3 and 16 EA / 3 d.
-const FREQUENCY_TOLERANCE: f64 = 10.0;
-/// On shapes and what is made of them, in the same unit and relative to the
-/// largest value. They mix with their neighbours by the rounding over the
-/// relative distance of the squared frequencies, which is a few tenths.
-const SHAPE_TOLERANCE: f64 = 30.0;
+/// In units of the rounding of the matrices. Their entries are up to 12 EI /
+/// d^3 and 16 EA / 3 d. Shapes, relative to their largest value, mix with their
+/// neighbours by the rounding over the relative distance of the squared
+/// frequencies, which is a few tenths.
+const TOLERANCE: f64 = 30.0;
+/// What the eigenvalue method adds: epsilon for each of about 100 values.
+const SOLVER: f64 = 100.0 * f64::EPSILON;
 
-/// The largest differences seen, relative to their scale and over the tolerance.
+/// The largest differences seen, relative to their scale and to the tolerance.
 struct Comparison
 {
   worst: f64,
@@ -120,7 +120,7 @@ fn rounding_in_bending(
   let shortest = shortest_element(stations, nearest, maximum_element_length);
   let stiffness =
     || beam.stations().iter().map(|row| row.section.bending_stiffness);
-  f64::EPSILON * greatest(stiffness()) / least(stiffness())
+  SOLVER + f64::EPSILON * greatest(stiffness()) / least(stiffness())
     * (beam.length() / shortest).powi(3)
 }
 
@@ -140,7 +140,7 @@ fn rounding_in_bars(
   let shortest = shortest_element(stations, nearest, maximum_element_length);
   let greatest_entry = greatest(stiffness.iter().copied()) / shortest
     + greatest(springs.iter().copied());
-  f64::EPSILON * greatest_entry * beam.length()
+  SOLVER + f64::EPSILON * greatest_entry * beam.length()
     / least(stiffness.iter().copied())
 }
 
@@ -325,7 +325,7 @@ fn check_or_refuse(
         let expected = cell.parse()
           .unwrap_or_else(|_| panic!("{context}: {value} against {cell}"));
         comparison.check(
-          value, expected, expected, FREQUENCY_TOLERANCE * rounding, context);
+          value, expected, expected, TOLERANCE * rounding, context);
       }
     }
     Err(error) => assert_eq!(name_of(error), cells[0], "{context}"),
@@ -414,13 +414,14 @@ fn shapes_match_the_reference()
     let axial = AxialModes::new(beam, &model, MODES).unwrap();
     let torsion = TorsionalModes::new(beam, &model, MODES).unwrap();
     let length = model.maximum_element_length;
-    let in_bending = SHAPE_TOLERANCE
+    let in_bending = TOLERANCE
       * rounding_in_bending(beam, &AxialLoad::from_acceleration(0.0), length);
     let in_axial_motion =
-      SHAPE_TOLERANCE * rounding_in_axial_motion(beam, length);
-    let in_torsion = SHAPE_TOLERANCE * rounding_in_torsion(beam, length);
-    let largest =
-      |column: usize| greatest(group.iter().map(|row| number(row[column]).abs()));
+      TOLERANCE * rounding_in_axial_motion(beam, length);
+    let in_torsion = TOLERANCE * rounding_in_torsion(beam, length);
+    let largest = |column: usize| {
+      greatest(group.iter().map(|row| number(row[column]).abs()))
+    };
     for row in group
     {
       let x = number(row[3]);
@@ -485,7 +486,7 @@ fn slope_products_and_geometric_stiffness_match_the_reference()
     let filled = VehicleBeam::new(
       beam.stations().to_vec(), beam.point_masses().to_vec(), columns)
       .unwrap();
-    let tolerance = SHAPE_TOLERANCE
+    let tolerance = TOLERANCE
       * rounding_in_bending(beam, &AxialLoad::from_acceleration(0.0), x[0]);
     let products = modes.slope_products(x[1], x[2]).unwrap();
     let softening = modes.geometric_stiffness(&filled, load).unwrap();

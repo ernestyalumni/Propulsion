@@ -3,19 +3,19 @@
 /// \brief Bending, axial and torsional modes of a vehicle that nothing holds.
 ///
 /// A VehicleBeam is a table of stiffness and mass over the station, with point
-/// masses and columns of liquid. BendingModes, AxialModes and TorsionalModes are
-/// its lowest elastic modes by finite elements, with the rigid motions taken out
-/// exactly. ModalBasis turns them into the assumed shapes that FlexibleBody
-/// wants. AxialLoad is the thrust, weight and drag that soften the vehicle in
-/// bending; critical_load_factor says how far that is from buckling.
+/// masses and columns of liquid. BendingModes, AxialModes and TorsionalModes
+/// are its lowest elastic modes by finite elements, with the rigid motions
+/// taken out exactly. ModalBasis turns them into the assumed shapes that
+/// FlexibleBody wants. AxialLoad is the thrust, weight and drag that soften the
+/// vehicle in bending; critical_load_factor says how far that is from buckling.
 ///
 /// Stations are measured along the axis toward the nose, in the frame of the
-/// caller. All quantities are SI. Shapes have unit modal mass, so a displacement
-/// is in 1/sqrt(kg). The two lateral planes are alike.
+/// caller. All quantities are SI. Shapes have unit modal mass, so a
+/// displacement is in 1/sqrt(kg). The two lateral planes are alike.
 ///
 /// In bending the liquid moves with its tank. Along the axis it slides on the
-/// wall and is held by the tank bottom and by the hoop stiffness of the wall, so
-/// it has a displacement of its own.
+/// wall and is held by the tank bottom and by the hoop stiffness of the wall,
+/// so it has a displacement of its own.
 ///
 /// Damping ratios are inputs: neither the equations nor the sources give them.
 ///

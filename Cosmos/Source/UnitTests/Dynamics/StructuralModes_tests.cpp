@@ -1015,11 +1015,11 @@ TEST(StructuralModesTests, AnAddedMassLowersTheFrequencyByItsOwnMotion)
 TEST(StructuralModesTests, AllModesTogetherGiveTheStaticFlexibility)
 {
   // A unit force at one end of a free uniform beam moves the other end, without
-  // the rigid part, by the integral of M_1 M_2 / EI + Q_1 Q_2 / S, where M_i and
-  // Q_i belong to a unit force at end i and the inertia that balances it. The
-  // element sees only the part of M and Q that is linear in it, so what it
-  // misses is known too: with P_2 and P_3 the amplitudes f'' l^2 / 12 and
-  // f''' l^3 / 120, of mean square 1/5 and 1/7.
+  // the rigid part, by the integral of M_1 M_2 / EI + Q_1 Q_2 / S, where M_i
+  // and Q_i belong to a unit force at end i and the inertia that balances it.
+  // The element sees only the part of M and Q that is linear in it, so what it
+  // misses is known too: with P_2 and P_3 the amplitudes f'' l^2 / 12 and f'''
+  // l^3 / 120, of mean square 1/5 and 1/7.
   const double length {3.0};
   const double shear {5.0};
   const double mass {1.3};
@@ -1633,7 +1633,8 @@ TEST(StructuralModesTests, TheShearStiffnessMinimizesTheEnergyOfTheMembrane)
     return Numerical::LinearAlgebra::symmetric_eigen_decomposition(stiffness)
       .values[0];
   };
-  const ThinCircularShell<double> shell {1.0, 1.0e-3, 1.0e3 / pi, nu, 1.0e3 / pi};
+  const ThinCircularShell<double> shell {
+    1.0, 1.0e-3, 1.0e3 / pi, nu, 1.0e3 / pi};
   const Section section {shell.section()};
   // EI = kappa-free 1, m = 2, J = 1 in these units.
   const auto beam_wave = [&](const double k)
@@ -1662,8 +1663,8 @@ TEST(StructuralModesTests, TheShearStiffnessMinimizesTheEnergyOfTheMembrane)
 
 TEST(StructuralModesTests, TheLiquidOpensTheHoopsAndPullsOnTheWall)
 {
-  // Hooke's law of the wall and the bulk modulus of the liquid for given strains
-  // of both, against (25) and (26).
+  // Hooke's law of the wall and the bulk modulus of the liquid for given
+  // strains of both, against (25) and (26).
   const ThinCircularShell<double> shell {4.5, 0.004, 2.0e11, 0.3, 7900.0};
   const auto column = LiquidColumn<double>::in_shell(
     shell, 1.0, 20.0, 1141.0, 1.0e9, shell.hemispherical_bottom_stiffness());

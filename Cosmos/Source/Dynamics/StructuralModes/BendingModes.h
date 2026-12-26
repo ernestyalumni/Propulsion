@@ -428,8 +428,8 @@ class BendingModes
       });
     }
 
-    /// S_ij of equation (41): the integral of v_i' v_j' from lower to upper (m),
-    /// 1/(kg m).
+    /// S_ij of equation (41): the integral of v_i' v_j' from lower to upper
+    /// (m), 1/(kg m).
     /// \throws StructuralModesException for a station outside the beam.
     Details::DenseMatrix<Field> slope_products(
       const Field lower,
