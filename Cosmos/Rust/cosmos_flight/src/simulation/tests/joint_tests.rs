@@ -4,13 +4,20 @@
 
 use cosmos_aerodynamics::axial_force::EngineExhaust;
 use cosmos_aerodynamics::grid_fin::GridFin;
-use cosmos_atmosphere::wind::{EarthTurbulence, TurbulenceSeverity};
+use cosmos_atmosphere::mars;
+use cosmos_atmosphere::planet::{
+  position_from_geodetic, surface_frame_velocity, GeodeticPosition, Planet,
+};
+use cosmos_atmosphere::wind::{
+  DrydenState, EarthTurbulence, TurbulenceSeverity, WindProfile,
+};
 use cosmos_dynamics::flexible_body::{
   BeamSection, FlexibleState, InternalFlow, StructuralModel,
 };
 use cosmos_dynamics::propellant_slosh::lateral_slosh::SURFACE_TILT_LIMIT;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  cross, dot, identity_quaternion, quaternion_from_axis_angle, scale,
+  add, cross, dot, identity_quaternion, norm, quaternion_from_axis_angle,
+  scale, subtract,
 };
 
 use super::synthetic::*;
@@ -547,4 +554,82 @@ fn the_impulse_of_the_jets_is_their_couple_over_time()
   }).sum();
   assert!(sum > 1.0e3);
   assert!((summary.jet_impulse / sum - 1.0).abs() < 1.0e-12);
+}
+
+/// Wind has a direction to the last metre: over a pole the air is as finite as
+/// elsewhere, and its speed is that of the profile.
+#[test]
+fn wind_blows_over_the_pole()
+{
+  let mut environment = earth();
+  environment.wind = Some(
+    WindProfile::new(&[0.0, 2.0e4], &[30.0, 30.0], &[0.4, 0.4]).unwrap());
+  environment.turbulence = Some(TurbulenceModel::Earth(
+    EarthTurbulence::new(TurbulenceSeverity::Severe, 0.5).unwrap()));
+  for sign in [-1.0, 1.0]
+  {
+    let condition = environment.condition_at(
+      &FlightDispersions::none(), None, &[0.0, 0.0, sign * 6.366e6],
+      &[0.0; 3]);
+    assert!((condition.airspeed - 30.0).abs() < 1.0e-9, "{condition:?}");
+    let turbulent = environment.condition_at(
+      &FlightDispersions::none(),
+      Some(&DrydenState { first: [1.0; 3], second: [0.5; 3] }),
+      &[0.0, 0.0, sign * 6.366e6], &[0.0; 3]);
+    assert!(turbulent.airspeed.is_finite() && turbulent.airspeed > 0.0);
+  }
+}
+
+/// Mars, broadside at 2 km/s: the first deceleration is the load of the air
+/// that its atmosphere gives, and the vehicle flies on for a while.
+#[test]
+fn the_vehicle_flies_on_mars()
+{
+  let planet = Planet::mars().with_level_flattening();
+  let environment =
+    FlightEnvironment::calm(planet, mars::reference_atmosphere());
+  let vehicle = complete_vehicle();
+  let position = position_from_geodetic(&planet, &GeodeticPosition
+    { latitude: 0.6, longitude: 0.3, altitude: 3.0e4 });
+  let up = scale(&position, 1.0 / norm(&position));
+  let east = [-(0.3_f64.sin()), 0.3_f64.cos(), 0.0];
+  let velocity =
+    add(&surface_frame_velocity(&planet, &position), &scale(&east, 2.0e3));
+  // Nose up, belly to the east.
+  let quaternion = quaternion_from_axis_angle(
+    &scale(&cross(&[1.0, 0.0, 0.0], &up),
+      1.0 / norm(&cross(&[1.0, 0.0, 0.0], &up))), up[0].acos());
+  let state = VehicleState::new(0.0, FlexibleState::rigid(
+    position, velocity, quaternion, [0.0; 3]), vehicle.full_tanks());
+  let mut settings = phase(0.05, 5, 2.0);
+  settings.controller = feedback(0.3);
+  settings.effectors.uses_jets = true;
+  let mut history = TimeHistory::new(1);
+  let mut summary = FlightSummary::new();
+  let command = hold(quaternion, 0.0);
+  let mut end = state;
+  let status = fly_phase(
+    &vehicle, &environment, &settings, &FlightDispersions::none(), &mut end,
+    |_, _, _: &mut ()| command, |_, _, _| false, &mut (), &mut history,
+    &mut summary, usize::MAX);
+  assert_eq!(status, PhaseStatus::TimeLimit);
+  let first = &history.samples[0];
+  // Of the centre of mass, ahead of O.
+  let altitude = first.navigation.altitude;
+  assert!(altitude > 3.0e4 + 5.0 && altitude < 3.0e4 + 30.0, "{altitude}");
+  let air = environment.atmosphere.state_at_altitude(altitude);
+  let mach = 2.0e3 / air.speed_of_sound;
+  assert!((first.navigation.mach - mach).abs() < 1.0e-5 * mach);
+  // Side of 40 m by 5 m less the nose; a drag coefficient between 1 and 2.
+  let push = norm(&first.specific_force) * first.mass
+    / first.navigation.dynamic_pressure;
+  assert!(push > 170.0 && push < 400.0, "{push}");
+  // It loses speed at the rate that this push gives.
+  let speed = |sample: &FlightSample<f64, FULL>| {
+    dot(&east, &subtract(
+      &sample.velocity, &surface_frame_velocity(&planet, &sample.position)))
+  };
+  let lost = (speed(first) - speed(&history.samples[4])) / 0.2;
+  let ratio = lost / norm(&first.specific_force);
+  assert!((ratio - 1.0).abs() < 0.05, "{ratio}");
 }

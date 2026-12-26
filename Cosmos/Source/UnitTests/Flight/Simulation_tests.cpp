@@ -1585,6 +1585,228 @@ TEST(FlightSimulation, TheBuilderRefusesWhatCannotFly)
   refuses([](Parts& p) { p.aerodynamics->maximum_wall_temperature = 0.0; });
 }
 
+//------------------------------------------------------------------------------
+// Places that the golden tables do not reach
+//------------------------------------------------------------------------------
+
+/// The external force and torque of a vehicle, its engines as they are.
+template <int N>
+VehicleLoads<double, N> loads_of(
+  const FlightVehicle<double, N>& vehicle,
+  const FlightEnvironment<double>& environment,
+  const FlightDispersions<double>& dispersions,
+  const VehicleState<double, N>& state)
+{
+  MassProperties<double, N> properties;
+  mass_properties(vehicle, dispersions.dry_mass, state.propellant, properties);
+  const StepConditions<double, N> conditions {
+    &vehicle, &environment, &dispersions, &properties,
+    InternalFlow<double>::zero(), {}, nullptr};
+  EffectorNode<double> node;
+  effectors_now(vehicle, state, node);
+  VehicleLoads<double, N> loads;
+  NoLoadItems items {};
+  vehicle_loads(conditions, node, state.motion, nullptr, items, loads);
+  return loads;
+}
+
+/// With and without a fin the loads differ by a force at the fin.
+TEST(FlightSimulation, AGridFinPullsWhereItIs)
+{
+  auto parts = complete_parts();
+  parts.engines.clear();
+  parts.aerodynamics->end_faces[0].engine_station = std::nullopt;
+  parts.aerodynamics->surfaces.clear();
+  const auto bare = make_flight_vehicle(parts, beam());
+  const Vector3<double> place {{33.0, 0.0, 3.5}};
+  parts.aerodynamics->surfaces.push_back({
+    ControlSurfaceGeometry<double>::from(Aerodynamics::GridFin<double>::create(
+      6.0, place, Vector3<double> {{0.0, 0.0, 1.0}})),
+    32.0, SurfaceActuator<double>::make(0.1, 0.4, -0.3, 1.4)});
+  const auto finned = make_flight_vehicle(parts, beam());
+  const auto environment = calm_earth();
+  const Vector3<double> position {{6378137.0 + 5000.0, 0.0, 0.0}};
+  double propellant[TANK_CAPACITY] {1.0e5, 3.0e4};
+  auto state = VehicleState<double, FULL>::make(
+    0.0,
+    FlexibleState<double, FULL>::rigid(
+      position,
+      add(Atmosphere::surface_frame_velocity(environment.planet, position),
+        Vector3<double> {{300.0, 20.0, 0.0}}),
+      identity_quaternion<double>(), {}),
+    propellant);
+  state.deflection[0] = 0.2;
+  const auto none = FlightDispersions<double>::none();
+  const auto with = loads_of(*finned, environment, none, state).total;
+  const auto without = loads_of(*bare, environment, none, state).total;
+  const Vector3<double> force {subtract(with.force, without.force)};
+  const Vector3<double> torque {subtract(with.torque, without.torque)};
+  const Vector3<double> expected {cross(place, force)};
+  EXPECT_LT(force[0], -1.0e4);
+  EXPECT_GT(std::abs(force[1]), 1.0e4);
+  for (int i {0}; i < 3; ++i)
+  {
+    EXPECT_NEAR(torque[i], expected[i], 1.0e-8 * norm(expected));
+  }
+}
+
+/// Broadside: in dense air the factor on crossflow drag doubles the load, in
+/// air so thin that molecules hardly meet it changes nothing.
+TEST(FlightSimulation, ThinAirKnowsNoCrossflowDrag)
+{
+  auto parts = complete_parts();
+  parts.aerodynamics->surfaces.clear();
+  const auto vehicle = make_flight_vehicle(parts, beam());
+  const auto environment = calm_earth();
+  const auto change = [&](const double altitude)
+  {
+    const Vector3<double> position {{6378137.0 + altitude, 0.0, 0.0}};
+    double propellant[TANK_CAPACITY] {1.0e5, 3.0e4};
+    const auto state = VehicleState<double, FULL>::make(
+      0.0,
+      FlexibleState<double, FULL>::rigid(
+        position,
+        add(Atmosphere::surface_frame_velocity(environment.planet, position),
+          Vector3<double> {{-100.0, 0.0, 0.0}}),
+        quaternion_from_axis_angle(
+          Vector3<double> {{0.0, 1.0, 0.0}}, -0.5 * std::numbers::pi), {}),
+      propellant);
+    auto doubled = FlightDispersions<double>::none();
+    doubled.crossflow_drag = 2.0;
+    return norm(loads_of(*vehicle, environment, doubled, state)
+      .external_force) / norm(loads_of(*vehicle, environment,
+        FlightDispersions<double>::none(), state).external_force) - 1.0;
+  };
+  EXPECT_GT(change(1.0e4), 0.9);
+  EXPECT_LT(std::abs(change(1.6e5)), 0.02);
+}
+
+/// Below the acceleration at which surface tension matters the liquid is held.
+/// A tank without a surface keeps a token that swings as in a deep tank, at
+/// the first zero of J_1', 1.8411837813, over the radius.
+TEST(FlightSimulation, TheSloshModelHasALeastAcceleration)
+{
+  auto parts = complete_parts();
+  parts.aerodynamics = std::nullopt;
+  parts.engines.resize(1);
+  parts.engines[0].engine = frugal_engine(1.0e6);
+  parts.engines[0].gimbal_point = {{0.0, 0.0, 0.0}};
+  const auto& geometry = parts.tanks[0].geometry;
+  parts.tanks[0].knots.back().mass =
+    1100.0 * geometry.volume_below(geometry.height());
+  const auto vehicle = make_flight_vehicle(parts, beam());
+  const auto& full = vehicle->tanks[0].knots[5];
+  EXPECT_NEAR(
+    full.slosh_stiffness_per_acceleration / full.slosh_mass,
+    1.8411837813 / 2.5, 1.0e-10);
+
+  double propellant[TANK_CAPACITY] {1.0e5, 3.0e4};
+  MassProperties<double, FULL> properties;
+  mass_properties(*vehicle, 1.0, propellant, properties);
+  auto state = VehicleState<double, FULL>::make(
+    0.0,
+    FlexibleState<double, FULL>::rigid(
+      {{3.0e7, 0.0, 0.0}}, {}, identity_quaternion<double>(), {}),
+    propellant);
+  const double least {properties.slosh[0].minimum_axial_acceleration};
+  ASSERT_GT(least, 0.0);
+  for (const double share : {0.98, 1.02})
+  {
+    state.chamber_pressure[0] = share * least * properties.integrals.mass /
+      1.0e6 * vehicle->engines[0].engine.design_chamber_pressure;
+    EXPECT_EQ(
+      loads_of(*vehicle, deep_space(), vacuum(), state).slosh_is_held[0],
+      share < 1.0) << share;
+  }
+}
+
+/// The strips carry the axial force from nose to tail over a gap as well.
+TEST(FlightSimulation, CompressionCrossesAGapBetweenTheStrips)
+{
+  auto parts = complete_parts();
+  auto& strips = parts.aerodynamics->strips;
+  strips.erase(strips.begin() + 6);
+  const auto vehicle = make_flight_vehicle(parts, beam());
+  double carried {0.0};
+  for (int k {0}; k < vehicle->aerodynamics.strip_count; ++k)
+  {
+    carried += vehicle->aerodynamics.strips[k].compressed_length;
+  }
+  EXPECT_NEAR(carried, LENGTH, 1.0e-12);
+}
+
+/// A shape that moves only liquid has no mass once the tank is empty.
+TEST(FlightSimulation, AShapeThatMovesNothingWhenDryIsRefused)
+{
+  class LiquidOnly: public VehicleShapes<double, 1>
+  {
+    public:
+      bool section(
+        const double station,
+        BeamSection<double, 1>& result) const override
+      {
+        result = BeamSection<double, 1>::undeformed(station);
+        return true;
+      }
+
+      bool liquid_section(
+        const int,
+        const double station,
+        BeamSection<double, 1>& result) const override
+      {
+        result = BeamSection<double, 1>::undeformed(station);
+        result.axial[0] = 1.0;
+        return true;
+      }
+  };
+  FlightVehicleParts<double, 1> parts {};
+  parts.structure = even_tube<double, 1>(20, LENGTH, 2.0e4, 1.8);
+  const double stiffness[1][1] {{1.0e3}};
+  const double damping[1][1] {{0.0}};
+  parts.structural_model = StructuralModel<double, 1>::make(stiffness, damping);
+  parts.tanks = {tank(2.0, 1100.0, 0.0, 1.0e5, 4, std::nullopt)};
+  EXPECT_THROW(make_flight_vehicle(parts, LiquidOnly {}),
+    std::invalid_argument);
+  parts.tanks = {tank(2.0, 1100.0, 10.0, 1.0e5, 4, std::nullopt)};
+  EXPECT_NO_THROW(make_flight_vehicle(parts, LiquidOnly {}));
+}
+
+/// Turbulence counts its height from the ground, and an engine that is shut
+/// down goes out after about seven time constants.
+TEST(FlightSimulation, GroundAltitudeAndExtinction)
+{
+  Ascent ascent {Ascent::make()};
+  const auto model = Atmosphere::EarthTurbulence<double>::create(
+    Atmosphere::TurbulenceSeverity::Moderate, 0.5);
+  auto environment = calm_earth();
+  environment.turbulence = TurbulenceModel<double>::from(model);
+  environment.ground_altitude = 1500.0;
+  DrydenParameters<double> found;
+  ASSERT_TRUE(environment.turbulence_parameters(1600.0, found));
+  const auto expected = model.parameters_at(100.0);
+  for (int i {0}; i < 3; ++i)
+  {
+    EXPECT_EQ(found.standard_deviations[i], expected.standard_deviations[i]);
+    EXPECT_EQ(found.scale_lengths[i], expected.scale_lengths[i]);
+  }
+
+  ascent.command = hold(identity_quaternion<double>(), 0.0);
+  for (const bool is_out : {false, true})
+  {
+    ascent.settings.latest_time = is_out ? 1.775 : 0.975;
+    auto state = ascent.start;
+    auto summary = FlightSummary<double>::make();
+    EXPECT_EQ(
+      ascent.fly_with(
+        ascent.settings, FlightDispersions<double>::none(), state, summary,
+        ascent.command, 1000),
+      PhaseStatus::TimeLimit);
+    EXPECT_NEAR(
+      state.chamber_pressure[0], is_out ? 0.0 : 9.0e6 * std::exp(-5.0),
+      1.0e-3);
+  }
+}
+
 static_assert(std::is_trivially_copyable_v<FlightVehicle<double, FULL>>);
 static_assert(std::is_trivially_copyable_v<VehicleState<float, FULL>>);
 static_assert(std::is_trivially_copyable_v<Constantly<double, FULL>>);
