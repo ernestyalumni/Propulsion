@@ -82,7 +82,7 @@ fn main()
     mission.azimuth.relative_azimuth.to_degrees(),
     mission.steps_per_period, mission.pad_gravity);
   let mut flight = AscentFlight::on_the_pad(&mission, &vehicles);
-  let mut history = AscentHistory::new(&vehicles, 50);
+  let mut history = AscentHistory::new(&vehicles, number("EVERY").unwrap_or(50.0) as usize);
   let started = Instant::now();
   let status = fly_to_the_end(&mission, &vehicles, &mut flight, &mut history);
   println!("{status:?} after {:.2} s of computing", started.elapsed().as_secs_f64());

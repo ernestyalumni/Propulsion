@@ -587,7 +587,7 @@ impl<T: RealField> EarthAscent<T>
         uses_surfaces: false,
         uses_jets: false,
         neutral_deflection: [T::zero(); SURFACE_CAPACITY],
-        compensates_aerodynamic_torque: false,
+        compensates_aerodynamic_torque: true,
       },
       feed,
       latest_time: self.configuration.plan.latest_time[leg],
