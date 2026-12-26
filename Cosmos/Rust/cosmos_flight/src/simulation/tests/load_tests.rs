@@ -1,5 +1,7 @@
 //! The loads that appear only when the modules are joined.
 
+use cosmos_aerodynamics::axial_force::EngineExhaust;
+use cosmos_aerodynamics::strip::LocalFlow;
 use cosmos_atmosphere::planet::{geodetic_position, position_from_geodetic};
 use cosmos_atmosphere::wind::{local_to_inertial, HorizontalWind, WindProfile};
 use cosmos_dynamics::flexible_body::{
@@ -7,6 +9,7 @@ use cosmos_dynamics::flexible_body::{
   GeneralizedForce, InternalFlow, MassParticle, StructuralModel,
 };
 use cosmos_dynamics::gimbal::GimbalAngles;
+use cosmos_dynamics::propellant_slosh::{LateralSlosh, LiquidState};
 use cosmos_numerical::linear_algebra::fixed_size::{
   add, cross, dot, hamilton_product, identity_quaternion, matrix_vector_product,
   quaternion_from_axis_angle, rotation_matrix, scale, subtract,
@@ -15,7 +18,9 @@ use cosmos_numerical::linear_algebra::fixed_size::{
 use super::synthetic::*;
 use crate::simulation::effectors::{effectors_now, EffectorNode};
 use crate::simulation::loads::{
-  slosh_acceleration, vehicle_loads, NoLoadItems, StepConditions, VehicleLoads,
+  aerodynamic_environment, aerodynamic_loads, slosh_acceleration,
+  vehicle_loads, AerodynamicFactors, LoadItems, NoLoadItems, StepConditions,
+  VehicleLoads,
 };
 use crate::simulation::mass_properties::SloshParameters;
 use crate::simulation::*;
@@ -627,4 +632,204 @@ fn dispersions_scale_their_loads()
     &bare, &environment, &FlightDispersions { crossflow_drag: 0.0, ..none },
     &propellant, &node, &state).external_force;
   assert!(alone[2].abs() < 0.02 * body.abs(), "{alone:?} {body}");
+}
+
+/// The nozzles of a standing vehicle are below its centre of mass, where the
+/// air presses more: by what the standard atmosphere says at their height.
+#[test]
+fn air_presses_on_the_engines_at_their_own_height()
+{
+  let mut parts = complete_parts();
+  parts.aerodynamics = None;
+  let vehicle = FlightVehicle::new(&parts, &beam()).unwrap();
+  let propellant = vehicle.full_tanks();
+  let environment = flat_planet();
+  let state = FlexibleState::rigid(
+    [1.0e9 + 3000.0, 0.0, 0.0], [0.0; 3], identity_quaternion(), [0.0; 3]);
+  let mut at = VehicleState::new(0.0, state, propellant);
+  at.chamber_pressure[..3].copy_from_slice(&[1.0e7; 3]);
+  let node = effectors_now(&vehicle, &at);
+  let thrust = |dispersions: &_| {
+    loads(&vehicle, &environment, dispersions, &propellant, &node, &state)
+      .thrust[0]
+  };
+  let area = 3.0 * vehicle.engines[0].engine.exit_area;
+  let pressure =
+    (thrust(&vacuum()) - thrust(&FlightDispersions::none())) / area;
+  // The engines are at O, 3000 m above the ground.
+  let air = |altitude: f64| {
+    environment.atmosphere.state_at_altitude(altitude).pressure
+  };
+  assert!((pressure - air(3000.0)).abs() < 0.5, "{pressure}");
+  // At the centre of mass it is much less.
+  assert!(air(3000.0) - air(3010.0) > 80.0);
+}
+
+/// Force of the air on every strip, body components.
+#[derive(Default)]
+struct StripForces(Vec<(f64, [f64; 3])>);
+
+impl LoadItems<f64> for StripForces
+{
+  fn add(&mut self, station: f64, force: &[f64; 3], _: &[f64; 3])
+  {
+    self.0.push((station, *force));
+  }
+}
+
+/// Each strip gets the velocity of its material point through the air, seen in
+/// the turned axes of the section, and the change of that velocity along the
+/// axis. Here the velocity is written out from the displacement of the axis,
+/// and its change is a difference quotient.
+#[test]
+fn air_meets_each_strip_as_it_moves()
+{
+  let vehicle = complete_vehicle();
+  let aerodynamics = vehicle.aerodynamics.as_ref().unwrap();
+  let condition = earth().condition_at(
+    &FlightDispersions::none(), None, &[6_378_137.0 + 5000.0, 0.0, 0.0],
+    &[200.0, 0.0, 0.0]);
+  let environment = aerodynamic_environment(aerodynamics, &condition);
+  let of_origin = [180.0, 9.0, -14.0];
+  let still = [0.0; FULL];
+  let bent = [0.0, 0.0, 0.0, 0.0, 2.0e-3, -3.0e-3, 1.0e-3, 2.0e-3];
+  let moving = [0.0, 0.0, 0.0, 0.0, 0.7, -0.4, 0.3, 0.5];
+  // The products of a turn of the section with the rates are dropped in (6.4),
+  // so bending and rates are tested one at a time.
+  for (omega, displacement, rate) in [
+    ([0.0; 3], bent, still), ([0.1, 0.05, -0.08], still, moving)]
+  {
+    let mut state =
+      FlexibleState::rigid([0.0; 3], [0.0; 3], identity_quaternion(), omega);
+    state.generalized_displacement = displacement;
+    state.generalized_velocity = rate;
+    let mut found = StripForces::default();
+    aerodynamic_loads(
+      aerodynamics, &state, &of_origin, &environment, &[0.0; SURFACE_CAPACITY],
+      &[EngineExhaust::none(); ENGINE_SECTION_CAPACITY],
+      &AerodynamicFactors::nominal(), &mut found);
+
+    let sum = |shape: &[f64; FULL], amounts: &[f64; FULL]| -> f64 {
+      shape.iter().zip(amounts).map(|(a, b)| a * b).sum()
+    };
+    let turn = |station: f64| {
+      let section: BeamSection<f64, FULL> = beam().section(station).unwrap();
+      [0.0, -sum(&section.slope_z, &displacement),
+        sum(&section.slope_y, &displacement)]
+    };
+    let local = |station: f64| {
+      let section: BeamSection<f64, FULL> = beam().section(station).unwrap();
+      let place = [station, sum(&section.lateral_y, &displacement),
+        sum(&section.lateral_z, &displacement)];
+      let moves = [0.0, sum(&section.lateral_y, &rate),
+        sum(&section.lateral_z, &rate)];
+      let through_air = add(&add(&of_origin, &cross(&omega, &place)), &moves);
+      subtract(&through_air, &cross(&turn(station), &through_air))
+    };
+    // Faces and flaps come first, then the strips from the nose.
+    let forces = &found.0[found.0.len() - aerodynamics.strips.len()..];
+    let mut greatest = 0.0_f64;
+    for (strip, (station, force)) in
+      aerodynamics.strips.iter().rev().zip(forces)
+    {
+      assert_eq!(strip.section.station, *station);
+      let h = 0.5 * strip.strip.length;
+      let flow = LocalFlow
+      {
+        velocity: local(*station),
+        velocity_gradient: scale(
+          &subtract(&local(station + h), &local(station - h)), 0.5 / h),
+      };
+      let load =
+        aerodynamics.body.strip_load(&strip.strip, &flow, &environment).force;
+      let expected = add(&load, &cross(&turn(*station), &load));
+      let size = dot(&expected, &expected).sqrt();
+      greatest = greatest.max(size);
+      for axis in 0..3
+      {
+        assert!(
+          (force[axis] - expected[axis]).abs() < 2.0e-3 * size,
+          "{station} {force:?} {expected:?}");
+      }
+    }
+    assert!(greatest > 1.0e3, "{greatest}");
+  }
+}
+
+/// Velocity through the air is that of O, not that of the centre of mass.
+#[test]
+fn a_turning_vehicle_moves_through_still_air()
+{
+  let vehicle = complete_vehicle();
+  let aerodynamics = vehicle.aerodynamics.as_ref().unwrap();
+  // This planet does not turn, so velocity is velocity through the air.
+  let environment = flat_planet();
+  let propellant = vehicle.full_tanks();
+  let velocity = [150.0, 3.0, -4.0];
+  let mut state = FlexibleState::rigid(
+    [1.0e9 + 5000.0, 0.0, 0.0], velocity, identity_quaternion(),
+    [0.1, 0.3, -0.2]);
+  state.generalized_velocity = [0.5, -0.3, 0.2, 0.4, 0.5, -0.6, 0.2, 0.3];
+  let node = effectors_now(
+    &vehicle, &VehicleState::new(0.0, state, propellant));
+  let none = FlightDispersions::none();
+  let found =
+    loads(&vehicle, &environment, &none, &propellant, &node, &state);
+  let expected = aerodynamic_loads(
+    aerodynamics, &state, &velocity,
+    &aerodynamic_environment(aerodynamics, &found.condition), &node.deflection,
+    &[EngineExhaust::none(); ENGINE_SECTION_CAPACITY],
+    &AerodynamicFactors::nominal(), &mut NoLoadItems);
+  let size = dot(&expected.force, &expected.force).sqrt();
+  assert!(size > 1.0e4);
+  let difference = subtract(&found.external_force, &expected.force);
+  assert!(
+    dot(&difference, &difference).sqrt() < 1.0e-9 * size, "{difference:?}");
+}
+
+/// The force on a slosh mass that moves at 1 m/s against the damping ratios of
+/// the slosh library, at two axial accelerations: 2 zeta m (a Lambda)^(1/2).
+#[test]
+fn slosh_is_damped_as_the_tank_says()
+{
+  let mut parts = complete_parts();
+  parts.aerodynamics = None;
+  for engine in &mut parts.engines
+  {
+    engine.engine = frugal_engine(1.0e6);
+  }
+  let vehicle = FlightVehicle::new(&parts, &beam()).unwrap();
+  let mut propellant = vehicle.dry_tanks();
+  let knot = &vehicle.tanks[0].knots[3];
+  propellant[0] = knot.mass;
+  let liquid = LiquidState::with_mass(
+    &parts.tanks[0].geometry, 1100.0, 2.0e-7, 0.013, knot.mass).unwrap();
+  let slosh =
+    LateralSlosh::<f64, 1>::evaluate(&parts.tanks[0].geometry, &liquid);
+  let mass = mass_properties(&vehicle, 1.0, &propellant).integrals.mass;
+  let state = FlexibleState::rigid(
+    ORIGIN, [0.0; 3], identity_quaternion(), [0.0; 3]);
+  for engines in [1, 3]
+  {
+    let mut at = VehicleState::new(0.0, state, propellant);
+    for i in 0..engines
+    {
+      at.chamber_pressure[i] =
+        vehicle.engines[i].engine.design_chamber_pressure;
+    }
+    let node = effectors_now(&vehicle, &at);
+    let mut moving = state;
+    moving.generalized_velocity[0] = 1.0;
+    let force = |state: &_| {
+      loads(&vehicle, &deep_space(), &vacuum(), &propellant, &node, state)
+        .total.generalized[0]
+    };
+    let axial = 1.0e6 * engines as f64 / mass;
+    let mode = &slosh.modes[0];
+    let ratio = 0.01 + slosh.viscous_damping(axial)[0].damping_ratio;
+    let expected = -2.0 * ratio * mode.mass
+      * (axial * mode.frequency_squared_per_acceleration).sqrt();
+    let found = force(&moving) - force(&state);
+    assert!((found / expected - 1.0).abs() < 1.0e-6, "{found} {expected}");
+  }
 }
