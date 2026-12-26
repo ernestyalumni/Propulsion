@@ -17,6 +17,7 @@ use cosmos_numerical::linear_algebra::fixed_size::{
   scale,
   subtract,
   transpose_vector_product,
+  Matrix3,
   Quaternion,
   Vector3,
 };
@@ -1198,6 +1199,43 @@ fn rigid_vehicle_follows_the_rigid_body_module()
   assert!(distance < 1.0e-12, "the two modules differ by {distance:e}");
 }
 
+/// A vehicle without any shape, `N = 0`, is a rigid body: the factorization of
+/// order zero has nothing to refuse, and Newton's law holds as it does with
+/// shapes.
+#[test]
+fn vehicle_without_shapes_is_rigid()
+{
+  let mut lcg = Lcg(120);
+  for _ in 0..50
+  {
+    let particles: Vec<_> = random_rigid_particles(&mut lcg, 6).into_iter()
+      .map(|(mass, position)| {
+        MassParticle::<f64, 0> { mass, position, mode_shapes: [] }
+      })
+      .collect();
+    let integrals = ShapeIntegrals::from_particles(&particles);
+    let state = lcg.state::<0>(1.0);
+    let load = GeneralizedForce
+    {
+      force: lcg.vector(5.0),
+      torque: lcg.vector(5.0),
+      generalized: [],
+    };
+    let motion = accelerations(&integrals, &state, &load).unwrap();
+    let mut force = [0.0; 3];
+    let mut torque = [0.0; 3];
+    for particle in &particles
+    {
+      let inertia = scale(
+        &particle_acceleration(particle, &state, &motion), particle.mass);
+      force = add(&force, &inertia);
+      torque = add(&torque, &cross(&particle.position, &inertia));
+    }
+    assert_vectors_close(&force, &load.force, 1.0e-12, "sum m a");
+    assert_vectors_close(&torque, &load.torque, 1.0e-12, "sum m p x a");
+  }
+}
+
 /// A stiff vehicle approaches the rigid one, and its distance from it falls as
 /// `1 / Omega^2`: the deflection under a given load is `Q / K`.
 #[test]
@@ -2082,6 +2120,52 @@ fn shrinking_cylinder_shows_jet_damping()
   }
 }
 
+/// The liquid drains from where it is now. `s'_m` and `J'_m` are the sums of
+/// (22) over the displaced particles, with the mass rates in place of masses,
+/// and an exit adds one more term of the same form.
+#[test]
+fn drain_is_counted_where_the_liquid_is_now()
+{
+  let mut lcg = Lcg(122);
+  let eta: [f64; 3] = lcg.array(0.8);
+  let exit = lcg.vector(2.0);
+  let rates: Vec<MassParticle<f64, 3>> = (0..7).map(|_| MassParticle
+  {
+    mass: -lcg.between(0.5, 3.0),
+    position: lcg.vector(1.5),
+    mode_shapes: core::array::from_fn(|_| lcg.vector(0.7)),
+  }).collect();
+  let drained: f64 = rates.iter().map(|particle| -particle.mass).sum();
+  let flow = InternalFlow::zero()
+    .add_drain(&ShapeIntegrals::from_particles(&rates), &eta)
+    .add_exhaust(drained, &exit).unwrap();
+
+  let unit = |row: usize| -> Vector3<f64> {
+    core::array::from_fn(|i| if i == row { 1.0 } else { 0.0 })
+  };
+  let mut momentum = scale(&exit, drained);
+  let mut inertia: Matrix3<f64> = core::array::from_fn(|row| {
+    scale(&cross(&exit, &cross(&unit(row), &exit)), drained)
+  });
+  for particle in &rates
+  {
+    let p = particle.point().displaced_position(&eta);
+    momentum = add_scaled(&momentum, particle.mass, &p);
+    for (row, sum) in inertia.iter_mut().enumerate()
+    {
+      // Row a of |p|^2 1 - p p^T is p x (e_a x p).
+      *sum = add_scaled(sum, particle.mass, &cross(&p, &cross(&unit(row), &p)));
+    }
+  }
+  assert_close(flow.net_mass_rate, 0.0, 1.0e-14, "balance");
+  assert_vectors_close(&flow.relative_momentum, &momentum, 1.0e-13, "q");
+  for row in 0..3
+  {
+    assert_vectors_close(
+      &flow.inertia_rate[row], &inertia[row], 1.0e-13, "inertia rate");
+  }
+}
+
 /// A tumbling hull that drains and thrusts, described from two origins on the
 /// axis: the variable-mass terms (22) move with O.
 #[test]
@@ -2873,22 +2957,114 @@ fn too_few_particles_give_nothing()
 /// All mass on a line through O: a turn about the line moves nothing, and no
 /// other component takes part in it. Near the plane `z = 0` the last pivot is
 /// rounding amplified by the others and can pass (29), so (29a) has to look at
-/// the rotation as well.
+/// the rotation as well. The second vehicle has all its mass at O and is
+/// carried onto the line by its shape, so its inertia is all in the terms with
+/// `eta`.
 #[test]
 fn mass_on_a_line_through_the_origin_gives_nothing()
 {
   use super::equations_of_motion::MassMatrixFactorization;
   let mut lcg = Lcg(118);
-  let mut past_the_pivots = 0;
+  let mut past_the_pivots = [0; 2];
   for _ in 0..2000
   {
     let mut axis = lcg.vector(1.0);
     axis[2] *= 0.05;
-    let particles: Vec<MassParticle<f64, 1>> = (0..5).map(|k| MassParticle
+    let masses: [f64; 5] = core::array::from_fn(|_| lcg.between(0.5, 3.0));
+    let load = GeneralizedForce
     {
-      mass: lcg.between(0.5, 3.0),
+      force: lcg.vector(1.0),
+      torque: lcg.vector(1.0),
+      generalized: lcg.array(1.0),
+    };
+    let on_the_line = |k: usize| MassParticle::<f64, 1>
+    {
+      mass: masses[k],
       position: scale(&axis, k as f64 - 1.5),
       mode_shapes: [scale(&axis, (k * k) as f64)],
+    };
+    let carried_there = |k: usize| MassParticle::<f64, 1>
+    {
+      mass: masses[k],
+      position: [0.0; 3],
+      mode_shapes: [scale(&axis, (k as f64 - 1.5) / 0.7)],
+    };
+    let vehicles: [([MassParticle<f64, 1>; 5], f64); 2] = [
+      (core::array::from_fn(on_the_line), 0.0),
+      (core::array::from_fn(carried_there), 0.7),
+    ];
+    for (index, (particles, amplitude)) in vehicles.iter().enumerate()
+    {
+      let integrals = ShapeIntegrals::from_particles(particles);
+      let mut state = FlexibleState::rigid(
+        [0.0; 3], [0.0; 3], [1.0, 0.0, 0.0, 0.0], [0.0; 3]);
+      state.generalized_displacement = [*amplitude];
+      past_the_pivots[index] += usize::from(MassMatrixFactorization::factorize(
+        &integrals, &integrals.at(&[*amplitude])).is_some());
+      assert_eq!(accelerations(&integrals, &state, &load), None);
+    }
+  }
+  assert!(
+    past_the_pivots.iter().all(|&count| count > 0),
+    "(29a) had nothing to do: {past_the_pivots:?}");
+}
+
+/// A ring whose own shape has drawn it onto the axis: the inertia about the
+/// axis was there, and at this amplitude its terms cancel down to rounding. The
+/// rounding is measured by the terms, not by what is left of them.
+#[test]
+fn ring_drawn_onto_its_axis_gives_nothing()
+{
+  let mut lcg = Lcg(119);
+  let mut more_than_zero = 0;
+  for _ in 0..200
+  {
+    let particles: Vec<MassParticle<f64, 1>> = (0..6).map(|k| {
+      let from_axis = [0.0, lcg.between(-1.0, 1.0), lcg.between(-1.0, 1.0)];
+      MassParticle
+      {
+        mass: lcg.between(0.5, 3.0),
+        position: add(&[k as f64 - 2.0, 0.0, 0.0], &from_axis),
+        mode_shapes: [scale(&from_axis, -1.0 / 0.7)],
+      }
+    }).collect();
+    let integrals = ShapeIntegrals::from_particles(&particles);
+    let mut state = FlexibleState::rigid(
+      [0.0; 3], [0.0; 3], [1.0, 0.0, 0.0, 0.0], [0.0; 3]);
+    let mut load = GeneralizedForce::zero();
+    load.torque = [1.0; 3];
+    assert!(accelerations(&integrals, &state, &load).is_some());
+    state.generalized_displacement = [0.7];
+    let left = integrals.at(&state.generalized_displacement).inertia[0][0];
+    assert!(left.abs() < 1.0e-14, "{left}");
+    more_than_zero += usize::from(left > 0.0);
+    assert_eq!(accelerations(&integrals, &state, &load), None);
+  }
+  assert!(more_than_zero > 0, "every sum was zero or less, no test at all");
+}
+
+/// Two shapes that differ by little more than a translation. The pivot of the
+/// second one is small but sound, that of the translation is rounding amplified
+/// by it. In the null motion the two shapes carry nearly all of the energy that
+/// its components would have one by one.
+#[test]
+fn translation_hidden_between_two_shapes_gives_nothing()
+{
+  use super::equations_of_motion::MassMatrixFactorization;
+  let mut lcg = Lcg(121);
+  let mut past_the_pivots = 0;
+  for _ in 0..2000
+  {
+    let direction = lcg.vector(1.0);
+    let distance = 10.0_f64.powf(lcg.between(-6.0, 0.0));
+    let particles: Vec<MassParticle<f64, 2>> = (0..6).map(|_| {
+      let shape = lcg.vector(1.0);
+      MassParticle
+      {
+        mass: lcg.between(0.5, 3.0),
+        position: lcg.vector(1.0),
+        mode_shapes: [shape, add_scaled(&shape, distance, &direction)],
+      }
     }).collect();
     let integrals = ShapeIntegrals::from_particles(&particles);
     let state = FlexibleState::rigid(
@@ -2900,39 +3076,10 @@ fn mass_on_a_line_through_the_origin_gives_nothing()
       generalized: lcg.array(1.0),
     };
     past_the_pivots += usize::from(MassMatrixFactorization::factorize(
-      &integrals, &integrals.at(&[0.0])).is_some());
+      &integrals, &integrals.at(&[0.0; 2])).is_some());
     assert_eq!(accelerations(&integrals, &state, &load), None);
   }
   assert!(past_the_pivots > 0, "(29a) had nothing to do");
-}
-
-/// A ring whose own shape has drawn it onto the axis: the inertia about the
-/// axis was there, and at this amplitude its terms cancel down to rounding. The
-/// rounding is measured by the terms, not by what is left of them.
-#[test]
-fn ring_drawn_onto_its_axis_gives_nothing()
-{
-  let mut lcg = Lcg(119);
-  for _ in 0..200
-  {
-    let particles: Vec<MassParticle<f64, 1>> = (0..6).map(|k| {
-      let from_axis = [0.0, lcg.between(-1.0, 1.0), lcg.between(-1.0, 1.0)];
-      MassParticle
-      {
-        mass: lcg.between(0.5, 3.0),
-        position: add(&[k as f64 - 2.0, 0.0, 0.0], &from_axis),
-        mode_shapes: [scale(&from_axis, -1.0)],
-      }
-    }).collect();
-    let integrals = ShapeIntegrals::from_particles(&particles);
-    let mut state = FlexibleState::rigid(
-      [0.0; 3], [0.0; 3], [1.0, 0.0, 0.0, 0.0], [0.0; 3]);
-    let mut load = GeneralizedForce::zero();
-    load.torque = [1.0; 3];
-    assert!(accelerations(&integrals, &state, &load).is_some());
-    state.generalized_displacement = [1.0];
-    assert_eq!(accelerations(&integrals, &state, &load), None);
-  }
 }
 
 /// `factorize` itself refuses a shape that is a translation, whichever sign
