@@ -286,15 +286,60 @@ mod tests
   fn the_condition_for_monotonicity_is_met_on_every_interval()
   {
     // Note 7.4: slope over secant within the disc of radius 3.
-    let knots = vec![0.0, 1.0, 1.1, 3.0, 3.5, 9.0];
-    let values = vec![0.0, 0.1, 5.1, 5.2, 80.0, 80.1];
-    let curve = MonotoneCubic::new(knots.clone(), values.clone()).unwrap();
-    for i in 0..5
+    for (knots, values) in [
+      (
+        vec![0.0, 1.0, 1.1, 3.0, 3.5, 9.0],
+        vec![0.0, 0.1, 5.1, 5.2, 80.0, 80.1],
+      ),
+      // The secants 1, 100, 1.
+      (vec![0.0, 1.0, 2.0, 3.0], vec![0.0, 1.0, 101.0, 102.0])]
     {
-      let secant = (values[i + 1] - values[i]) / (knots[i + 1] - knots[i]);
-      let (a, b) = (curve.slopes()[i] / secant, curve.slopes()[i + 1] / secant);
-      assert!(a >= 0.0 && b >= 0.0);
-      assert!(a * a + b * b <= 9.0 * (1.0 + 4.0 * f64::EPSILON), "{a} {b}");
+      let curve = MonotoneCubic::new(knots.clone(), values.clone()).unwrap();
+      for i in 0..knots.len() - 1
+      {
+        let secant = (values[i + 1] - values[i]) / (knots[i + 1] - knots[i]);
+        let (a, b) =
+          (curve.slopes()[i] / secant, curve.slopes()[i + 1] / secant);
+        assert!(a >= 0.0 && b >= 0.0);
+        assert!(a * a + b * b <= 9.0 * (1.0 + 4.0 * f64::EPSILON), "{a} {b}");
+      }
+    }
+  }
+
+  #[test]
+  fn a_falling_table_is_the_negative_of_a_rising_one()
+  {
+    // Steps of every kind, plateaus and turns among them. To change the sign
+    // of all ordinates is exact, so no digit may differ.
+    let mut lcg = Lcg(74);
+    for _ in 0..100
+    {
+      let (mut x, mut y) = (0.0, 0.0);
+      let (mut knots, mut values) = (vec![x], vec![y]);
+      for _ in 0..10
+      {
+        x += [0.5, 1.0, 4.0][(3.0 * lcg.uniform()) as usize];
+        y += [0.0, 0.0, 1.0, 2.5, 100.0, -3.0][(6.0 * lcg.uniform()) as usize];
+        knots.push(x);
+        values.push(y);
+      }
+      let curve = MonotoneCubic::new(knots.clone(), values.clone()).unwrap();
+      let negative = MonotoneCubic::new(
+        knots.clone(), values.iter().map(|y| -y).collect()).unwrap();
+      for i in 0..=100
+      {
+        let at = 0.01 * i as f64 * x;
+        assert_eq!(negative.value(at), -curve.value(at));
+        assert_eq!(negative.derivative(at), -curve.derivative(at));
+      }
+      for i in 0..10
+      {
+        if values[i] == values[i + 1]
+        {
+          assert_eq!(curve.slopes()[i..i + 2], [0.0, 0.0]);
+          assert_eq!(negative.slopes()[i..i + 2], [0.0, 0.0]);
+        }
+      }
     }
   }
 
@@ -378,8 +423,9 @@ mod tests
   fn a_parabola_is_reproduced_on_unequal_intervals()
   {
     // The slope at every knot, the ends included, is that of the parabola
-    // through three knots. For x^2 it is 2x, and the cubic is x^2 itself.
-    let knots = vec![1.0, 1.5, 3.0, 3.25, 5.0, 5.125];
+    // through three knots. For x^2 it is 2x, and the cubic is x^2 itself, also
+    // next to the vertex, where one slope is twice the secant and the other 0.
+    let knots = vec![0.0, 1.0, 1.5, 3.0, 3.25, 5.0, 5.125];
     let values = knots.iter().map(|x| x * x).collect();
     let curve = MonotoneCubic::<f64>::new(knots.clone(), values).unwrap();
     for (&x, &slope) in knots.iter().zip(curve.slopes())
@@ -388,10 +434,11 @@ mod tests
     }
     for i in 0..=100
     {
-      let x = 1.0 + 0.04125 * i as f64;
+      let x = 0.05125 * i as f64;
       let error = (curve.value(x) - x * x).abs();
       assert!(error <= 16.0 * f64::EPSILON * x * x, "{error:e} at {x}");
     }
+    assert_eq!(curve.derivative(5.125), curve.slopes()[6]);
   }
 
   #[test]
@@ -442,10 +489,18 @@ mod tests
     assert_eq!(
       MonotoneCubic::new(vec![-1.0e308, 0.0, 1.0e308], vec![0.0, 1.0, 2.0]),
       Err(TableError::SpanTooLarge));
-    // A slope of 1e400 is not a number of this precision.
+    // This span is a number and twice the span is not.
     assert_eq!(
-      MonotoneCubic::new(
-        vec![0.0, 1.0, 1.0 + 1.0e-10, 2.0], vec![0.0, 0.0, 1.0e300, 1.0e300]),
-      Err(TableError::TooSteep { index: 1 }));
+      MonotoneCubic::new(vec![-0.5e308, 0.0, 0.5e308], vec![0.0, 1.0, 2.0]),
+      Err(TableError::SpanTooLarge));
+    // A slope of 1e400 is not a number of this precision. One of 8e307 is, but
+    // three times that, a coefficient between two plateaus, is not.
+    for (width, step) in [(1.0e-10, 1.0e300), (1.0, 8.0e307)]
+    {
+      assert_eq!(
+        MonotoneCubic::new(
+          vec![0.0, 1.0, 1.0 + width, 3.0], vec![0.0, 0.0, step, step]),
+        Err(TableError::TooSteep { index: 1 }));
+    }
   }
 }

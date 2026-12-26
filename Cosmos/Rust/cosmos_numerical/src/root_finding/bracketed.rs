@@ -264,6 +264,55 @@ mod tests
     let (root, _) = counted(|x| x * x - 2.0, 1.0, 2.0, 0.0);
     let exact = 2.0_f64.sqrt();
     assert!((root - exact).abs() <= 4.0 * f64::EPSILON * exact, "{root}");
+    let (root, _) = counted(|x| x * x - 2.0, -2.0, -1.0, 0.0);
+    assert!((root + exact).abs() <= 4.0 * f64::EPSILON * exact, "{root}");
+  }
+
+  #[test]
+  fn the_next_point_is_on_the_inverse_parabola_or_in_the_middle()
+  {
+    // The function has the values -1 at c, v at a, and w at the zero b of the
+    // secant, which is asked for next. Lagrange's formula for x as a parabola
+    // in the value, taken at the value 0 (note 5.1), gives the point after it.
+    // It is refused if it lies more than 3/4 of the way from b to c, or
+    // further from b than half the step before last, here a - c (note 5.2).
+    let (c, a) = (2.0, 5.0);
+    let (mut followed, mut too_near_to_c, mut too_long) = (0, 0, 0);
+    for v in [0.1, 0.3, 0.55, 0.7, 0.85, 0.95]
+    {
+      for k in 1..100
+      {
+        let w = v * k as f64 / 100.0;
+        let b = a - v * (a - c) / (v + 1.0);
+        let term = |x: f64, value: f64, y: f64, z: f64|
+          x * y * z / ((value - y) * (value - z));
+        let parabola =
+          term(a, v, w, -1.0) + term(b, w, v, -1.0) + term(c, -1.0, v, w);
+        let step = b - parabola;
+        let inside = step < 0.75 * (b - c);
+        let shrinking = step < 0.5 * (a - c);
+        // Beyond c, or between a half and 3/4: other bounds would show there.
+        followed += (inside && shrinking && step > 0.5 * (b - c)) as usize;
+        too_near_to_c += (!inside && step < b - c) as usize;
+        too_long += (inside && !shrinking) as usize;
+        let expected =
+          if inside && shrinking { parabola } else { 0.5 * (b + c) };
+
+        for sign in [1.0, -1.0]
+        {
+          let mut calls = Vec::new();
+          let values = [-sign, sign * v, sign * w, 0.0];
+          let scripted = |x| { calls.push(x); values[calls.len() - 1] };
+          let last = brent_root(scripted, c, a, 0.0, 9).unwrap();
+          assert_eq!((calls.len(), last), (4, calls[3]));
+          assert!((calls[2] - b).abs() <= 1.0e-14, "{} {b}", calls[2]);
+          assert!(
+            (calls[3] - expected).abs() <= 1.0e-13,
+            "v = {v}, w = {w}: {} and not {expected}", calls[3]);
+        }
+      }
+    }
+    assert!(followed > 5 && too_near_to_c > 5 && too_long > 5);
   }
 
   #[test]
@@ -430,6 +479,13 @@ mod tests
     assert!(matches!(
       brent_root(square, f64::NAN, 1.0, 0.0, 50),
       Err(BracketedRootError::InvalidInterval { .. })));
+    for (lower, upper) in
+      [(f64::NEG_INFINITY, 2.0), (-1.0, f64::INFINITY), (0.0, 0.0)]
+    {
+      assert_eq!(
+        brent_root(|x: f64| x, lower, upper, 0.0, 50),
+        Err(BracketedRootError::InvalidInterval { lower, upper }));
+    }
     assert_eq!(
       brent_root(|x: f64| x, -1.0, 2.0, -1.0, 50),
       Err(BracketedRootError::InvalidTolerance(-1.0)));

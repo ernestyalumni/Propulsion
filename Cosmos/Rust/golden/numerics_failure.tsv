@@ -16,10 +16,13 @@ infinite_derivative	jacobian_not_finite	unknown	1
 infinite_derivative	jacobian_not_finite	estimate	1
 infinite_derivative	jacobian_not_finite	iterations	1
 infinite_derivative	jacobian_not_finite	evaluations	1
-parabola_without_a_root	singular_jacobian	unknown	0
-parabola_without_a_root	singular_jacobian	estimate	-1.0263265467456628e-08
-parabola_without_a_root	singular_jacobian	iterations	8
-parabola_without_a_root	singular_jacobian	evaluations	54
+contradicting_equations	singular_jacobian	unknown	1
+contradicting_equations	singular_jacobian	estimate	0
+contradicting_equations	singular_jacobian	iterations	1
+contradicting_equations	singular_jacobian	evaluations	3
+parabola_without_a_root	no_descent	estimate	-3.5523790674566213e-09
+parabola_without_a_root	no_descent	iterations	7
+parabola_without_a_root	no_descent	evaluations	77
 kink_without_a_root	no_descent	estimate	0
 kink_without_a_root	no_descent	iterations	3
 kink_without_a_root	no_descent	evaluations	33

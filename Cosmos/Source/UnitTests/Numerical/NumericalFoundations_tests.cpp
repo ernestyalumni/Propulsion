@@ -28,8 +28,10 @@
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using Numerical::Interpolation::BilinearTable;
@@ -393,6 +395,11 @@ TEST(CholeskyFactorizationTests, ItAgreesWithTheGeneralFactorization)
     for (std::size_t i {0}; i < 6; ++i)
     {
       EXPECT_NEAR(b[i], x[i], 1.0e-14);
+      // Round-off leaves nothing above the diagonal.
+      for (std::size_t j {i + 1}; j < 6; ++j)
+      {
+        EXPECT_EQ(symmetric.lower[i][j], 0.0);
+      }
     }
   }
 }
@@ -652,6 +659,35 @@ TEST(LuFactorizationTests, AMatrixOfLowerRankIsReported)
 //------------------------------------------------------------------------------
 // Symmetric eigenproblems
 //------------------------------------------------------------------------------
+
+namespace
+{
+
+/// The first component of every column that is more than round-off beside the
+/// largest one is positive (note, section 4.6).
+void expect_sign_rule(const Matrix& vectors)
+{
+  for (std::size_t j {0}; j < vectors.columns(); ++j)
+  {
+    const Vector column {vectors.column(j)};
+    double largest {0.0};
+    for (const double component : column)
+    {
+      largest = std::max(largest, std::abs(component));
+    }
+    const auto first = std::find_if(
+      column.begin(),
+      column.end(),
+      [largest](const double component)
+      {
+        return std::abs(component) > 0x1.0p-26 * largest;
+      });
+    ASSERT_NE(first, column.end());
+    EXPECT_GT(*first, 0.0) << "column " << j;
+  }
+}
+
+} // namespace
 
 TEST(SymmetricEigenTests, TheSecondDifferenceMatrixHasItsAnalyticSpectrum)
 {
@@ -971,6 +1007,82 @@ TEST(SymmetricEigenTests, TheBendingModesOfAFreeBeamCarryNoMomentum)
   }
 }
 
+TEST(SymmetricEigenTests, OnlyTheSymmetricPartCounts)
+{
+  // The entries are multiples of 2^-10 and the antisymmetric part is 2^-30, so
+  // the mean of the two sides is exact and the result the same bit for bit.
+  Random random {53};
+  const std::size_t n {5};
+  Matrix symmetric {Matrix::zeros(n, n)};
+  Matrix disturbed {Matrix::zeros(n, n)};
+  for (std::size_t i {0}; i < n; ++i)
+  {
+    for (std::size_t j {0}; j <= i; ++j)
+    {
+      const double entry {std::round(random.between(-0x1.0p10, 0x1.0p10))};
+      const double part {i == j ? 0.0 : 0x1.0p-20};
+      symmetric.set(i, j, entry);
+      symmetric.set(j, i, entry);
+      disturbed.set(i, j, entry + part);
+      disturbed.set(j, i, entry - part);
+    }
+  }
+  const auto expected = symmetric_eigen_decomposition(symmetric);
+  const auto solution = symmetric_eigen_decomposition(disturbed);
+  EXPECT_EQ(solution.values, expected.values);
+  EXPECT_TRUE(solution.vectors == expected.vectors);
+}
+
+TEST(SymmetricEigenTests, EveryVectorObeysTheSignRule)
+{
+  Random random {59};
+  for (const std::size_t n : {1u, 2u, 3u, 5u, 8u})
+  {
+    for (int trial {0}; trial < 10; ++trial)
+    {
+      const Matrix stiffness {random.symmetric(n)};
+      expect_sign_rule(symmetric_eigen_decomposition(stiffness).vectors);
+      const Matrix mass {random.positive_definite(n)};
+      const auto plain =
+        generalized_symmetric_eigen_decomposition(stiffness, mass);
+      expect_sign_rule(plain.vectors);
+      // Another unit of mass, 2^160 times as large or as small, takes the
+      // factor 2^80 out of the shapes and leaves the signs.
+      for (const double root : {0x1.0p80, 0x1.0p-80})
+      {
+        const Matrix none {Matrix::zeros(n, n)};
+        const auto other = generalized_symmetric_eigen_decomposition(
+          shifted(none, -root * root, stiffness),
+          shifted(none, -root * root, mass));
+        EXPECT_EQ(other.values, plain.values);
+        EXPECT_TRUE(
+          shifted(none, -root, other.vectors) == plain.vectors);
+      }
+    }
+  }
+  // A chain of equal masses held at both ends, listed from its middle. Every
+  // second mode has a node there, with a computed value of either sign, and the
+  // mass next in the list decides.
+  const std::size_t n {7};
+  const std::array<int, n> position {4, 3, 2, 1, 5, 6, 7};
+  Matrix chain {Matrix::zeros(n, n)};
+  for (std::size_t i {0}; i < n; ++i)
+  {
+    for (std::size_t j {0}; j < n; ++j)
+    {
+      const int distance {std::abs(position[i] - position[j])};
+      chain.set(i, j, distance == 0 ? 2.0 : distance == 1 ? -1.0 : 0.0);
+    }
+  }
+  const auto modes = symmetric_eigen_decomposition(chain);
+  expect_sign_rule(modes.vectors);
+  for (std::size_t mode {1}; mode < n; mode += 2)
+  {
+    EXPECT_NEAR(modes.vectors.get(0, mode), 0.0, 1.0e-14);
+    EXPECT_GT(modes.vectors.get(1, mode), 0.1);
+  }
+}
+
 TEST(SymmetricEigenTests, NumbersNextToTheLargestAndTheSmallest)
 {
   for (const double scale : {1.0e-300, 1.0e-160, 1.0e160, 5.0e307})
@@ -1028,13 +1140,38 @@ TEST(SymmetricEigenTests, WhatIsNotAnEigenproblemIsRefused)
     EXPECT_EQ(error.pivot().pivot_index, 1);
     EXPECT_EQ(error.pivot().pivot_value, 0.0);
   }
-  // Coordinates in metres and micrometres: the asymmetry is judged in the
-  // unit of each entry, so 1e-3 of the small one is found.
-  EXPECT_THROW(
+  // A mass below zero is no lack of symmetry.
+  try
+  {
     generalized_symmetric_eigen_decomposition(
       good,
-      Matrix::from_rows({{1.0, 0.5e-6}, {0.501e-6, 1.0e-12}})),
-    std::invalid_argument);
+      Matrix::from_rows({{-4.0, 0.0}, {0.0, 1.0}}));
+    FAIL() << "a negative mass was accepted";
+  }
+  catch (const MassNotPositiveDefinite<double>& error)
+  {
+    EXPECT_EQ(error.pivot().pivot_index, 0);
+    EXPECT_EQ(error.pivot().pivot_value, -4.0);
+  }
+  // The asymmetry is judged in the unit of each entry, the root of the product
+  // of the two diagonal ones: 1e-6 of it is a mistake and 1e-9 round-off,
+  // whether the numbers are large, small, or both.
+  for (const double u : {1.0e-4, 1.0, 1.0e4})
+  {
+    for (const double v : {1.0e-4, 1.0, 1.0e4})
+    {
+      const auto mass = [u, v](const double side)
+      {
+        return Matrix::from_rows(
+          {{u * u, 0.5 * u * v}, {(0.5 + side) * u * v, v * v}});
+      };
+      EXPECT_THROW(
+        generalized_symmetric_eigen_decomposition(good, mass(1.0e-6)),
+        std::invalid_argument);
+      EXPECT_NO_THROW(
+        generalized_symmetric_eigen_decomposition(good, mass(1.0e-9)));
+    }
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -1049,6 +1186,102 @@ int halvings(const double lower, const double upper, const double tolerance)
 {
   return static_cast<int>(std::ceil(std::log2((upper - lower) / tolerance)));
 }
+
+struct PointOfCurve
+{
+  double x;
+  double f;
+};
+
+/// Which point Brent's method has to ask for next, from the definitions (note,
+/// section 5): x as Lagrange's polynomial in f, and distances towards the other
+/// side of the root instead of the signs of a numerator and a denominator.
+class BrentByDefinition
+{
+  public:
+
+    BrentByDefinition(
+      const PointOfCurve& lower,
+      const PointOfCurve& upper,
+      const double tolerance
+      ):
+      previous_{lower},
+      best_{upper},
+      opposite_{lower},
+      tolerance_{tolerance},
+      last_step_{upper.x - lower.x},
+      step_before_{upper.x - lower.x}
+    {}
+
+    /// Nothing at the end of the search.
+    std::optional<double> next()
+    {
+      if (std::abs(opposite_.f) < std::abs(best_.f))
+      {
+        previous_ = best_;
+        std::swap(best_, opposite_);
+      }
+      const double shortest {
+        2.0 * epsilon * std::abs(best_.x) + 0.5 * tolerance_};
+      const double half_way {0.5 * std::abs(opposite_.x - best_.x)};
+      if (half_way <= shortest || best_.f == 0.0)
+      {
+        return std::nullopt;
+      }
+      const double side {opposite_.x > best_.x ? 1.0 : -1.0};
+      double step {half_way};
+      double before {half_way};
+      if (step_before_ >= shortest && std::abs(previous_.f) > std::abs(best_.f))
+      {
+        const double distance {side * (curve_at_zero() - best_.x)};
+        if (distance >= 0.0 &&
+          distance < 1.5 * half_way - 0.5 * shortest &&
+          distance < 0.5 * step_before_)
+        {
+          step = distance;
+          before = last_step_;
+        }
+      }
+      last_step_ = step;
+      step_before_ = before;
+      return best_.x + side * std::max(step, shortest);
+    }
+
+    void evaluated(const PointOfCurve& point)
+    {
+      previous_ = best_;
+      best_ = point;
+      if (point.f != 0.0 && std::signbit(point.f) == std::signbit(opposite_.f))
+      {
+        opposite_ = previous_;
+        last_step_ = std::abs(best_.x - previous_.x);
+        step_before_ = last_step_;
+      }
+    }
+
+  private:
+
+    /// x at f = 0 on the line or the parabola x(f) through the points.
+    double curve_at_zero() const
+    {
+      const auto [a, u] = previous_;
+      const auto [b, v] = best_;
+      const auto [c, w] = opposite_;
+      if (a == c)
+      {
+        return a * v / (v - u) + b * u / (u - v);
+      }
+      return a * v * w / ((u - v) * (u - w)) + b * u * w / ((v - u) * (v - w)) +
+        c * u * v / ((w - u) * (w - v));
+    }
+
+    PointOfCurve previous_;
+    PointOfCurve best_;
+    PointOfCurve opposite_;
+    double tolerance_;
+    double last_step_;
+    double step_before_;
+};
 
 } // namespace
 
@@ -1137,6 +1370,87 @@ TEST(BracketedRootTests, AChangeOfSignIsFoundWhateverTheFunction)
   }
 }
 
+TEST(BracketedRootTests, EveryPointFollowsFromTheDefinitions)
+{
+  struct Case
+  {
+    std::function<double(double)> f;
+    double lower;
+    double upper;
+    double tolerance;
+  };
+  // The two tables are those of the golden vectors.
+  const PiecewiseLinear<double> uneven {
+    {0.0, 6.0, 9.0, 15.0, 21.0},
+    {-0.1, -60.0, 0.008, 3.0, 0.03}};
+  const PiecewiseLinear<double> coarse {
+    {-3.0, -2.0, 1.0, 8.0},
+    {-1000.0, -4.0, 1.0, 1000.0}};
+  const std::vector<Case> cases {
+    {[&uneven](const double x) { return uneven.value(x); }, 0.0, 21.0, 1.0e-8},
+    {[&coarse](const double x) { return coarse.value(x); }, -3.0, 8.0, 0.5},
+    {[](const double x) { return x * x * x - 2.0; }, 0.0, 2.0, 1.0e-10},
+    {[](const double x) { return 1.0 - 8.0 * x * x * x; }, -2.0, 2.0, 1.0e-10},
+    {[](const double x) { return (x + 3.0) * (x - 1.0) * (x - 1.0); },
+      -4.0,
+      4.0 / 3.0,
+      1.0e-10},
+    {[](const double x) { return x * x * x; }, -1.0, 4.0, 1.0e-8}};
+  for (std::size_t i {0}; i < cases.size(); ++i)
+  {
+    const Case& each {cases[i]};
+    std::vector<PointOfCurve> calls {};
+    brent_root(
+      [&](const double x)
+      {
+        calls.push_back(PointOfCurve {x, each.f(x)});
+        return calls.back().f;
+      },
+      each.lower,
+      each.upper,
+      each.tolerance,
+      200);
+    ASSERT_GT(calls.size(), 2u);
+    BrentByDefinition definition {calls[0], calls[1], each.tolerance};
+    for (std::size_t k {2}; k < calls.size(); ++k)
+    {
+      const std::optional<double> next {definition.next()};
+      ASSERT_TRUE(next.has_value()) << "function " << i << ", call " << k;
+      EXPECT_NEAR(calls[k].x, *next, 1.0e-12 * (each.upper - each.lower))
+        << "function " << i << ", call " << k;
+      definition.evaluated(calls[k]);
+    }
+    EXPECT_FALSE(definition.next().has_value()) << "function " << i;
+  }
+}
+
+TEST(BracketedRootTests, AJumpIsHalvedUntilTheBracketIsSmallEnough)
+{
+  // Both values have the size 1, so there is nothing to interpolate. After n
+  // halvings the other side is 2^-n away. It has to be within the tolerance
+  // plus 4 eps |x|, for 0.3 between 2^-52 and 2^-51.
+  for (const double side : {1.0, -1.0})
+  {
+    for (const auto& [tolerance, halved] :
+      {std::pair {0.0, 52}, std::pair {0x1.0p-20, 20}})
+    {
+      int evaluations {0};
+      const double found {brent_root(
+        [&](const double x)
+        {
+          ++evaluations;
+          return x < 0.3 * side ? -1.0 : 1.0;
+        },
+        std::min(0.0, side),
+        std::max(0.0, side),
+        tolerance,
+        100)};
+      EXPECT_EQ(evaluations, 2 + halved);
+      EXPECT_NEAR(found, 0.3 * side, tolerance + 4.0 * epsilon * 0.3);
+    }
+  }
+}
+
 TEST(BracketedRootTests, ASimpleRootCostsFarLessThanHalving)
 {
   int evaluations {0};
@@ -1166,6 +1480,22 @@ TEST(BracketedRootTests, ASimpleRootCostsFarLessThanHalving)
       0.0,
       1),
     0.5);
+
+  // x = (1 + y)^2 is its own parabola in y. The method asks for both ends and
+  // for two secants before it has three points, and then for the root.
+  Vector calls {};
+  brent_root(
+    [&calls](const double x)
+    {
+      calls.push_back(x);
+      return std::sqrt(x) - 1.0;
+    },
+    0.25,
+    4.0,
+    1.0e-12,
+    100);
+  ASSERT_GT(calls.size(), 4u);
+  EXPECT_NEAR(calls[4], 1.0, 8.0 * epsilon);
 }
 
 TEST(BracketedRootTests, UnitsThatArePowersOfTwoChangeNoBit)
@@ -1242,8 +1572,16 @@ TEST(BracketedRootTests, WhatHasNoAnswerThrows)
   {
     EXPECT_NEAR(error.estimate, std::cbrt(2.0), 0.2);
   }
+  // A line takes one iteration, and none is allowed.
+  EXPECT_THROW(
+    brent_root(line, 0.0, 5.0, 0.0, 0),
+    BracketedRootError<double>::DidNotConverge);
   EXPECT_THROW(brent_root(line, 5.0, 0.0, 0.0, 50), std::invalid_argument);
+  EXPECT_THROW(brent_root(line, 1.0, 1.0, 0.0, 50), std::invalid_argument);
   EXPECT_THROW(brent_root(line, 0.0, infinity, 0.0, 50), std::invalid_argument);
+  EXPECT_THROW(
+    brent_root(line, -infinity, 2.0, 0.0, 50),
+    std::invalid_argument);
   EXPECT_THROW(brent_root(line, 0.0, 5.0, -1.0, 50), std::invalid_argument);
   EXPECT_THROW(
     brent_root(line, 0.0, 5.0, not_a_number, 50),
@@ -1319,25 +1657,72 @@ struct HeatedDuct
     return heat_capacity() * stagnation * (f(1.0) / f(mach * mach) - 1.0);
   }
 
+  /// Mass, momentum and energy at the outlet (p, T, v) against the inlet.
+  Vector balances(const Vector& x, const double heat) const
+  {
+    return Vector {
+      x[0] * x[2] / (gas_constant * x[1]) - mass_flux(),
+      x[0] - pressure - mass_flux() * (velocity() - x[2]),
+      heat_capacity() * (x[1] - temperature) +
+        0.5 * (x[2] * x[2] - velocity() * velocity()) - heat};
+  }
+
+  /// Their derivatives, in kg/(m^2 s), Pa and J/kg over Pa, K and m/s.
+  Matrix slopes(const Vector& x) const
+  {
+    const double density {x[0] / (gas_constant * x[1])};
+    return Matrix::from_rows({
+      {x[2] / (gas_constant * x[1]), -density * x[2] / x[1], density},
+      {1.0, 0.0, mass_flux()},
+      {0.0, heat_capacity(), x[2]}});
+  }
+
+  Vector inlet() const
+  {
+    return Vector {pressure, temperature, velocity()};
+  }
+
+  NewtonScales<double> scales(const double heat) const
+  {
+    return NewtonScales<double> {inlet(), {mass_flux(), pressure, heat}};
+  }
+
   /// The state (p, T, v) after the heat, by Newton's method from the inlet.
   NewtonSolution<double> outlet(const double heat) const
   {
     return solve_system(
       [this, heat](const Vector& x)
       {
-        return Vector {
-          x[0] * x[2] / (gas_constant * x[1]) - mass_flux(),
-          x[0] - pressure - mass_flux() * (velocity() - x[2]),
-          heat_capacity() * (x[1] - temperature) +
-            0.5 * (x[2] * x[2] - velocity() * velocity()) - heat};
+        return balances(x, heat);
       },
-      Vector {pressure, temperature, velocity()},
-      NewtonScales<double> {
-        {pressure, temperature, velocity()},
-        {mass_flux(), pressure, heat}},
+      inlet(),
+      scales(heat),
       NewtonSettings<double>::to_working_precision(100));
   }
 };
+
+/// The points where F is called if it gives these values one after the other,
+/// and zero from then on. The start is 0 and the slope -1, so the first full
+/// step is the first value.
+Vector calls_for(const Vector& values)
+{
+  Vector calls {};
+  solve_system_with_jacobian(
+    [&](const Vector& x)
+    {
+      calls.push_back(x[0]);
+      return Vector {
+        calls.size() <= values.size() ? values[calls.size() - 1] : 0.0};
+    },
+    [](const Vector&)
+    {
+      return Matrix::from_rows({{-1.0}});
+    },
+    Vector {0.0},
+    unit_scales(1),
+    working_precision());
+  return calls;
+}
 
 } // namespace
 
@@ -1416,6 +1801,181 @@ TEST(NewtonSystemTests, DifferencesFindTheSameRootForNMoreCalls)
   }
 }
 
+TEST(NewtonSystemTests, ADifferenceLooksAheadAndAtAnEdgeBack)
+{
+  // One unknown at a time moves by the root of eps, 2^-26, of its size or its
+  // scale, whichever is larger. Ahead of 2 the square root does not exist.
+  std::vector<Vector> calls {};
+  const auto solution = solve_system(
+    [&calls](const Vector& x)
+    {
+      calls.push_back(x);
+      return Vector {std::sqrt(2.0 - x[0]) - 1.0, x[1] + 3000.0};
+    },
+    Vector {2.0, -1000.0},
+    NewtonScales<double> {{4.0, 1.0}, {1.0, 1.0}},
+    working_precision());
+  ASSERT_GT(calls.size(), 3u);
+  EXPECT_EQ(calls[1], (Vector {2.0 + 0x1.0p-24, -1000.0}));
+  EXPECT_EQ(calls[2], (Vector {2.0 - 0x1.0p-24, -1000.0}));
+  EXPECT_EQ(calls[3], (Vector {2.0, -1000.0 + 1000.0 * 0x1.0p-26}));
+  EXPECT_NEAR(solution.unknowns[0], 1.0, 4.0 * epsilon);
+  EXPECT_NEAR(solution.unknowns[1], -3000.0, 3000.0 * 4.0 * epsilon);
+}
+
+TEST(NewtonSystemTests, AKnownJacobianIsInPhysicalUnits)
+{
+  const HeatedDuct duct {};
+  const double heat {0.7 * duct.heat_to_choke()};
+  const auto by_differences = duct.outlet(heat);
+  const auto solution = solve_system_with_jacobian(
+    [&](const Vector& x)
+    {
+      return duct.balances(x, heat);
+    },
+    [&](const Vector& x)
+    {
+      return duct.slopes(x);
+    },
+    duct.inlet(),
+    duct.scales(heat),
+    NewtonSettings<double>::to_working_precision(100));
+  EXPECT_EQ(solution.iterations, by_differences.iterations);
+  // Three calls less for each Jacobian.
+  EXPECT_EQ(
+    solution.evaluations,
+    by_differences.evaluations - 3 * solution.iterations);
+  for (std::size_t j {0}; j < 3; ++j)
+  {
+    EXPECT_NEAR(solution.unknowns[j] / by_differences.unknowns[j], 1.0, 1e-12);
+  }
+}
+
+TEST(NewtonSystemTests, TheStepIsShortenedToWhereTheParabolaIsFlat)
+{
+  // Along the step the squared residual starts at 1 with the slope -2. With
+  // its value after a trial it makes the parabola 1 - 2 f + c f^2, which is
+  // flat at c f = 1. The next trial is there, but not below a tenth of the
+  // last one.
+  const auto check =
+    [](const double trial, const double value, const double next)
+    {
+      const double c {(value * value - 1.0 + 2.0 * trial) / (trial * trial)};
+      if (c * trial < 10.0)
+      {
+        EXPECT_NEAR(c * next, 1.0, 16.0 * epsilon);
+      }
+      else
+      {
+        EXPECT_NEAR(next, 0.1 * trial, epsilon);
+      }
+    };
+  for (const double y : {1.0, 1.2, 2.5, 3.5, 40.0})
+  {
+    for (const double z : {1.0, 1.6, 5.0})
+    {
+      const Vector calls {calls_for({1.0, y, z})};
+      ASSERT_GT(calls.size(), 3u);
+      EXPECT_EQ(calls[0], 0.0);
+      EXPECT_EQ(calls[1], 1.0);
+      check(1.0, y, calls[2]);
+      check(calls[2], z, calls[3]);
+    }
+  }
+  // The squared residual has to fall by 2e-4 of the fraction taken: to 0.9999
+  // after the full step and to 0.99995 after half of it. The next step then
+  // starts from there.
+  EXPECT_EQ(calls_for({1.0, 0.99988})[2], 1.0 + 0.99988);
+  EXPECT_LT(calls_for({1.0, 0.99992})[2], 1.0);
+  EXPECT_EQ(calls_for({1.0, 1.0, 0.99993})[3], 0.5 + 0.99993);
+  EXPECT_LT(calls_for({1.0, 1.0, 0.99997})[3], 0.5);
+  // Without a number, or with one whose square is none, there is no parabola.
+  for (const double y : {not_a_number, infinity, -infinity, 1.0e200})
+  {
+    const Vector calls {calls_for({1.0, y, y, 0.5})};
+    ASSERT_GT(calls.size(), 3u);
+    EXPECT_EQ(calls[2], 0.5);
+    EXPECT_EQ(calls[3], 0.25);
+  }
+}
+
+TEST(NewtonSystemTests, TheSearchEndsWhenTheStepIsRoundOff)
+{
+  // A residual that never changes: every trial halves the step, 2^k at first,
+  // and the last one is 2^-51, twice eps.
+  for (const int k : {-8, 0, 8})
+  {
+    try
+    {
+      solve_system_with_jacobian(
+        [k](const Vector&)
+        {
+          return Vector {std::ldexp(1.0, k)};
+        },
+        [](const Vector&)
+        {
+          return Matrix::from_rows({{-1.0}});
+        },
+        Vector {0.0},
+        unit_scales(1),
+        working_precision());
+      FAIL() << "a constant has no root";
+    }
+    catch (const NewtonError<double>::NoDescent& failure)
+    {
+      EXPECT_EQ(failure.estimate.iterations, 1);
+      EXPECT_EQ(failure.estimate.evaluations, 1 + 52 + k);
+      EXPECT_EQ(failure.estimate.unknowns[0], 0.0);
+    }
+  }
+}
+
+TEST(NewtonSystemTests, TheBetterOfTheLastTwoPointsIsReturned)
+{
+  // The last step is as long as the step tolerance, and the better residual as
+  // large. Noise can make the value after the step the larger one.
+  const NewtonSettings<double> settings {0.0, 0x1.0p-30, 5};
+  for (const auto& [after, unknown, residual] : {
+    std::array {0x1.0p-29, 0.0, 0x1.0p-30},
+    std::array {0x1.0p-31, 0x1.0p-30, 0x1.0p-31}})
+  {
+    int calls {0};
+    const auto solution = solve_system_with_jacobian(
+      [&, value = after](const Vector&)
+      {
+        ++calls;
+        return Vector {calls == 1 ? 0x1.0p-30 : value};
+      },
+      [](const Vector&)
+      {
+        return Matrix::from_rows({{-1.0}});
+      },
+      Vector {0.0},
+      unit_scales(1),
+      settings);
+    EXPECT_EQ(solution.unknowns[0], unknown);
+    EXPECT_EQ(solution.residuals[0], residual);
+    EXPECT_EQ(solution.residual_norm, residual);
+    EXPECT_EQ(solution.step_norm, 0x1.0p-30);
+    EXPECT_EQ(solution.evaluations, 2);
+  }
+}
+
+TEST(NewtonSystemTests, ASolutionAtTheStartCostsOneCall)
+{
+  // The triangle itself, with no tolerance and no iteration allowed.
+  const auto solution = solve_system(
+    triangle,
+    Vector {4.0, 3.0},
+    unit_scales(2),
+    NewtonSettings<double> {0.0, 0.0, 0});
+  EXPECT_EQ(solution.unknowns, (Vector {4.0, 3.0}));
+  EXPECT_EQ(solution.residual_norm, 0.0);
+  EXPECT_EQ(solution.step_norm, 0.0);
+  EXPECT_EQ(solution.iterations, 0);
+  EXPECT_EQ(solution.evaluations, 1);
+}
+
 TEST(NewtonSystemTests, ALinearSystemIsSolvedByItsFirstStep)
 {
   Random random {41};
@@ -1454,21 +2014,51 @@ TEST(NewtonSystemTests, UnitsThatArePowersOfTwoChangeNoBit)
     solve_system(triangle, start, unit_scales(2), working_precision());
   const double length {0x1.0p30};
   const double power {0x1.0p-17};
+  const auto in_other_units = [&](const Vector& x)
+  {
+    Vector residual {triangle({x[0] / length, x[1]})};
+    residual[1] *= power;
+    return residual;
+  };
+  const Vector other_start {start[0] * length, start[1]};
+  const NewtonScales<double> other_scales {{length, 1.0}, {1.0, power}};
   const auto other_units = solve_system(
-    [&](const Vector& x)
-    {
-      Vector residual {triangle({x[0] / length, x[1]})};
-      residual[1] *= power;
-      return residual;
-    },
-    Vector {start[0] * length, start[1]},
-    NewtonScales<double> {{length, 1.0}, {1.0, power}},
+    in_other_units,
+    other_start,
+    other_scales,
     working_precision());
   EXPECT_EQ(other_units.unknowns[0], plain.unknowns[0] * length);
   EXPECT_EQ(other_units.unknowns[1], plain.unknowns[1]);
   EXPECT_EQ(other_units.step_norm, plain.step_norm);
   EXPECT_EQ(other_units.residual_norm, plain.residual_norm);
   EXPECT_EQ(other_units.evaluations, plain.evaluations);
+
+  // Also on the way, where the residuals are not yet zero.
+  const auto after_two_steps = [](
+    const auto& f,
+    const Vector& from,
+    const NewtonScales<double>& scales)
+  {
+    try
+    {
+      return solve_system(
+        f,
+        from,
+        scales,
+        NewtonSettings<double>::to_working_precision(2));
+    }
+    catch (const NewtonError<double>::DidNotConverge& failure)
+    {
+      return failure.estimate;
+    }
+  };
+  const auto plain_estimate =
+    after_two_steps(triangle, start, unit_scales(2));
+  const auto other_estimate =
+    after_two_steps(in_other_units, other_start, other_scales);
+  EXPECT_GT(plain_estimate.residual_norm, 1.0e-3);
+  EXPECT_EQ(other_estimate.residual_norm, plain_estimate.residual_norm);
+  EXPECT_EQ(other_estimate.step_norm, plain_estimate.step_norm);
 }
 
 TEST(NewtonSystemTests, AHeatedDuctChokesAtTheMaximumOfItsStagnationTemperature)
@@ -1561,61 +2151,107 @@ TEST(NewtonSystemTests, AFailureCarriesItsReasonAndItsBestPoint)
       unit_scales(1),
       working_precision()),
     NewtonError<double>::NoDescent);
+  // A slope so small that the step to the root is not a number.
   try
   {
     solve_system_with_jacobian(
-      triangle,
-      [](const Vector&)
-      {
-        return Matrix::from_rows({{1.0, 0.0}, {not_a_number, 1.0}});
-      },
-      Vector {5.0, 2.5},
-      unit_scales(2),
-      working_precision());
-    FAIL() << "a NaN was accepted";
-  }
-  catch (const NewtonError<double>::JacobianNotFinite& failure)
-  {
-    EXPECT_EQ(failure.residual, 1u);
-    EXPECT_EQ(failure.unknown, 0u);
-  }
-  try
-  {
-    solve_system(
       [](const Vector& x)
       {
-        return Vector {x[0], std::log(x[1])};
+        return Vector {1.0 + 1.0e-310 * x[0]};
       },
-      Vector {1.0, -1.0},
-      unit_scales(2),
+      [](const Vector&)
+      {
+        return Matrix::from_rows({{1.0e-310}});
+      },
+      Vector {0.0},
+      unit_scales(1),
       working_precision());
-    FAIL() << "the start is outside the domain";
+    FAIL() << "the root is at -1e310";
   }
-  catch (const NewtonError<double>::NotFiniteAtStart& error)
+  catch (const NewtonError<double>::SingularJacobian& failure)
   {
-    EXPECT_EQ(error.index, 1u);
+    EXPECT_EQ(failure.unknown, 0u);
   }
-  // The start itself: F is not called, and the unknown is the one named.
-  for (const double value : {not_a_number, infinity})
+  for (const std::size_t row : {0u, 1u})
   {
+    for (const std::size_t column : {0u, 1u})
+    {
+      try
+      {
+        solve_system_with_jacobian(
+          triangle,
+          [row, column](const Vector&)
+          {
+            Matrix jacobian {Matrix::identity(2)};
+            jacobian.set(row, column, not_a_number);
+            return jacobian;
+          },
+          Vector {5.0, 2.5},
+          unit_scales(2),
+          working_precision());
+        FAIL() << "a NaN was accepted";
+      }
+      catch (const NewtonError<double>::JacobianNotFinite& failure)
+      {
+        EXPECT_EQ(failure.residual, row);
+        EXPECT_EQ(failure.unknown, column);
+      }
+    }
+  }
+  for (const std::size_t place : {0u, 1u})
+  {
+    Vector start {1.0, 1.0};
+    start[place] = -1.0;
     try
     {
       solve_system(
         [](const Vector& x)
         {
-          ADD_FAILURE() << "F was called at x[1] = " << x[1];
-          return x;
+          return Vector {std::log(x[0]), std::log(x[1])};
         },
-        Vector {1.0, value},
+        start,
         unit_scales(2),
         working_precision());
-      FAIL() << "a start at " << value << " was accepted";
+      FAIL() << "the start is outside the domain";
     }
     catch (const NewtonError<double>::NotFiniteAtStart& error)
     {
-      EXPECT_EQ(error.index, 1u);
+      EXPECT_EQ(error.index, place);
+    }
+    // The start itself: F is not called, and the unknown is the one named.
+    for (const double value : {not_a_number, infinity})
+    {
+      start[place] = value;
+      try
+      {
+        solve_system(
+          [](const Vector& x)
+          {
+            ADD_FAILURE() << "F was called at " << x[0] << ", " << x[1];
+            return x;
+          },
+          start,
+          unit_scales(2),
+          working_precision());
+        FAIL() << "a start at " << value << " was accepted";
+      }
+      catch (const NewtonError<double>::NotFiniteAtStart& error)
+      {
+        EXPECT_EQ(error.index, place);
+      }
     }
   }
+  // A residual that is a number, and none on its scale.
+  EXPECT_THROW(
+    solve_system(
+      [](const Vector&)
+      {
+        return Vector {1.0e300};
+      },
+      Vector {1.0},
+      NewtonScales<double> {{1.0}, {1.0e-300}},
+      working_precision()),
+    NewtonError<double>::NotFiniteAtStart);
   EXPECT_THROW(
     solve_system(
       triangle,
@@ -1677,6 +2313,7 @@ TEST(NewtonSystemTests, InputThatDoesNotFitIsRefused)
   EXPECT_THROW((Scales {{1.0, 0.0}, {1.0, 1.0}}), std::invalid_argument);
   EXPECT_THROW((Scales {{1.0}, {infinity}}), std::invalid_argument);
   EXPECT_THROW((Settings {-1.0, 0.0, 5}), std::invalid_argument);
+  EXPECT_THROW((Settings {0.0, -1.0, 5}), std::invalid_argument);
   EXPECT_THROW((Settings {0.0, not_a_number, 5}), std::invalid_argument);
   EXPECT_THROW((Settings {0.0, 0.0, -1}), std::invalid_argument);
   EXPECT_THROW(
@@ -1689,17 +2326,21 @@ TEST(NewtonSystemTests, InputThatDoesNotFitIsRefused)
       unit_scales(3),
       working_precision()),
     std::invalid_argument);
-  EXPECT_THROW(
-    solve_system_with_jacobian(
-      triangle,
-      [](const Vector&)
-      {
-        return Matrix::identity(3);
-      },
-      Vector {5.0, 2.5},
-      unit_scales(2),
-      working_precision()),
-    std::invalid_argument);
+  for (const auto& [rows, columns] :
+    {std::array {3u, 3u}, std::array {2u, 3u}, std::array {3u, 2u}})
+  {
+    EXPECT_THROW(
+      solve_system_with_jacobian(
+        triangle,
+        [size = std::pair {rows, columns}](const Vector&)
+        {
+          return Matrix::zeros(size.first, size.second);
+        },
+        Vector {5.0, 2.5},
+        unit_scales(2),
+        working_precision()),
+      std::invalid_argument);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -1756,9 +2397,29 @@ TEST(TableTests, AFixedTableIsTheSameFunctionBitForBit)
     EXPECT_EQ(fixed.value(x), table.value(x));
   }
   EXPECT_TRUE(std::isnan(fixed.value(not_a_number)));
-  EXPECT_EQ((FixedTable<double, 12>::from_knots(knots, values)).count, 12);
   EXPECT_THROW(
     (FixedTable<double, 11>::from_knots(knots, values)),
+    std::invalid_argument);
+  // No place is left over. A tabulated value comes back exactly.
+  const auto full = FixedTable<double, 12>::from_knots(knots, values);
+  EXPECT_EQ(full.count, 12);
+  for (std::size_t i {0}; i < knots.size(); ++i)
+  {
+    EXPECT_EQ(full.value(knots[i]), values[i]);
+    EXPECT_EQ(table.value(knots[i]), values[i]);
+  }
+  const auto constant = FixedTable<double, 3>::from_knots({2.0}, {9.0});
+  for (const double x : {-infinity, 2.0, 5.0})
+  {
+    EXPECT_EQ(constant.value(x), 9.0);
+  }
+  // What the growing table refuses.
+  std::swap(knots[3], knots[4]);
+  EXPECT_THROW(
+    (FixedTable<double, 16>::from_knots(knots, values)),
+    std::invalid_argument);
+  EXPECT_THROW(
+    (FixedTable<double, 3>::from_knots({}, {})),
     std::invalid_argument);
 
   // A table nobody filled, and one with a count that cannot be.
@@ -1838,9 +2499,72 @@ TEST(TableTests, TheMonotoneCubicHasNoTurningPointBetweenItsKnots)
   EXPECT_GT(limited, 100);
 }
 
+TEST(TableTests, ATurnOrAPlateauOfTheDataIsOneOfTheCurve)
+{
+  // Rises, falls and steps of zero in any order, and secants of 1 beside much
+  // steeper ones.
+  Random random {61};
+  const std::array<double, 6> steps {0.0, 0.0, 1.0, -1.0, 80.0, -300.0};
+  int turns {0};
+  int plateaus {0};
+  for (int trial {0}; trial < 200; ++trial)
+  {
+    Vector knots {0.0};
+    Vector values {0.0};
+    for (int i {1}; i < 9; ++i)
+    {
+      knots.push_back(knots.back() + 1.0);
+      values.push_back(
+        values.back() +
+        steps[static_cast<std::size_t>(random.between(0.0, 6.0))]);
+    }
+    const MonotoneCubic<double> curve {knots, values};
+    const Vector& slopes {curve.slopes()};
+    for (std::size_t i {0}; i < 8; ++i)
+    {
+      const double secant {values[i + 1] - values[i]};
+      if (secant == 0.0)
+      {
+        ++plateaus;
+        EXPECT_EQ(slopes[i], 0.0);
+        EXPECT_EQ(slopes[i + 1], 0.0);
+        EXPECT_EQ(curve.value(knots[i] + 0.3), values[i]);
+        EXPECT_EQ(curve.derivative(knots[i] + 0.3), 0.0);
+        continue;
+      }
+      EXPECT_GE(
+        least_relative_slope(secant, slopes[i], slopes[i + 1]),
+        -8.0 * epsilon);
+      if (i > 0 && secant * (values[i] - values[i - 1]) < 0.0)
+      {
+        ++turns;
+        EXPECT_EQ(slopes[i], 0.0);
+      }
+    }
+    // Two nodes integrate the slope, a parabola in x, exactly. The change of
+    // the value comes back.
+    const GaussLegendreRule<double> rule {2};
+    for (std::size_t i {0}; i < 8; ++i)
+    {
+      const double change {rule.integrate(
+        [&curve](const double x)
+        {
+          return curve.derivative(x);
+        },
+        knots[i],
+        knots[i + 1])};
+      EXPECT_NEAR(change, values[i + 1] - values[i], 1.0e-12);
+    }
+  }
+  EXPECT_GT(turns, 100);
+  EXPECT_GT(plateaus, 100);
+}
+
 TEST(TableTests, AParabolaWithoutAnExtremumIsReproduced)
 {
-  const Vector knots {1.0, 1.25, 2.0, 4.0, 4.5};
+  // Its vertex is at the first knot, where one slope is zero and the next one
+  // twice the secant.
+  const Vector knots {-2.0, 1.0, 1.25, 2.0, 4.0, 4.5};
   const auto parabola = [](const double x)
   {
     return 3.0 - 2.0 * x - 0.5 * x * x;
@@ -1851,13 +2575,14 @@ TEST(TableTests, AParabolaWithoutAnExtremumIsReproduced)
     values.push_back(parabola(x));
   }
   const MonotoneCubic<double> curve {knots, values};
-  for (int i {0}; i <= 56; ++i)
+  for (int i {0}; i <= 104; ++i)
   {
-    const double x {1.0 + i / 16.0};
+    const double x {-2.0 + i / 16.0};
     EXPECT_NEAR(curve.value(x), parabola(x), 32.0 * epsilon);
     EXPECT_NEAR(curve.derivative(x), -2.0 - x, 64.0 * epsilon);
   }
-  EXPECT_EQ(curve.value(0.0), values.front());
+  EXPECT_EQ(curve.value(-3.0), values.front());
+  EXPECT_EQ(curve.derivative(-3.0), 0.0);
   EXPECT_EQ(curve.value(9.0), values.back());
   EXPECT_EQ(curve.derivative(9.0), 0.0);
   EXPECT_TRUE(std::isnan(curve.value(not_a_number)));
@@ -1951,10 +2676,23 @@ TEST(TableTests, ABilinearMapIsExactForItsOwnKind)
   EXPECT_THROW(
     (BilinearTable<double> {first, second, values.transpose()}),
     std::invalid_argument);
-  values.set(2, 1, infinity);
   EXPECT_THROW(
-    (BilinearTable<double> {first, second, values}),
+    (BilinearTable<double> {{-1.0, 0.0, 0.0}, second, values}),
     std::invalid_argument);
+  EXPECT_THROW(
+    (BilinearTable<double> {first, {0.0, 0.5, 3.0, 1.0}, values}),
+    std::invalid_argument);
+  for (std::size_t i {0}; i < 3; ++i)
+  {
+    for (std::size_t j {0}; j < 4; ++j)
+    {
+      Matrix with_a_gap {values};
+      with_a_gap.set(i, j, not_a_number);
+      EXPECT_THROW(
+        (BilinearTable<double> {first, second, with_a_gap}),
+        std::invalid_argument);
+    }
+  }
 }
 
 TEST(TableTests, WhatCannotBeReadIsRefused)
@@ -1966,9 +2704,11 @@ TEST(TableTests, WhatCannotBeReadIsRefused)
   EXPECT_THROW((Linear {{0.0, 0.0}, {0.0, 1.0}}), std::invalid_argument);
   EXPECT_THROW((Linear {{1.0, 0.0}, {0.0, 1.0}}), std::invalid_argument);
   EXPECT_THROW((Linear {{0.0, infinity}, {0.0, 1.0}}), std::invalid_argument);
+  EXPECT_THROW((Linear {{-infinity, 0.0}, {0.0, 1.0}}), std::invalid_argument);
   EXPECT_THROW(
     (Linear {{0.0, 1.0}, {0.0, not_a_number}}),
     std::invalid_argument);
+  EXPECT_THROW((Linear {{0.0, 1.0}, {infinity, 0.0}}), std::invalid_argument);
   // Between these knots x - x_0 is not a number, and the value at 0 would come
   // out as 0 instead of 1/2.
   EXPECT_THROW(
@@ -1976,6 +2716,14 @@ TEST(TableTests, WhatCannotBeReadIsRefused)
     std::invalid_argument);
   EXPECT_THROW(
     (Linear {{0.0, 1.0}, {-1.7e308, 1.7e308}}),
+    std::invalid_argument);
+  // This span is a number, and twice the span is not. The extreme values need
+  // not come first or last.
+  EXPECT_THROW(
+    (Linear {{-6.0e307, 6.0e307}, {0.0, 1.0}}),
+    std::invalid_argument);
+  EXPECT_THROW(
+    (Linear {{0.0, 1.0, 2.0, 3.0}, {0.0, -6.0e307, 6.0e307, 0.0}}),
     std::invalid_argument);
   EXPECT_EQ((Linear {{-4.0e307, 4.0e307}, {0.0, 1.0}}).value(0.0), 0.5);
   EXPECT_EQ((Linear {{2.0}, {9.0}}).value(-5.0), 9.0);

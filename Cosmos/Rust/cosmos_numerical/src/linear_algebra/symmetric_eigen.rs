@@ -926,6 +926,77 @@ mod tests
   }
 
   #[test]
+  fn the_unit_of_mass_changes_neither_frequencies_nor_signs()
+  {
+    // K -> s K, M -> s M leaves lambda alone and divides phi by sqrt(s). With
+    // s = 4^k that is exact, however small the shapes become.
+    let [stiffness, mass] = free_beam(3);
+    let original =
+      generalized_symmetric_eigen_decomposition(&stiffness, &mass).unwrap();
+    for k in [-80, 80]
+    {
+      let factor = 4.0_f64.powi(k);
+      let other = generalized_symmetric_eigen_decomposition(
+        &scaled(factor, &stiffness), &scaled(factor, &mass)).unwrap();
+      assert_eq!(other.values, original.values);
+      assert_eq!(
+        scaled(2.0_f64.powi(k), &other.vectors), original.vectors);
+    }
+  }
+
+  #[test]
+  fn only_the_symmetric_part_counts()
+  {
+    // An antisymmetric part of relative size 1e-9, such as round-off in a
+    // rotation leaves behind, changes no digit. The entries are multiples of
+    // 2^-10 and the part is 2^-30, so that the mean is exact.
+    let mut lcg = Lcg(45);
+    let size = 6;
+    let mut symmetric = DenseMatrix::<f64>::zeros(size, size);
+    let mut disturbed = DenseMatrix::<f64>::zeros(size, size);
+    for i in 0..size
+    {
+      for j in 0..=i
+      {
+        let entry = (1024.0 * lcg.signed_unit()).round() / 1024.0;
+        let part = if i == j { 0.0 } else { 2.0_f64.powi(-30) };
+        symmetric.set(i, j, entry);
+        symmetric.set(j, i, entry);
+        disturbed.set(i, j, entry + part);
+        disturbed.set(j, i, entry - part);
+      }
+    }
+    assert_ne!(disturbed, disturbed.transpose());
+    assert_eq!(
+      symmetric_eigen_decomposition(&disturbed).unwrap(),
+      symmetric_eigen_decomposition(&symmetric).unwrap());
+  }
+
+  #[test]
+  fn a_mass_matrix_is_judged_in_its_own_units()
+  {
+    // The unit of entry (i, j) is that of sqrt(m_ii m_jj), from grams beside
+    // kilotonnes to grams alone. An asymmetry of 1e-9 of it is round-off, and
+    // one of 1e-6 a mistake.
+    for [first, second] in [[1.0e3, 0.03], [0.03, 0.03], [1.0e3, 1.0e3]]
+    {
+      let pair = |corner: f64, side: f64| matrix([
+        [corner * first * first, (1.0 + side) * first * second],
+        [first * second, corner * second * second]]);
+      let stiffness = pair(3.0, 0.0);
+      let solution = generalized_symmetric_eigen_decomposition(
+        &stiffness, &pair(2.0, 1.0e-9)).unwrap();
+      // (3 - 2 x)^2 = (1 - x)^2 has the solutions 4/3 and 2.
+      assert!((solution.values[0] - 4.0 / 3.0).abs() <= 1.0e-8);
+      assert!((solution.values[1] - 2.0).abs() <= 1.0e-8);
+      assert_eq!(
+        generalized_symmetric_eigen_decomposition(
+          &stiffness, &pair(2.0, 1.0e-6)),
+        Err(SymmetricEigenError::NotSymmetric { row: 0, column: 1 }));
+    }
+  }
+
+  #[test]
   fn a_buckled_structure_has_a_negative_eigenvalue()
   {
     // Two unit masses, a grounded spring of -1 and a coupling of 1:
@@ -997,6 +1068,11 @@ mod tests
         Err(SymmetricEigenError::MassNotPositiveDefinite(
           NotPositiveDefinite { pivot_index: 1, pivot_value: corner })));
     }
+    assert_eq!(
+      generalized_symmetric_eigen_decomposition(
+        &good, &matrix([[-1.0, 0.0], [0.0, 1.0]])),
+      Err(SymmetricEigenError::MassNotPositiveDefinite(
+        NotPositiveDefinite { pivot_index: 0, pivot_value: -1.0 })));
     assert_eq!(
       generalized_symmetric_eigen_decomposition(
         &good, &DenseMatrix::identity(3)),

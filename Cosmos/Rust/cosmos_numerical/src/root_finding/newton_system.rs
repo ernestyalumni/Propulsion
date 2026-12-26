@@ -451,7 +451,9 @@ where
       {
         fraction = half * fraction;
       }
-      else if merit <= (one - promised * fraction) * present
+      // The bound rounds to the present value for a very short step.
+      else if merit < present
+        && merit <= (one - promised * fraction) * present
       {
         break;
       }
@@ -617,6 +619,125 @@ mod tests
       assert!((called[trial] / expected - 1.0).abs() <= 1.0e-14, "{trial}");
     }
     assert!((solution.unknowns[0] - 1.0).abs() <= 2.0 * EPSILON);
+  }
+
+  /// The points where a function of one unknown is called that gives these
+  /// values one after the other, and zero from then on. The start is 0 and the
+  /// Jacobian -1, so the first full step is the first value.
+  fn calls_for(values: &[f64]) -> Vec<f64>
+  {
+    let mut calls = Vec::new();
+    let scripted = |x: &[f64]|
+    {
+      calls.push(x[0]);
+      vec![values.get(calls.len() - 1).copied().unwrap_or(0.0)]
+    };
+    solve_system_with_jacobian(
+      scripted, |_| one_by_one(-1.0), &[0.0], &unit_scales(1), &settings())
+      .unwrap();
+    calls
+  }
+
+  #[test]
+  fn the_line_search_keeps_its_rules()
+  {
+    // From the value 1 the full step is 1, and the trials are the fractions
+    // of it. Note 6.4: the value y after a fraction f is good enough if
+    // y^2 <= 1 - 2e-4 f. Otherwise the minimum of the parabola through 1, its
+    // slope -2 and y^2 comes next, but at least f / 10.
+    let next = |f: f64, y: f64|
+      (f * f / (y * y - 1.0 + 2.0 * f)).max(0.1 * f);
+    for y in [1.0, 2.0, 3.5, 0.99992]
+    {
+      let first = calls_for(&[1.0, y]);
+      assert_eq!(first[..2], [0.0, 1.0]);
+      assert!((first[2] - next(1.0, y)).abs() <= 4.0 * EPSILON, "{y}");
+      for z in [1.0, 1.5, 0.999995]
+      {
+        let second = calls_for(&[1.0, y, z]);
+        let expected = next(first[2], z);
+        assert!((second[3] - expected).abs() <= 4.0 * EPSILON, "{y} {z}");
+      }
+    }
+    // Good enough: the next step starts from there.
+    assert_eq!(calls_for(&[1.0, 0.99988]), [0.0, 1.0, 1.0 + 0.99988]);
+    // Not a number, or one whose square is not: half of it.
+    for y in [f64::NAN, f64::INFINITY, 1.0e200]
+    {
+      assert_eq!(calls_for(&[1.0, y, y])[..4], [0.0, 1.0, 0.5, 0.25]);
+    }
+  }
+
+  #[test]
+  fn the_line_search_gives_up_at_round_off()
+  {
+    // A value that never falls: each trial halves the step, 2^k at first,
+    // until it is eps = 2^-52 of the scale.
+    for k in [0, 10]
+    {
+      let value = 2.0_f64.powi(k);
+      match solve_system_with_jacobian(
+        |_: &[f64]| vec![value], |_| one_by_one(-1.0), &[0.0], &unit_scales(1),
+        &settings())
+      {
+        Err(NewtonError::NoDescent { estimate }) =>
+          assert_eq!(estimate.evaluations, 1 + 52 + k as usize),
+        other => panic!("{other:?}"),
+      }
+    }
+  }
+
+  #[test]
+  fn a_difference_looks_ahead_and_at_an_edge_back()
+  {
+    // sqrt(eps) of the unknown or of its scale, whichever is larger.
+    let relative = EPSILON.sqrt();
+    let mut calls = Vec::new();
+    for (start, size) in [(-1000.0, 1000.0), (1000.0, 1000.0), (0.5, 2.0)]
+    {
+      calls.clear();
+      solve_system(
+        |x: &[f64]| { calls.push(x[0]); vec![x[0] - 5.0] }, &[start],
+        &NewtonScales::new(vec![2.0], vec![1.0]).unwrap(), &settings())
+        .unwrap();
+      assert_eq!(calls[1], start + relative * size);
+    }
+    // sqrt(2 - x) = 1 from the edge of its domain.
+    calls.clear();
+    let solution = solve_system(
+      |x: &[f64]| { calls.push(x[0]); vec![(2.0 - x[0]).sqrt() - 1.0] },
+      &[2.0], &unit_scales(1), &settings()).unwrap();
+    assert_eq!(calls[1..3], [2.0 + 2.0 * relative, 2.0 - 2.0 * relative]);
+    assert!((solution.unknowns[0] - 1.0).abs() <= 4.0 * EPSILON);
+  }
+
+  #[test]
+  fn the_better_of_the_last_two_points_is_returned()
+  {
+    // A full step of 1e-9 ends the search. Noise can make the residual after
+    // it the larger one.
+    let settings = NewtonSettings::new(1.0e-12, 1.0e-6, 5).unwrap();
+    for (after, unknown, residual) in
+      [(2.0e-9, 0.0, 1.0e-9), (5.0e-10, 1.0e-9, 5.0e-10)]
+    {
+      let mut values = [1.0e-9, after].into_iter();
+      let solution = solve_system_with_jacobian(
+        |_: &[f64]| vec![values.next().unwrap()], |_| one_by_one(-1.0),
+        &[0.0], &unit_scales(1), &settings).unwrap();
+      assert_eq!(solution.unknowns, [unknown]);
+      assert_eq!(solution.residual_norm, residual);
+    }
+  }
+
+  #[test]
+  fn an_exact_root_needs_no_tolerance()
+  {
+    let exact = NewtonSettings::new(0.0, 0.0, 5).unwrap();
+    let solution = solve_system_with_jacobian(
+      |x: &[f64]| vec![x[0] - 1.0], |_| one_by_one(1.0), &[3.0],
+      &unit_scales(1), &exact).unwrap();
+    assert_eq!(solution.unknowns, [1.0]);
+    assert_eq!((solution.iterations, solution.evaluations), (1, 2));
   }
 
   #[test]

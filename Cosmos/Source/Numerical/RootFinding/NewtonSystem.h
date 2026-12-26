@@ -534,7 +534,8 @@ class NewtonIteration
         {
           const Field demanded {
             one - two * static_cast<Field>(sufficient_decrease) * fraction};
-          if (trial.norm_squared <= demanded * g)
+          // The bound rounds to g itself for a very short step.
+          if (trial.norm_squared < g && trial.norm_squared <= demanded * g)
           {
             return trial;
           }

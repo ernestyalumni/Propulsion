@@ -17,6 +17,7 @@
 //! The estimates in the table of failures are iterates on the way, or the place
 //! of a minimum. Both are known to `sqrt(eps)`; four times that is allowed.
 
+use crate::interpolation::piecewise_linear::PiecewiseLinear;
 use crate::linear_algebra::cholesky::CholeskyFactorization;
 use crate::linear_algebra::dense_matrix::DenseMatrix;
 use crate::linear_algebra::golden_tests::{number, rows, Worst};
@@ -62,6 +63,12 @@ fn brent_agrees_with_the_cpp()
       "ninth_power" => ninth_power,
       "sigmoid" => |x| (1.0e6 * (x - 0.3)).tanh() + 0.9,
       "flat" => |x| if x == 0.0 { 0.0 } else { x * (-1.0 / (x * x)).exp() },
+      "uneven_table" => |x| PiecewiseLinear::new(
+        vec![0.0, 6.0, 9.0, 15.0, 21.0],
+        vec![-0.1, -60.0, 0.008, 3.0, 0.03]).unwrap().value(x),
+      "coarse_table" => |x| PiecewiseLinear::new(
+        vec![-3.0, -2.0, 1.0, 8.0],
+        vec![-1000.0, -4.0, 1.0, 1000.0]).unwrap().value(x),
       name => panic!("{name} is not a function of the table"),
     };
     let (lower, upper) = (number(row[1]), number(row[2]));
@@ -75,8 +82,8 @@ fn brent_agrees_with_the_cpp()
     let allowed = 0.01 * tolerance + 8.0 * f64::EPSILON * golden.abs();
     worst.check(root, golden, allowed, &context);
   }
-  assert_eq!(rows(BRENT).count(), 11);
-  println!("brent: 11 rows, {} of the tolerance used", worst.0);
+  assert_eq!(rows(BRENT).count(), 13);
+  println!("brent: 13 rows, {} of the tolerance used", worst.0);
 }
 
 #[test]
@@ -255,6 +262,10 @@ fn failure_of(problem: &str) -> Failure
         |_| DenseMatrix::from_rows(&[[1.0, 0.0], [0.0, f64::INFINITY]])
           .unwrap(),
         &[1.0, 2.0], &unit_scales(2), &working_precision).unwrap_err()),
+    "contradicting_equations" => of_newton(
+      solve_system(
+        |x: &[f64]| vec![x[0] + x[1] - 1.0, 2.0 * x[0] + 2.0 * x[1] - 3.0],
+        &[0.0, 0.0], &unit_scales(2), &working_precision).unwrap_err()),
     "parabola_without_a_root" => of_newton(
       solve_system(
         |x: &[f64]| vec![x[0] * x[0] + 1.0], &[3.0], &unit_scales(1),
@@ -299,6 +310,6 @@ fn failures_agree_with_the_cpp()
     }
     problems += 1;
   }
-  assert_eq!((problems, rows.len()), (12, 26));
-  println!("failure: 26 rows, {} of the tolerance used", worst.0);
+  assert_eq!((problems, rows.len()), (13, 29));
+  println!("failure: 29 rows, {} of the tolerance used", worst.0);
 }

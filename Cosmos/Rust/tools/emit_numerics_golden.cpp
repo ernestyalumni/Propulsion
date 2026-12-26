@@ -369,6 +369,31 @@ double ninth_power(const double x)
   return cube * cube * cube;
 }
 
+/// Find the root and print its row.
+void print_root(
+  const char* const name,
+  const std::function<double(double)>& f,
+  const double lower,
+  const double upper,
+  const double tolerance)
+{
+  int evaluations {0};
+  const auto counted = [&f, &evaluations](const double x)
+  {
+    ++evaluations;
+    return f(x);
+  };
+  const double root {brent_root(counted, lower, upper, tolerance, 500)};
+  std::printf(
+    "%s\t%.17g\t%.17g\t%.17g\t%.17g\t%d\n",
+    name,
+    lower,
+    upper,
+    tolerance,
+    root,
+    evaluations);
+}
+
 void emit_brent()
 {
   struct Case
@@ -417,24 +442,30 @@ void emit_brent()
       {
         continue;
       }
-      int evaluations {0};
-      const auto counted = [&each, &evaluations](const double x)
-      {
-        ++evaluations;
-        return each.f(x);
-      };
-      const double root {
-        brent_root(counted, each.lower, each.upper, tolerance, 500)};
-      std::printf(
-        "%s\t%.17g\t%.17g\t%.17g\t%.17g\t%d\n",
-        each.name,
-        each.lower,
-        each.upper,
-        tolerance,
-        root,
-        evaluations);
+      print_root(each.name, each.f, each.lower, each.upper, tolerance);
     }
   }
+  // Found by a random search: the number of evaluations of one or the other
+  // changes with every detail of the choice between a step along the inverse
+  // parabola and one to the middle.
+  const PiecewiseLinear<double> uneven_table {
+    {0.0, 6.0, 9.0, 15.0, 21.0},
+    {-0.1, -60.0, 0.008, 3.0, 0.03}};
+  print_root(
+    "uneven_table",
+    [&uneven_table](const double x) { return uneven_table.value(x); },
+    0.0,
+    21.0,
+    1.0e-8);
+  const PiecewiseLinear<double> coarse_table {
+    {-3.0, -2.0, 1.0, 8.0},
+    {-1000.0, -4.0, 1.0, 1000.0}};
+  print_root(
+    "coarse_table",
+    [&coarse_table](const double x) { return coarse_table.value(x); },
+    -3.0,
+    8.0,
+    0.5);
 }
 
 struct System
@@ -733,21 +764,37 @@ void newton_failures()
   }
   try
   {
+    // The second equation is twice the first, but for its constant.
     solve_system(
-      [](const Vector& x) { return Vector {x[0] * x[0] + 1.0}; },
-      Vector {3.0},
-      one_scale,
+      [](const Vector& x)
+      {
+        return Vector {x[0] + x[1] - 1.0, 2.0 * x[0] + 2.0 * x[1] - 3.0};
+      },
+      Vector {0.0, 0.0},
+      two_scales,
       working_precision);
   }
   catch (const Error::SingularJacobian& error)
   {
-    const char* const problem {"parabola_without_a_root"};
+    const char* const problem {"contradicting_equations"};
     print_field(
       problem,
       "singular_jacobian",
       "unknown",
       static_cast<double>(error.unknown));
     print_estimate(problem, "singular_jacobian", error.estimate);
+  }
+  try
+  {
+    solve_system(
+      [](const Vector& x) { return Vector {x[0] * x[0] + 1.0}; },
+      Vector {3.0},
+      one_scale,
+      working_precision);
+  }
+  catch (const Error::NoDescent& error)
+  {
+    print_estimate("parabola_without_a_root", "no_descent", error.estimate);
   }
   try
   {
