@@ -22,10 +22,10 @@
 
 #include "Algebra/FixedSize/FixedSize.h"
 #include "Utilities/HostDevice.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
-#include <limits>
 
 namespace Flight
 {
@@ -51,13 +51,13 @@ COSMOS_HOST_DEVICE Algebra::FixedSize::Vector3<Field> closest_perpendicular(
   using namespace Algebra::FixedSize;
 
   constexpr Field one {static_cast<Field>(1)};
-  constexpr Field epsilon {std::numeric_limits<Field>::epsilon()};
   constexpr Field parallel {
     static_cast<Field>(PARALLEL_TOLERANCE_IN_ROOT_EPSILONS)};
 
   Vector3<Field> part {
     add_scaled(direction, -dot(direction, unit_axis), unit_axis)};
-  if (norm(part) > parallel * std::sqrt(epsilon) * norm(direction))
+  if (norm(part) > parallel * std::sqrt(Utilities::MACHINE_EPSILON<Field>) *
+    norm(direction))
   {
     // Once more: the first projection leaves a part along the axis of the size
     // of rounding in direction, which matters when the part is small.

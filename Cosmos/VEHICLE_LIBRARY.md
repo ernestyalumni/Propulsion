@@ -298,6 +298,20 @@ covers: fixed-size algebra, Cholesky, RK4, planet, atmosphere, wind, flight
 condition, aerodynamics, flight engine, slosh, flexible body, gimbal, attitude
 control, chemical equilibrium, guidance, and the flight step.
 
+nvcc is stricter than a host compiler, and clang does not notice all of it. In a
+marked function (CUDA C++ Programming Guide 13.0.2, chapter 18):
+
+- Do not call a `constexpr` function that is not marked itself. That covers
+  `std::min`, `std::max`, `std::clamp`, `std::swap`, `std::array::operator[]` and
+  `std::numeric_limits<T>::epsilon()`. Use a ternary or `std::fmin` and
+  `std::fmax`, C arrays, and `Utilities::MACHINE_EPSILON<Field>`.
+- A scalar `inline constexpr` constant at namespace scope may be read by value, not
+  bound to a reference. An array or an object there may not be used at all: put
+  `static constexpr Field table[]` inside the marked function, or carry the table
+  in the aggregate.
+- No `long double`. Convert an integer before a mathematical function takes it.
+- Kernels are free functions that take trivially copyable aggregates by value.
+
 ## Build and test
 
 ```bash
