@@ -147,6 +147,13 @@ form for predictions over a longer time (section 7). The axes are chosen to
 coincide with the inertial ones at the present moment; components need no
 conversion. The two velocities differ by `Ω × ρ⃗` and agree at the site.
 
+**Which velocity the laws use.** The position (2.1) and the velocity `u_p`, the one over the ground
+under the vehicle. Only this one has the rate of the height (2.4) as its vertical part, and only this
+one is what the legs feel at touchdown. For a site `d` away the other is wrong by `Ωd`, 1.4 m/s at
+20 km, and a law whose speed of descent is not the rate of its height hovers above the ground or
+drops onto it. The price is the term `Ω × u_p` in the acceleration, 0.05 m/s² at 640 m/s, which the
+laws of sections 6 and 8 leave to the feedback; it goes to zero with the speed.
+
 ### 2.3 Height above the site
 
 The tangent plane is too low far from the site: at 10 km on Mars the ground has
@@ -159,7 +166,8 @@ h = √((R + z)² + b²) − R = (2 R z + |ρ⃗|²) / (√((R + z)² + b²) + R
 
 The second form does not subtract two numbers of the size of the planet. The
 ellipsoid differs from this sphere by the difference of their curvatures, a
-fraction of the order of the flattening of the 15 m: centimetres.
+fraction of the order of twice the flattening of the 15 m: up to 0.2 m at 10 km on
+Mars, and 0.002 m at 1 km.
 
 ## 3. Entry: a point mass with lift and drag
 
@@ -781,10 +789,9 @@ Whether the tanks hold the propellant that the prediction burns is for the calle
 
 **A turn on lit engines** pushes the vehicle sideways, 30 m/s for a turn of 4 s with 40 percent
 of three engines that give 5 g at full thrust. The prediction carries that speed on into the
-burn, against the motion, at whatever tilt that takes; the law of section 8 has a tilt limit. In
-trial flights with a limit of 0.35 rad and a margin of 10 m such a vehicle came down 27 to 48 m
-beside the site with up to 4.5 m/s sideways. A limit of 0.7 rad, or 50 m of margin, let it land
-softly.
+burn, against the motion, at whatever tilt that takes; the law of section 8 has a tilt limit. If
+that is less than the prediction needs, the vehicle comes down beside the site. A larger limit or a
+larger margin avoids it.
 
 ## 8. The landing law
 
@@ -908,14 +915,31 @@ by no more than that over `|P|`. With `|P|² = c² + (1.2u/T)²`,
 
 A site farther out is replaced by the point at this distance from `0.375uT` toward it.
 
-**The thrust halfway stays within thrust and tilt.** `3|x|/T²` may not exceed the authority
-`A = min(c tan Θ(T/2), √(a_max² − c²))`, with the tilt limit (8.23) at half the time to the target:
+**The braking to come stays within thrust and tilt.** Let the vehicle move toward the point at the
+distance `x`, with `r = uT/x` between 0, at rest, and 2.5, where the point is the natural one. With
+`τ = 1 − σ` the elapsed share of the time, (8.7) brakes with
 
 ```text
-|x_a| ≤ A T²/3 .                                                            (8.10)
+−P_h T²/x = (1 − τ) [12(3τ − 1) + 6r(1 − 2τ)] .
 ```
 
-This one is applied last, and shortens the vector itself. In both, `c` is held between zero and the
+At any `τ` this is linear in `r`, so its maximum over `τ` is a convex function of `r` and largest at one
+of the ends: 4 at `r = 0` (at `τ = 2/3`), 3.375 at `r = 2.5` (at `τ = 1/4`). So the braking never exceeds
+`4x/T²`, and it stays within the authority `A = min(c tan Θ(T/2), √(a_max² − c²))`, with the tilt limit
+(8.23) at half the time to the target, when
+
+```text
+|x_a| ≤ A T²/4 .                                                            (8.10)
+```
+
+The value halfway, `3x/T²` for every `r`, is not enough: with `AT²/3` the law asked for up to a third more
+than `A` later on. In flights to Mars with sites 1 to 20 km ahead it carried its speed too far, fell
+behind its own path, and hit the ground with up to 26 m/s sideways or 50 m/s downward.
+
+A vehicle for which even the natural point is outside (8.10), `0.4u > AT/4`, is aimed short of it and
+brakes harder than (8.8) at once. That is right: later it could not.
+
+This rule is applied last, and shortens the vector itself. In both, `c` is held between zero and the
 greatest thrust per mass `a_max`. The point is chosen again at every call, so that a site comes back
 into reach when things go better than expected; it is frozen for the last seconds (section 8.8).
 With `T = 0` it is the site. The
@@ -938,17 +962,18 @@ disturbance: the exponents are the roots of `n² − 7n + 12`. The demand made b
 thrust is upright at the end in all cases.
 
 **How far the aim rules let it come.** From rest, toward a site without end, with `c` constant and
-only (8.10) at work: the aim is at `As²/3`, so `u̇ = 4A − 6u/s`, held at `A` while that is more. It
-is, until `u = As/2`, at `s = 2T/3`. Afterwards `du/ds = 6u/s − 4A` has the solution
-`u = ⅘As − (3/10) A s_0 (s/s_0)⁶` with `s_0 = 2T/3`. The two parts cover `AT²/18` and `10AT²/63`:
+only (8.10) at work: the aim is at `As²/4`, so `u̇ = 3A − 6u/s`, held at `A` while that is more. It
+is, until `u = As/3`, at `s = 3T/4`. Afterwards `du/ds = 6u/s − 3A` has the solution
+`u = ⅗As − (4/15) A s_0 (s/s_0)⁶` with `s_0 = 3T/4`. The two parts cover `AT²/32` and `33AT²/224`:
 
 ```text
-reach of (8.10)   3/14 A T²       reach of (8.9)   j T³/30,  j = Θ̇ c .             (8.12)
+reach of (8.10)   5/28 A T²       reach of (8.9)   j T³/30,  j = Θ̇ c .             (8.12)
 ```
 
 The second follows in the same way from `x_a = 0.375us + js³/48`, `du/ds = 1.5u/s − js/4`,
-`u = ½j(√T s^(3/2) − s²)`. No law can do more than `¼AT²` (section 9); this one comes to 86 percent
-of it, and stops.
+`u = ½j(√T s^(3/2) − s²)`. No law can do more than `¼AT²` (section 9); this one comes to 71 percent
+of it, and stops. At the end it brakes with `⅗A`, which leaves two fifths for errors and for the tilt
+limit that closes.
 
 **An engine that is weaker or stronger than thought.** Let the thrust be `(1 + η)` times the demand,
 in vertical flight with `w_f = 0`. With `P = g + w²/(2h)` from (8.5), `w² = 2h(P − g)` and
@@ -1013,8 +1038,11 @@ descent and the horizontal speed `u`, wherever the vehicle comes down. By (8.5) 
 `c_g` and `T_g` for the ground,
 
 ```text
-can finish with a thrust a per mass:   c_g² + (1.35 u/T_g)² ≤ a² .              (8.18)
+can finish with a thrust a per mass:   max(c_g, 0)² + (1.35 u/T_g)² ≤ a² .      (8.18)
 ```
+
+A vehicle that is slower than `w_T` has `c_g < g`, and close to the ground a large negative one. It
+takes no thrust to fall, so that counts as zero.
 
 The switch is made when the second set can finish at its reference throttle; at or below the height of
 the gate, where the first engines have done their part, its greatest throttle is enough. It is made
@@ -1138,8 +1166,9 @@ These follow from the formulas, and the trial flights of section 13 agree.
   `1.35u/T` to `c`, and (8.13) a few percent for each percent of error.
 - **Switch speed.** Low enough that the second set stops from it within a few seconds, high enough that
   `h_g` is a multiple of what the first engines may miss it by.
-- **Tilt rate** `Θ̇`: below the rate at which the body turns. With both at 0.2 rad/s, sites far from the
-  natural point led to landings with tens of metres per second; with 0.15 against 0.2 none did.
+- **Tilt rate** `Θ̇`: not above the rate at which the body turns. A lower one lands as softly but gives up
+  more ground: on Mars, from 640 m/s at 20°, the natural point itself is missed by 10 m with 0.2 rad/s
+  and by 145 m with 0.15 rad/s.
 - **Greatest tilt**: at least the lean of (8.8) at ignition, `arctan(1.2u/(cT))`. On Mars, coming in at
   12° below the horizontal, that is more than 1 rad.
 - **Least time to go** `T_m`: by (8.21) from the bandwidth of the attitude loop, 1 to 1.5 s here.
@@ -1162,33 +1191,63 @@ added to it in the direction `d̂` is limited by the engines and by the tilt,
 |P_n,h + A d̂| ≤ (P_n·e) tan Θ   A = −P_n·d̂ + √((P_n·d̂)² + (P_n·e)² tan²Θ − |P_n,h|²)   (9.2)
 ```
 
-and the smaller one counts; it is zero when `P_n` itself is beyond a limit. It cannot be added at
-once: the vehicle has to tilt, which changes the thrust per mass at the rate `j = Θ̇ |P_n|`. So the law
-aims at the site itself from the beginning up to
+and the smaller one counts; it is zero when `P_n` itself is beyond a limit. The two times are not the
+same when the burn has a gate (section 8.7): `T` is the time to the present target, which (8.7) to
+(8.10) use, and `T_all` the time to touchdown, which the tilt limit uses.
+
+**The law aims at the site itself** from the beginning when three things hold: the thrust now is
+within `Θ(T_all)`; the site is within (8.10), and the distance to it is `0.4uT + D d̂`; and the turn
+(8.9) is slow enough, where `x − 0.375uT = 0.025uT + D d̂`. With `p = P_n,h = −1.2u/T`:
 
 ```text
-D_within = min(A T²/12, j T³/48) .                                           (9.3)
+D_within = min(D_1, D_2, D_3),    D_1 = A T²/12 ,
+|0.4uT + D_2 d̂| = A_10 T²/4 ,     |−p + (48 D_3/T²) d̂| = Θ̇ |P_n| T .           (9.3)
 ```
 
-**No law reaches farther than** the greatest displacement from rest to rest in `T` with an acceleration
-that stays within `±A`, changes no faster than `j` and is zero at both ends, since the vehicle stands
-upright at touchdown and the burn begins without the diversion. From `∫₀ᵀ ε̈ dt = 0`,
-`D = ∫(T − t) ε̈ dt = ∫(½T − t) ε̈ dt`. If `ε̈(t)` is allowed, so is `−ε̈(T − t)`, with the same `D`,
-and so is their mean; an odd profile is therefore among the best. It is zero at `½T`, so on the
-first half it lies below `min(A, jt, j(½T − t))`, a trapezoid of height `A'` and mean time `¼T`:
+`A` is that of (9.2) with `Θ(T_all)`, and `A_10` the authority of (8.10). Each of the last two is the
+positive root of a quadratic, and zero when the vector without `D` is too long already: then the law
+gives up part of the natural point too. For a vehicle at rest `D_2 = A_10 T²/4` and `D_3 = Θ̇ c T³/48`. It
+matters how the vehicle moves. A site ahead takes away braking now and adds it later; a site
+behind does the reverse.
+
+**How far any law could reach.** Along `d̂`, let the acceleration `a` of the burn stay within `±A`, change
+no faster than `j`, begin with `a_0 = p·d̂`, since the body has turned to the thrust of the natural
+point, and end with zero, since the vehicle stands upright. It has to bring the speed `v = u·d̂` to rest,
+and goes as far as it can:
 
 ```text
-D_max = A' (T/2) (T/2 − A'/j),    A' = min(A, jT/4) .                          (9.4)
+maximize  X = ∫₀^T_all (v + ∫ a) dt     with   v + ∫₀^T_all a dt = 0 .           (9.4)
 ```
 
-`A'` is the height that the slope allows. Without a bound on the rate it is the well-known `¼AT²`.
+Accelerating early and braking late is best, since a change of `a` earlier counts more. So `a` rises with
+the slope `j` to a peak, returns through zero at a time `t_c`, falls to a trough and rises to zero at the
+end; the peak is `min(A, ½(a_0 + j t_c))` and the trough `min(A, ½j(T_all − t_c))`, with a level piece
+where `A` counts. The speed at the end grows with `t_c`, so halving the interval `[a_0/j, T_all]` finds
+it. When the speed has the same sign at both ends, no motion within the limits comes to rest. Then
+
+```text
+D_max = X − 0.4 (u·d̂) T .                                                    (9.5)
+```
+
+Two closed forms check it. From rest with `a_0 = 0`, `X = A' (T/2) (T/2 − A'/j)` with `A' = min(A, jT/4)`; without
+a bound on the rate, `X = ½vT + ¼AT² − v²/(4A)`.
+
+`A` is the greatest horizontal acceleration at the constant vertical thrust `c`, and `j` is `Θ̇` times the
+thrust. With two sets of engines the larger value of each counts for the whole burn, which can only make
+`D_max` larger.
 
 Between `D_within` and `D_max` the law of section 8.4 chooses a nearer point at first and comes closer
-while it flies; by (8.12) it gets to 86 percent of `¼AT²` at most. The caller compares the distance of
-the site from `natural_displacement` with these two numbers before the burn. `T` is the time to
-touchdown without the turn, `Θ` the greatest tilt, `a_max` the thrust per mass at ignition. That grows
-as the mass falls, so both numbers are on the safe side; and they hold for the predicted burn time. A
-flight that takes longer goes further, if it has the height for it.
+while it flies; by (8.12) it gets to 71 percent of `¼AT²` at most from rest. The caller compares the
+distance of the site from `natural_displacement` with these two numbers before the burn.
+
+**What the numbers leave out.** The turn before the burn: while the vehicle turns without thrust it falls
+on, `T` becomes shorter, and with a horizontal speed the point where it comes down moves. In the flights
+to Mars of section 13 the site at the natural point was missed by up to 145 m, although `D_within` was
+positive in some of them; the caller who can choose places the site behind that point, not ahead of it.
+The engines count with the thrust per mass at ignition. That is on the safe side for `D_within`. For
+`D_max` it is not: a vehicle that burns a large part of its mass brakes harder at the end and can go
+further. And the time is that of the predicted burn; a flight that takes longer goes further, if it has
+the height for it.
 
 ## 10. The cheapest vertical landing
 
@@ -1234,7 +1293,9 @@ throttle.
 | `TURN_STEPS`, `BURN_STEPS` | 16, 16 | 7.2, 7.3 | numerical choice; tested by order of convergence |
 | `NATURAL_RANGE` | 0.4 | 8.3 | makes the horizontal thrust now and halfway the same |
 | `NATURAL_START`, `NATURAL_PEAK` | 1.2, 1.35 | 8.3 | follow from it by (8.7) |
+| `AIM_PEAK` | 4 | 8.4 | the greatest braking on the way to a point, times `T²/x`; follows from (8.7) |
 | `SERIES_LIMIT` | 0.01 | 8.6 | below it the series of `λ` is exact to rounding |
+| `REACH_BISECTIONS` | 50 | 9 | the interval of `t_c` shrinks to 10⁻¹⁵ of itself |
 
 The parameters of the laws have no defaults: they belong to a vehicle, and the caller gives them.
 
@@ -1327,7 +1388,8 @@ landing_guidance(guidance, burn, relative, navigation, memory)
 
 // divert_reach: section 9
 horizontal_authority(thrust, up, direction, greatest_thrust, greatest_tilt) -> T    // (9.2)
-divert_reach(authority, authority_rate, burn_time) -> DivertReach { within_limits, greatest }
+divert_reach(guidance, burn, relative, navigation, direction)
+  -> DivertReach { within_limits, greatest }                                        // (9.3), (9.5)
 ```
 
 **How the caller strings them together.** Entry until `ended`. Then, at every control period,
@@ -1391,22 +1453,24 @@ the body points, not from what was commanded.
     least; both aim rules; the reaches (8.12); (8.13); (8.15) keeps the thrust constant; (8.22) by integration.
 12. **Propellant.** No landing burns less than (10.2). The excess is 15.2, 7.5, 3.5 and 1.3 percent at
     reference throttles of 0.5, 0.65, 0.8 and 0.92.
-13. **Reach.** Sites within (9.3) are aimed at from the first call; no flight with random accelerations inside the
-    limits goes beyond (9.4). In a burn of 6.9 s, (9.3) gives 53 m and (9.4) 79 m: a site at 50 m is reached, one
-    at 95 m missed by 26 m, one at 100 km changes nothing about the landing.
+13. **Reach.** Over random states with sideways speed the law aims at the site just inside (9.3), and just outside
+    lets go of it or meets a limit. (9.4) against a linear programme over all accelerations (SciPy 1.18.1, `linprog`)
+    and against random ones; its closed forms. In a burn of 6.9 s from rest, (9.3) gives 53 m and (9.5) 79 m: a
+    site at 50 m is reached, one at 95 m missed by 28 m, one at 100 km changes nothing about the landing.
 14. **Whole landings,** thrust up to 3 percent off, the wind from any side:
 
     | Flight | Start | Worst miss | Less what was announced | Descent | Sideways | Tilt |
     |---|---|---|---|---|---|---|
     | Booster, 300 t, 13 then 3 engines, wind 15 m/s | 1.9 km, 345 m/s, within 40 m | 0.1 m (6 m in a longer trial) | – | 2.8 m/s | 0.03 m/s | 0.03 |
-    | | within 150 m | 151 m | 0.1 m | 3.0 m/s | 0.13 m/s | 0.04 |
+    | | within 150 m | 152 m | 0.1 m | 2.9 m/s | 0.13 m/s | 0.04 |
     | Ship, 130 t, 3 then 1 engines, a turn of 4 s, wind 8 m/s | 700 m, 66 m/s, within 10 m | 20 m | 0.03 m | 1.8 m/s | 0.06 m/s | 0.02 |
     | The same with the fall before it | 3.5 km, within 200 m, any heading | 0.02 m | 0.02 m | 1.8 m/s | 0.01 m/s | 0.02 |
-    | Mars, 200 t, 3 then 1 engines, wind 20 m/s, Mach 2.1 to 2.8 at ignition | 500 m/s at 15° to 640 m/s at 20°, within 150 m | 69 m (127 m in a longer trial) | 0.2 m | 2.5 m/s | 0.26 m/s | 0.05 |
-    | | 520 m/s at 70° | 0.001 m | – | 2.5 m/s | – | – |
+    | Mars, 200 t, 3 then 1 engines, wind 20 m/s, Mach 2.1 to 2.8 at ignition | 500 m/s at 15° and 25°, 640 m/s at 12° and 20°, within 150 m | 158, 66, 73 and 27 m | 0.1 m | 2.5 m/s | 0.09 m/s | 0.03 |
+    | | 520 m/s at 70°, within 150 m | 0.002 m | – | 2.5 m/s | – | – |
+    | Mars, exact thrust, no wind, sites 0 to 20 km ahead, behind and across | the same ignitions | the distance less what the burn covers | 0.5 m | 2.1 m/s | 0.5 m/s | 0.05 |
 
     The touchdown speeds asked for are 2.0 m/s for the booster and on Mars, 1.5 m/s for the ship. The misses of
-    tens of metres are sites beyond (9.3), which the law gives up from the first call and says so.
+    tens of metres and more are sites that the burn does not reach. The law gives them up early and says so.
 15. **Symmetry.** Turning the inertial frame about the spin axis, with the clock moved
     accordingly, turns every command and changes nothing else. The laws that do not know the
     planet allow any rotation.

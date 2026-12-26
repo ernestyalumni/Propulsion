@@ -25,7 +25,7 @@ pub struct DivertReach<T: RealField>
   /// has the thrust and the tilt for it: equation (9.3).
   pub within_limits: T,
   /// m, beyond which no law reaches the site in the time of the burn:
-  /// equation (9.4). Zero when no flight within the limits comes to rest.
+  /// equation (9.5). Zero when no flight within the limits comes to rest.
   pub greatest: T,
 }
 
@@ -190,7 +190,7 @@ pub fn divert_reach<T: RealField>(
     .minimum(later)
     .minimum(turned * square / T::from_f64(48.0));
 
-  // Equation (9.4), with the better of the two sets of engines.
+  // Equations (9.4), (9.5), with the better of the two sets of engines.
   let sideways = |level: T, greatest: T, tilt: T| (level * tilt.tangent())
     .minimum((greatest * greatest - level * level).maximum(zero).square_root());
   let mut most = sideways(level, greatest, guidance.tilt_limit(whole_time));
@@ -321,7 +321,7 @@ mod tests
   #[test]
   fn from_rest_the_farthest_flight_has_a_closed_form()
   {
-    // A' (T/2) (T/2 - A'/j) with A' = min(A, j T/4): sections of (9.4).
+    // A' (T/2) (T/2 - A'/j) with A' = min(A, j T/4): section 9.
     let time = 9.0;
     for (greatest, rate) in [(6.0, 1.0e6), (6.0, 2.0), (6.0, 5.0), (6.0, 1.0)]
     {
