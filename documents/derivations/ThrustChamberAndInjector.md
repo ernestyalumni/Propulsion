@@ -656,7 +656,9 @@ part means the surface yields once and shakes down, a fatigue question [W4, pp.
 ## 9. Numerical methods
 
 **Bisection**, for M (§4.1) and φ (§7.2). It relies on monotonicity and a proven
-bracket and on nothing else. The iterates are identical in both languages:
+bracket and on nothing else. The root finders of `cosmos_numerical` have no C++
+twin, so the module brings its own, private one. The iterates are identical in
+both languages:
 
 ```text
 repeat at most 200 times:
@@ -682,7 +684,12 @@ temperatures and never leaves the range of the data.
 
 One name in both languages; Rust module `orifice` is C++ `Orifice.h`, and so on.
 Rust returns `Err(ThrustChamberError)` where C++ throws `std::invalid_argument`
-(marked **!**). "Positive" also means finite. Arguments in this order.
+(marked **!**). "Positive" also means finite. Arguments in this order. C++ has
+two more headers, `Validation.h` and `Bisection.h`; in Rust the same helpers are
+private to the module.
+
+A NaN is refused where arguments are checked and passed on where they are not.
+No function takes it for "no flow", "no swirl" or "no contraction".
 
 `orifice`
 - `loss_coefficient(discharge_coefficient)` = 1/C_d²;
@@ -697,7 +704,7 @@ Rust returns `Err(ThrustChamberError)` where C++ throws `std::invalid_argument`
   `jet_velocity(discharge_coefficient, manifold_pressure, face_pressure)` **!**
   if a gas chokes; `flow_sensitivity(stiffness_ratio)` = σ_ṁ, §5.3
 - `OrificePattern(discharge_coefficient, target_diameter, orifices_per_element)`
-  **!** 0 < C_d ≤ 1, positive diameter, at least one hole
+  **!** 0 < C_d ≤ 1, positive diameter, 1 to 10⁶ holes
 - `OrificeGroup(count, diameter, discharge_coefficient)` **!** as above, count
   from 1 to 10⁶ (`MAXIMUM_ORIFICE_COUNT`); `OrificeGroup::for_area(total_area,
   pattern)` **!** §5.4; `total_area()`; `mass_flow(fluid, manifold_pressure,
@@ -719,12 +726,14 @@ Rust returns `Err(ThrustChamberError)` where C++ throws `std::invalid_argument`
   post_velocity)`
 
 `swirl_element`
-- functions of φ: `geometric_characteristic`, `swirl_discharge_coefficient`,
-  `spray_half_angle` [rad]; and `filling_coefficient(geometric_characteristic)`
+- functions of φ in (0, 1]: `geometric_characteristic`,
+  `swirl_discharge_coefficient`, `spray_half_angle` [rad]; and
+  `filling_coefficient(geometric_characteristic)`, NaN unless A_g ≥ 0
 - `SwirlElement(nozzle_radius, swirl_arm, inlet_area)` **!** positive;
   `geometric_characteristic()`; `flow(liquid, pressure_drop)` → `SwirlFlow {
   mass_flow, filling_coefficient, discharge_coefficient, gas_core_radius,
-  film_thickness, axial_velocity, core_swirl_velocity, spray_half_angle }`
+  film_thickness, axial_velocity, core_swirl_velocity, spray_half_angle }`, at
+  rest unless the drop is positive
 - `swirl_nozzle_radius(mass_flow, liquid, pressure_drop,
   geometric_characteristic)` **!** positive
 
@@ -739,7 +748,8 @@ Rust returns `Err(ThrustChamberError)` where C++ throws `std::invalid_argument`
   `throat_radius chamber_radius throat_area chamber_area contraction_ratio
   convergent_half_angle cylinder_length convergent_length cylinder_volume
   convergent_volume volume characteristic_length length wall_area`, all without
-  arguments; `radius_at(distance_from_face)`
+  arguments; `radius_at(distance_from_face)`, outside the chamber the radius of
+  its nearer end
 
 `finite_contraction`
 - `subsonic_mach_at_area_ratio(area_ratio, heat_capacity_ratio)`
@@ -770,7 +780,8 @@ Rust returns `Err(ThrustChamberError)` where C++ throws `std::invalid_argument`
   `ChannelWallStress { rib_root_gas_side, rib_root_coolant_side,
   rib_root_middle, mid_channel_gas_side, mid_channel_coolant_side }`;
   `minimum_margin(material, load, strength)` **!** if one of the three
-  temperatures is outside the table
+  temperatures is outside the table; it leaves out the hoop force of the chamber
+  (§8.3)
 
 `material_strength`
 - `margin_of_safety(strength, effective_stress)`
@@ -862,8 +873,10 @@ are round numbers of the size of a full-flow engine, not the data of one.
 
 ## 13. Tests
 
-Derived from the mathematics, tolerance in brackets (double precision,
-relative):
+Derived from the mathematics. The two languages were tested by different routes,
+so that an error in the common derivation has two chances to show.
+
+**Rust**, tolerance in brackets (double precision, relative):
 
 1. *Orifice.* Δp = K½ρv² for the jet [1e-13]; flow and manifold pressure invert
    each other for liquid and gas, on both sides of choking [1e-12]; gas flow
@@ -879,7 +892,7 @@ relative):
 4. *Swirl.* The two exact points; round trip A_g(φ(A_g)) over seven decades; u_x
    equals the wave speed c, which the code never uses; no other core radius
    passes more flow; ∫ρu_x dA and ∫(p − p_f + ρu_x²)dA by quadrature give ṁ and
-   cos α; the limits φ → 0, 1; the angle against the series down to φ = 10⁻¹⁴.
+   cos α; the limits φ → 0, 1; the angle against the series down to φ = 5·10⁻²⁰.
 5. *Geometry.* Volume and wall area against quadrature of r(x); L\* round trip;
    ε_c = 1 is a cylinder; too short an L\* is refused; t_s is the inventory over
    the flow, and the e-folding time of an isothermal blow-down integrated with
@@ -896,8 +909,7 @@ relative):
    bending; σ_e is unchanged by a hydrostatic pressure, equals |σ| in uniaxial
    tension and √3|τ| in shear; with clamped ribs (κ = 1) and heat and pressure
    acting together no surface point is worse than the rib root; the least margin
-   where the hot rib root, the middle of the root and mid-channel govern in
-   turn.
+   where each of the five points governs in turn.
 8. *Strength.* Exact at the points, linear between, refused outside, margin 0
    when σ_e = S.
 9. *Design.* The holes pass exactly the flows; the throat passes their sum
@@ -908,12 +920,69 @@ relative):
    requirements balance; every invalid input is refused, including degrees for
    radians, millimetres for metres and megapascals for pascals.
 
-**Golden tables** for the C++ twin to emit, all columns to 17 digits, tolerance
-1e-12 relative unless noted: `orifice` (liquid and gas flux, inverse, jet speed
-over p_f/p_m from 0.3 to 0.999, with choked rows for the flux and its inverse);
-`finite_contraction` (γ, ε_c → M, p_c/p_f, p₂, v₂, I; M to 1e-7 for ε_c <
-1.001); `swirl` (A_g → φ, μ, and α to 1e-8 rad absolute); `geometry`; `wall`
-(the five points and the least margin); `design` (cases A and B).
+**C++**, where the route differs:
+
+1. *Orifice.* Euler's equation dp = −ρu du integrated along the isentrope
+   [1e-10]; a liquid is the gas of γ → ∞, with a remainder that falls like 1/γ;
+   the flow work of a liquid is the kinetic energy of its jet plus the loss; the
+   inverse is continuous where the hole chokes.
+2. *Jets.* Momenta as complex numbers; an observer who moves along the axis sees
+   the same loss; a straight spray is a triangle of momenta.
+3. *Swirl.* In a section wider than the nozzle one flow allows two films, a slow
+   and a fast one, and in the nozzle these have become one; Bernoulli's equation
+   at the core, continuity and angular momentum for the finished element.
+4. *Geometry.* Volume by the divergence theorem about the apex of the cone, wall
+   area by Pappus.
+5. *Finite contraction.* The end of the cylinder, taken as an orifice of area
+   A_c against its own static pressure, passes the flow of the throat; IA_c less
+   the push of the cone is the impulse of the sonic throat; the loss is the
+   integral of d ln p₀ = −(γM²/2) d ln T₀ at constant I.
+6. *Wall.* Lamé's stress from the equation for the displacement in finite
+   differences; σ_T from the strain of least elastic energy and from the moment
+   that keeps a plate flat; the strip and its ribs as the shape of least
+   potential energy; σ_e from the stress tensor in rotated axes; both sides of
+   the hot wall stay equally long.
+7. *Design.* The finished hardware is run: from its geometry and its two
+   manifold pressures the test finds the face pressure at which the throat
+   passes what the holes inject, and it is the design point. Similar engines
+   have the same shape. Both cases of §11 against a solution with 40 digits
+   (mpmath 1.3.0).
+
+Both languages refuse impossible input, accept the ends of the allowed ranges
+and pass a NaN on.
+
+**Golden tables**, `Cosmos/Rust/golden/thrust_chamber_<table>.tsv`, written by
+the C++ and read by `golden_tests.rs`, 17 digits, inputs drawn at random and the
+cases of §11:
+
+| table | rows | what | relative tolerance |
+|---|---|---|---|
+| `orifice` | 128 | flux, its inverse, jet speed, σ_ṁ of both fluids, choked too | 1e-12; 5e-11 for p_f/p_m = 0.999 |
+| `holes` | 60 | the holes of an area, 16 refused | 1e-13, counts exact |
+| `elements` | 40 | two jets and a coaxial element | 1e-12 |
+| `swirl` | 30 | a swirl element and its flow | 1e-12, α to 1e-10 rad |
+| `finite_contraction` | 70 | station 2, p_c/p_f, p_f | 1e-12; 1e-11 for M, p₂, v₂ at ε_c = 1 + 10⁻⁷ |
+| `geometry` | 40 | a chamber from thrust and L\* | 1e-13 |
+| `strength` | 16 | between and at the points of a table | 1e-13 |
+| `wall` | 60 | the five points and the least margin | 1e-13 |
+| `design` | 123 | 76 designs, 47 refused ones | 1e-12, counts exact |
+
+σ_ṁ is compared on the scale 1 + |σ_ṁ|. The tolerances are not fitted to the
+differences between the languages, which are below 1e-14. They follow from an
+experiment in which every call of the mathematical library was wrong by up to 2
+units in the last place, as two platforms may differ: no result moved by more
+than a fifth of its tolerance.
+
+**Beyond the repository** (2026-12-26; scripts not kept here). 600 random
+designs over far wider ranges than any engine agree with a 40-digit solution of
+the balance laws to 4e-13, and in 1200 refused ones that solution finds no
+chamber either. 350 500 calls with NaN, infinities, zeros and extreme numbers
+have the same outcome in both languages, but for infinite sizes and for overflow
+and underflow beyond 10^±150; so have 131 250 designs with one or two such
+inputs. Of 990 versions of the Rust and 735 of the C++ with one sign, function,
+constant, comparison or variable changed, the tests catch all but 18 and 27.
+Those differ only at an exact tie, in a check that a later one repeats, or in
+nothing.
 
 ## 14. Web sources
 

@@ -79,6 +79,12 @@
     },
     {
       "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0253.md",
+      "printed_pages": "233",
+      "supports": "note only: values of K for a radiused and a square inlet"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
       "artifact": "parsed/reconciled-pages/0229.md",
       "equations": [
         "5.20",
