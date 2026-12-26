@@ -379,3 +379,372 @@ pub fn neutral_stiffness_ratio<T: RealField>(
   ).map_err(|_| error)?;
   Ok(one / (two * ComplexNumber::new(one, frequency).modulus()))
 }
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+  use super::super::delay_integration::fit_oscillation;
+  use crate::liquid_engine::thrust_chamber::orifice::IncompressibleLiquid;
+  use crate::solid_rocket_motor::combustion_products::CombustionProducts;
+  use core::f64::consts::PI;
+
+  type Complex = ComplexNumber<f64>;
+
+  /// Both propellants liquid with one stiffness and one lag, c* at its best.
+  fn simple(theta: f64, stiffness: f64, lag: f64) -> ChugModel<f64>
+  {
+    let feed =
+      PropellantLoop::new(1.0 / (2.0 * stiffness), 0.0, lag).unwrap();
+    ChugModel::new(theta, 3.0, 0.0, feed, feed).unwrap()
+  }
+
+  /// An engine with inertia in both lines and a slope of c*.
+  fn general(oxidizer_lag: f64, fuel_lag: f64) -> ChugModel<f64>
+  {
+    ChugModel::new(
+      1.4e-3,
+      2.6,
+      -0.08,
+      PropellantLoop::new(3.4, 0.9e-3, oxidizer_lag).unwrap(),
+      PropellantLoop::new(2.1, 0.4e-3, fuel_lag).unwrap()).unwrap()
+  }
+
+  /// The characteristic function as it stands in the note, §7.3, before it is
+  /// multiplied out.
+  fn balance(model: &ChugModel<f64>, s: Complex) -> Complex
+  {
+    let feed = |gain: f64, line: &PropellantLoop<f64>|
+      s.scaled(-line.combustion_lag()).exponential().scaled(gain)
+        / (Complex::one() + s.scaled(line.inertia_time()));
+    Complex::one() + s.scaled(model.gas_residence_time())
+      + feed(model.oxidizer_gain(), model.oxidizer())
+      + feed(model.fuel_gain(), model.fuel())
+  }
+
+  #[test]
+  fn dominant_roots_satisfy_the_balance_they_come_from()
+  {
+    for (oxidizer_lag, fuel_lag) in
+      [(1.0e-4, 1.0e-4), (2.0e-3, 0.3e-3), (0.0, 1.0e-3), (8.0e-3, 8.0e-3)]
+    {
+      let model = general(oxidizer_lag, fuel_lag);
+      let root = model.dominant_root().unwrap();
+      let residual = balance(&model, root).modulus();
+      assert!(residual < 1.0e-11, "{oxidizer_lag} {residual}");
+      let unstable = model.unstable_root_count().unwrap() > 0;
+      assert_eq!(root.real > 0.0, unstable);
+    }
+  }
+
+  #[test]
+  fn without_a_lag_there_is_no_chug()
+  {
+    for gain in [0.1, 3.0, 300.0]
+    {
+      for inertia_time in [0.0, 1.0e-4, 1.0]
+      {
+        let feed = PropellantLoop::new(gain, inertia_time, 0.0).unwrap();
+        let other = PropellantLoop::new(gain, 0.3e-3, 0.0).unwrap();
+        let model = ChugModel::new(1.0e-3, 2.5, 0.05, feed, other).unwrap();
+        assert_eq!(model.unstable_root_count(), Ok(0));
+        assert!(model.dominant_root().unwrap().real < 0.0);
+      }
+    }
+  }
+
+  #[test]
+  fn the_neutral_lag_is_where_the_first_pair_of_roots_crosses()
+  {
+    let neutral = general(0.0, 0.0).neutral_common_lag().unwrap().unwrap();
+    let (lag, omega) = (neutral.combustion_lag, neutral.angular_frequency);
+    let on_axis =
+      balance(&general(lag, lag), Complex::new(0.0, omega)).modulus();
+    assert!(on_axis < 1.0e-12, "{on_axis}");
+    let count = |lag: f64| general(lag, lag).unstable_root_count().unwrap();
+    for turn in 0..4
+    {
+      let crossing = lag + turn as f64 * 2.0 * PI / omega;
+      assert_eq!(count(crossing * (1.0 - 1.0e-6)), 2 * turn);
+      assert_eq!(count(crossing * (1.0 + 1.0e-6)), 2 * turn + 2);
+    }
+  }
+
+  #[test]
+  fn a_total_gain_of_one_or_less_is_stable_for_every_lag()
+  {
+    for lag in [1.0e-5, 1.0e-3, 0.03]
+    {
+      assert_eq!(simple(1.0e-3, 0.501, lag).unstable_root_count(), Ok(0));
+    }
+    let limit = simple(1.0e-3, 0.5, 1.0e-3);
+    assert_eq!(limit.neutral_common_lag(), Ok(None));
+    assert!(simple(1.0e-3, 0.49, 0.0).neutral_common_lag().unwrap().is_some());
+    assert_eq!(neutral_lag_ratio(0.5), Ok(None));
+  }
+
+  #[test]
+  fn the_curve_of_the_rule_of_thumb()
+  {
+    // Largest stable lag over residence time, SciPy 1.18.1, brentq at 1e-15.
+    let table = [
+      (0.05_f64, 0.1679_f64), (0.08, 0.2807), (0.10, 0.3617), (0.15, 0.5898),
+      (0.20, 0.8652), (0.25, 1.2092), (0.30, 1.6607), (0.40, 3.3308),
+      (0.45, 5.5553)];
+    for (stiffness, ratio) in table
+    {
+      let found = neutral_lag_ratio(stiffness).unwrap().unwrap();
+      assert!((found - ratio).abs() < 1.0e-4, "{stiffness} {found}");
+      let back = neutral_stiffness_ratio(found).unwrap();
+      assert!((back / stiffness - 1.0).abs() < 1.0e-13);
+      let general = simple(2.0e-3, stiffness, 0.0).neutral_common_lag();
+      let lag = general.unwrap().unwrap().combustion_lag;
+      assert!((lag / (2.0e-3 * found) - 1.0).abs() < 1.0e-12);
+    }
+    // Short lags need lag/(pi theta), long ones a half.
+    let short: f64 = neutral_stiffness_ratio(1.0e-4).unwrap();
+    assert!((short / (1.0e-4 / PI) - 1.0).abs() < 1.0e-4);
+    let long: f64 = neutral_stiffness_ratio(1.0e4).unwrap();
+    assert!(long < 0.5 && long > 0.4999);
+  }
+
+  #[test]
+  fn sp_194_example_of_a_chugging_chamber()
+  {
+    // NASA SP-194 §5.5.1: r = 5.2, c* = 7920 ft/s, dc*/dr = -185 ft/s, residence
+    // time 0.7 ms, fuel drop 0.8 of the chamber pressure. The report gives a
+    // total gain of 0.894 for an oxidizer drop of 0.5 and 1.372 for 0.3, and in
+    // the second case a neutral lag of 1.78 ms.
+    let ratio = 5.2;
+    let slope = -185.0 * ratio / 7920.0;
+    let model = |oxidizer_stiffness: f64|
+    {
+      let feed = |stiffness: f64|
+        PropellantLoop::new(0.5 / stiffness, 0.0, 0.0).unwrap();
+      ChugModel::new(
+        0.7e-3, ratio, slope, feed(oxidizer_stiffness), feed(0.8)).unwrap()
+    };
+    let gain = |model: &ChugModel<f64>| model.oxidizer_gain()
+      + model.fuel_gain();
+    assert!((gain(&model(0.5)) - 0.894).abs() < 5.0e-4);
+    assert!((gain(&model(0.3)) - 1.372).abs() < 5.0e-4);
+    assert_eq!(model(0.5).neutral_common_lag(), Ok(None));
+    let neutral = model(0.3).neutral_common_lag().unwrap().unwrap();
+    assert!((neutral.combustion_lag - 1.78e-3).abs() < 5.0e-6);
+  }
+
+  #[test]
+  fn a_smaller_fuel_drop_can_cure_a_chugging_engine()
+  {
+    // If the fuel burns at once, F = 1 + K_f + theta s + K_o e^{-s tau}: stable
+    // for every oxidizer lag when K_o <= 1 + K_f. More fuel gain, that is less
+    // fuel drop, helps. NASA TN D-3080 found this in an engine.
+    let model = |fuel_stiffness: f64, lag: f64| ChugModel::new(
+      1.0e-3,
+      4.0,
+      0.0,
+      PropellantLoop::new(1.0 / (2.0 * 0.25), 0.0, lag).unwrap(),
+      PropellantLoop::new(1.0 / (2.0 * fuel_stiffness), 0.0, 0.0).unwrap())
+      .unwrap();
+    assert_eq!(model(0.4, 5.0e-3).unstable_root_count(), Ok(2));
+    assert!((model(1.0 / 6.0, 1.0).fuel_gain() - 0.6).abs() < 1.0e-15);
+    for lag in [1.0e-3, 5.0e-3, 0.05]
+    {
+      assert_eq!(model(0.99 / 6.0, lag).unstable_root_count(), Ok(0));
+    }
+    assert!(model(1.01 / 6.0, 0.8).unstable_root_count().unwrap() > 0);
+  }
+
+  #[test]
+  fn a_chamber_whose_temperature_may_change_chugs_at_a_shorter_lag()
+  {
+    // Note, §7.7. Ratios of the critical lags computed with SciPy 1.18.1.
+    let table = [
+      (1.14, 0.1, 0.887), (1.14, 0.2, 0.905), (1.14, 0.3, 0.932),
+      (1.25, 0.1, 0.815), (1.25, 0.2, 0.842), (1.25, 0.3, 0.887)];
+    for (gamma, stiffness, expected) in table
+    {
+      let gain = 1.0 / (2.0 * stiffness);
+      let uniform = neutral_lag_ratio(stiffness).unwrap().unwrap();
+      let stable = |lag: f64| DelayCharacteristic::new(
+        vec![2.0, 3.0 + 1.0 / gamma, 2.0 / gamma],
+        vec![DelayTerm
+          { delay: lag, coefficients: vec![2.0 * gain, 2.0 * gain] }])
+        .unwrap().roots_right_of(0.0) == Ok(0);
+      let (mut low, mut high) = (0.5 * uniform, uniform);
+      assert!(stable(low) && !stable(high));
+      for _ in 0..20
+      {
+        let middle = (low + high) / 2.0;
+        if stable(middle) { low = middle } else { high = middle }
+      }
+      assert!((low / uniform - expected).abs() < 6.0e-4, "{gamma} {low}");
+    }
+  }
+
+  /// Growth and frequency of the simulated chamber pressure, from the last
+  /// third of the record.
+  fn simulated(model: &ChugModel<f64>, step: f64, steps: usize) -> Complex
+  {
+    let record = model.simulate(1.0e-3, step, steps).unwrap().component(0);
+    let omega = model.dominant_root().unwrap().imaginary;
+    let stride = ((0.3 / (omega * step)) as usize).max(1);
+    let late: Vec<f64> =
+      record[2 * steps / 3..].iter().step_by(stride).copied().collect();
+    fit_oscillation(&late, stride as f64 * step).unwrap()
+  }
+
+  #[test]
+  fn growth_in_time_equals_the_real_part_of_the_dominant_root()
+  {
+    let cases = [
+      simple(1.0e-3, 0.2, 0.7e-3),
+      simple(1.0e-3, 0.2, 1.1e-3),
+      general(0.8e-3, 0.8e-3),
+      general(3.0e-3, 0.5e-3),
+      general(1.0e-3, 0.0)];
+    for model in cases
+    {
+      let root = model.dominant_root().unwrap();
+      let found = simulated(&model, 1.0e-5, 6000);
+      let error = (found - root).modulus() / root.modulus();
+      assert!(error < 1.0e-5, "{root:?} {found:?}");
+    }
+  }
+
+  #[test]
+  fn the_neutral_curve_separates_growing_from_decaying_records()
+  {
+    for stiffness in [0.1, 0.2, 0.35]
+    {
+      let neutral = 1.0e-3 * neutral_lag_ratio(stiffness).unwrap().unwrap();
+      for (factor, grows) in [(0.98, false), (1.02, true)]
+      {
+        let model = simple(1.0e-3, stiffness, factor * neutral);
+        let growth = simulated(&model, neutral / 100.0, 9000).real;
+        assert_eq!(growth > 0.0, grows, "{stiffness} {factor} {growth}");
+      }
+    }
+  }
+
+  #[test]
+  fn the_simulated_state_obeys_the_steady_flow_law_of_the_injectors()
+  {
+    let model = simple(1.0e-3, 0.2, 0.7e-3);
+    let trajectory = model.simulate(2.0e-3, 1.0e-5, 100).unwrap();
+    assert_eq!(trajectory.states[0], [2.0e-3, -5.0e-3, -5.0e-3]);
+    for state in &trajectory.states
+    {
+      assert!((state[1] + 2.5 * state[0]).abs() < 1.0e-18);
+    }
+    // Until the first changed propellant burns, the pressure only relaxes.
+    let relaxed = 2.0e-3 * (-0.5_f64).exp();
+    assert!((trajectory.states[50][0] - relaxed).abs() < 1.0e-12);
+  }
+
+  #[test]
+  fn gains_come_from_the_operating_point_of_line_and_injector()
+  {
+    let feed = LiquidFeed
+    {
+      mass_flow: 100.0,
+      face_pressure: 1.0e7,
+      injector_pressure_drop: 1.5e6,
+      line_pressure_drop: 0.5e6,
+      line_inertance: 400.0,
+    };
+    let line: PropellantLoop<f64> =
+      PropellantLoop::liquid(&feed, 1.0e-3).unwrap();
+    assert!((line.flow_gain() - 2.5).abs() < 1.0e-15);
+    assert!((line.inertia_time() - 0.01).abs() < 1.0e-17);
+    // The same from the steady law mdot = c sqrt(p_s - p) by a difference.
+    let flow = |face_pressure: f64| 100.0
+      * ((1.2e7 - face_pressure) / 2.0e6_f64).sqrt();
+    let slope = (flow(1.0e7 + 10.0) - flow(1.0e7 - 10.0)) / 20.0;
+    let gain = -slope * 1.0e7 / 100.0;
+    assert!((gain / line.flow_gain() - 1.0).abs() < 1.0e-8);
+
+    let liquid =
+      InjectedFluid::Liquid(IncompressibleLiquid::new(1100.0).unwrap());
+    let decoupled: PropellantLoop<f64> =
+      PropellantLoop::from_manifold(&liquid, 0.2, 1.0e-3).unwrap();
+    assert!((decoupled.flow_gain() - 2.5).abs() < 1.0e-15);
+    assert_eq!(decoupled.inertia_time(), 0.0);
+    // A gas injector is softer than a liquid one at equal drop, and a choked one
+    // does not feel the chamber.
+    let gas = InjectedFluid::Gas(
+      CombustionProducts::new(700.0, 0.02, 1.3, 8.314462618).unwrap());
+    let soft = PropellantLoop::from_manifold(&gas, 0.2, 0.0).unwrap();
+    assert!(soft.flow_gain() > 0.0 && soft.flow_gain() < 2.5);
+    let choked = PropellantLoop::from_manifold(&gas, 1.5, 0.0).unwrap();
+    assert_eq!(choked.flow_gain(), 0.0);
+  }
+
+  #[test]
+  fn impossible_feeds_and_chambers_are_refused()
+  {
+    use CombustionStabilityError::*;
+    let new = PropellantLoop::<f64>::new;
+    assert_eq!(new(-1.0, 0.0, 0.0), Err(NegativeFlowGain));
+    assert_eq!(new(1.0, -1.0, 0.0), Err(NegativeInertiaTime));
+    assert_eq!(new(1.0, 0.0, f64::NAN), Err(NegativeLag));
+    let good = LiquidFeed
+    {
+      mass_flow: 1.0,
+      face_pressure: 1.0,
+      injector_pressure_drop: 1.0,
+      line_pressure_drop: 0.0,
+      line_inertance: 0.0,
+    };
+    let liquid = |feed: LiquidFeed<f64>| PropellantLoop::liquid(&feed, 0.0);
+    assert!(liquid(good).is_ok());
+    assert_eq!(
+      liquid(LiquidFeed { mass_flow: 0.0, ..good }), Err(NonPositiveMassFlow));
+    assert_eq!(
+      liquid(LiquidFeed { face_pressure: 0.0, ..good }),
+      Err(NonPositivePressure));
+    assert_eq!(
+      liquid(LiquidFeed { injector_pressure_drop: 0.0, ..good }),
+      Err(NonPositivePressure));
+    assert_eq!(
+      liquid(LiquidFeed { line_pressure_drop: -1.0, ..good }),
+      Err(NegativePressureDrop));
+    assert_eq!(
+      liquid(LiquidFeed { line_inertance: -1.0, ..good }),
+      Err(NegativeInertance));
+    let line = new(2.0, 0.0, 1.0e-3).unwrap();
+    let chamber = |theta: f64, ratio: f64, slope: f64|
+      ChugModel::new(theta, ratio, slope, line, line);
+    assert_eq!(chamber(0.0, 3.0, 0.0), Err(NonPositiveResidenceTime));
+    assert_eq!(chamber(1.0e-3, 0.0, 0.0), Err(NonPositiveMixtureRatio));
+    assert_eq!(
+      chamber(1.0e-3, 3.0, f64::NAN),
+      Err(NonFiniteCharacteristicVelocitySlope));
+    // y_f = 1/4: a steeper c* turns the sign of the fuel loop.
+    let steep = chamber(1.0e-3, 3.0, 0.3).unwrap();
+    assert_eq!(steep.neutral_common_lag(), Err(NegativeLoopGain));
+    assert!(steep.unstable_root_count().is_ok());
+    let fine = chamber(1.0e-3, 3.0, 0.0).unwrap();
+    assert_eq!(
+      fine.simulate(1.0, 0.5e-3, 3).map(|_| ()), Err(StepOutOfRange));
+    for bad in [0.0, -1.0, f64::NAN]
+    {
+      assert_eq!(neutral_lag_ratio(bad), Err(NonPositiveRatio));
+      assert_eq!(neutral_stiffness_ratio(bad), Err(NonPositiveRatio));
+    }
+  }
+
+  #[test]
+  fn single_precision_gives_the_same_answer()
+  {
+    let feed = PropellantLoop::new(2.5_f32, 2.0e-4, 1.0e-3).unwrap();
+    let model = ChugModel::new(1.0e-3_f32, 3.0, 0.0, feed, feed).unwrap();
+    let wide = PropellantLoop::new(2.5_f64, 2.0e-4, 1.0e-3).unwrap();
+    let reference = ChugModel::new(1.0e-3_f64, 3.0, 0.0, wide, wide).unwrap();
+    assert_eq!(model.unstable_root_count(), reference.unstable_root_count());
+    let root = model.dominant_root().unwrap();
+    let expected = reference.dominant_root().unwrap();
+    assert!((root.real as f64 - expected.real).abs()
+      < 1.0e-3 * expected.modulus());
+  }
+}

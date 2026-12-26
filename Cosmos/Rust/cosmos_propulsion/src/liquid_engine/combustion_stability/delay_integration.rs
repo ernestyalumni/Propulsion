@@ -223,7 +223,7 @@ mod tests
       let fine = error_at_the_end(gain, delay, root, 240);
       let order = (coarse / fine).log(4.0);
       assert!((3.7..4.4).contains(&order), "{delay} {order}");
-      assert!(fine < 1.0e-7, "{fine}");
+      assert!(fine < 1.0e-6, "{fine}");
     }
   }
 

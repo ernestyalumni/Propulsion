@@ -48,8 +48,7 @@ pub struct DelayCharacteristic<T: RealField>
 struct LineCount<T: RealField>
 {
   roots: usize,
-  /// The point of the line with the least lower bound for the distance to a
-  /// root.
+  /// The point of the line where the safe step was shortest, close to a root.
   nearest: ComplexNumber<T>,
 }
 
@@ -189,30 +188,45 @@ impl<T: RealField> DelayCharacteristic<T>
     T::from_f64(2.0) * radius
   }
 
-  /// Upper bounds, at i omega, for |F| and for |dF/ds| on the whole segment from
-  /// 0 to i omega.
-  fn bounds_on_axis(&self, omega: T) -> (T, T)
+  /// Upper bounds for |d^2F/ds^2| on the whole segment from 0 to i omega.
+  fn curvature_bound(&self, omega: T) -> T
   {
-    let mut value = T::zero();
-    let mut slope = T::zero();
-    for term in &self.terms
+    let two = T::from_f64(2.0);
+    self.terms.iter().fold(T::zero(), |sum, term|
     {
-      let mut magnitude = T::zero();
-      let mut derivative = T::zero();
-      for (power, coefficient) in term.coefficients.iter().enumerate().rev()
+      let mut size = T::zero();
+      let mut slope = T::zero();
+      let mut half_curvature = T::zero();
+      for coefficient in term.coefficients.iter().rev()
       {
-        let size = coefficient.absolute_value();
-        magnitude = magnitude * omega + size;
-        if power > 0
-        {
-          derivative =
-            derivative * omega + size * T::from_f64(power as f64);
-        }
+        half_curvature = half_curvature * omega + slope;
+        slope = slope * omega + size;
+        size = size * omega + coefficient.absolute_value();
       }
-      value = value + magnitude;
-      slope = slope + derivative + term.delay * magnitude;
-    }
-    (value, slope)
+      sum + two * half_curvature
+        + term.delay * (two * slope + term.delay * size)
+    })
+  }
+
+  /// The sum of the absolute values of all terms of F(s).
+  fn sum_of_magnitudes(&self, s: ComplexNumber<T>) -> T
+  {
+    let modulus = s.modulus();
+    self.terms.iter().fold(T::zero(), |sum, term|
+    {
+      let polynomial = term.coefficients.iter().rev().fold(
+        T::zero(),
+        |value, coefficient| value * modulus + coefficient.absolute_value());
+      sum + polynomial * (-(s.real * term.delay)).exponential()
+    })
+  }
+
+  /// Whether F(s) is zero but for rounding.
+  fn vanishes_at(&self, s: ComplexNumber<T>, value: ComplexNumber<T>) -> bool
+  {
+    let tolerance =
+      T::from_f64(ROOT_TOLERANCE_IN_EPSILONS) * T::machine_epsilon();
+    !(value.modulus() > tolerance * self.sum_of_magnitudes(s))
   }
 
   /// Roots with a positive real part, by the argument principle.
@@ -220,8 +234,6 @@ impl<T: RealField> DelayCharacteristic<T>
     &self) -> Result<LineCount<T>, CombustionStabilityError>
   {
     let half = T::from_f64(0.5);
-    let tolerance =
-      T::from_f64(ROOT_TOLERANCE_IN_EPSILONS) * T::machine_epsilon();
     let radius = self.root_radius();
     if !radius.is_finite()
     {
@@ -236,14 +248,16 @@ impl<T: RealField> DelayCharacteristic<T>
     let mut finished = false;
     for _ in 0..MAXIMUM_STEPS
     {
-      let size = value.modulus();
-      let (scale, slope) = self.bounds_on_axis(omega);
-      if !(size > tolerance * scale)
+      if self.vanishes_at(at(omega), value)
       {
         return Err(CombustionStabilityError::RootOnLine);
       }
-      // The slope is positive: the degree is at least one.
-      let distance = size / slope;
+      let size = value.modulus();
+      let slope = self.derivative(at(omega)).modulus();
+      // The largest h with |F'| h + C h^2/2 <= |F|/2, C the bound on |F''|.
+      let safe_step = |curvature: T| size
+        / (slope + (slope * slope + curvature * size).square_root());
+      let distance = safe_step(self.curvature_bound(omega));
       if least_distance.map_or(true, |least| distance < least)
       {
         least_distance = Some(distance);
@@ -255,9 +269,9 @@ impl<T: RealField> DelayCharacteristic<T>
         break;
       }
       let remaining = radius - omega;
-      let trial = remaining.minimum(half * distance);
-      let trial = remaining.minimum(
-        half * size / self.bounds_on_axis(omega + trial).1);
+      let trial = remaining.minimum(distance);
+      let trial =
+        remaining.minimum(safe_step(self.curvature_bound(omega + trial)));
       let next =
         if trial >= remaining { radius } else { omega + trial };
       if !(next > omega)
@@ -312,37 +326,47 @@ impl<T: RealField> DelayCharacteristic<T>
     self.count_and_nearest(real_part).map(|count| count.roots)
   }
 
-  /// Newton's method from `start`; `None` if it does not settle.
+  /// Newton's method from `start`; `None` if it does not reach a point where F
+  /// vanishes but for rounding.
   pub fn root_near(&self, start: ComplexNumber<T>) -> Option<ComplexNumber<T>>
   {
     let mut s = start;
+    let mut best = start;
+    let mut least = self.value(start).modulus();
     let mut previous_step: Option<T> = None;
     for _ in 0..MAXIMUM_NEWTON_STEPS
     {
       let step = self.value(s) / self.derivative(s);
       if !step.is_finite()
       {
-        // Exactly on a root of a multiple kind, or lost.
-        return None;
+        break;
       }
       s = s - step;
+      let value = self.value(s).modulus();
+      if value <= least
+      {
+        least = value;
+        best = s;
+      }
+      // Quadratic convergence ends when rounding stops the steps from
+      // shrinking. At a double root the steps halve instead, and the loop ends
+      // with the best point.
       let size = step.modulus();
       let small = T::from_f64(1.0e4) * T::machine_epsilon() * s.modulus();
-      // Quadratic convergence ends when rounding stops the steps from
-      // shrinking.
       if size <= small && previous_step.map_or(false, |last| size >= last)
         || size == T::zero()
       {
-        return Some(s);
+        break;
       }
       previous_step = Some(size);
     }
-    None
+    if self.vanishes_at(best, self.value(best)) { Some(best) } else { None }
   }
 
   /// The root with the largest real part: growth rate in 1/s and angular
   /// frequency >= 0 in rad/s of the disturbance that wins in the end (note,
-  /// §8.2). Of a complex pair the upper one is returned.
+  /// §8.2). Of a complex pair the upper one is returned. A double root is found
+  /// to half the digits, as is unavoidable.
   pub fn dominant_root(
     &self) -> Result<ComplexNumber<T>, CombustionStabilityError>
   {
@@ -354,20 +378,21 @@ impl<T: RealField> DelayCharacteristic<T>
       // F is a multiple of s^N: every root is zero.
       return Ok(ComplexNumber::zero());
     }
-    let margin = radius
-      * T::from_f64(DOMINANCE_MARGIN)
-        .maximum(T::from_f64(1.0e3) * T::machine_epsilon());
+    let rounding = T::from_f64(1.0e3) * T::machine_epsilon();
+    let margin =
+      radius * T::from_f64(DOMINANCE_MARGIN).maximum(rounding);
+    let wide_margin = margin.maximum(radius * rounding.square_root());
     let mut upper = radius;
     let mut lower = zero;
     let mut distance = radius * T::from_f64(1.0e-3);
     loop
     {
-      match self.count_and_nearest(lower)
+      match self.roots_right_of(lower)
       {
-        Ok(count) if count.roots > 0 => break,
-        // A root on the line: it is right of any line further left.
-        Ok(_) => { upper = lower; }
+        // A root on the line is right of any line further left.
         Err(CombustionStabilityError::RootOnLine) => {}
+        Ok(0) => upper = lower,
+        Ok(_) => break,
         Err(error) => return Err(error),
       }
       lower = zero - distance;
@@ -377,42 +402,58 @@ impl<T: RealField> DelayCharacteristic<T>
         return Err(CombustionStabilityError::DominantRootNotFound);
       }
     }
+    // Accepts the root near the right end of the bracket if nothing lies to its
+    // right.
+    let accept = |start: ComplexNumber<T>, lower: T, upper: T, margin: T|
+    {
+      let root = self.root_near(start)?;
+      let inside = root.real > lower - margin && root.real < upper + margin;
+      if inside && self.roots_right_of(root.real + margin) == Ok(0)
+      {
+        Some(ComplexNumber::new(root.real, root.imaginary.absolute_value()))
+      }
+      else
+      {
+        None
+      }
+    };
+    let mut start = ComplexNumber::from_real(upper);
     for _ in 0..MAXIMUM_BISECTIONS
     {
-      let start = match self.count_and_nearest(upper)
+      match self.count_and_nearest(upper)
       {
-        Ok(count) => Some(count.nearest),
-        Err(CombustionStabilityError::RootOnLine) => None,
+        Ok(count) => start = count.nearest,
+        Err(CombustionStabilityError::RootOnLine) => {}
         Err(error) => return Err(error),
-      };
-      if let Some(root) = start.and_then(|start| self.root_near(start))
+      }
+      if let Some(root) = accept(start, lower, upper, margin)
       {
-        let inside = root.real > lower - margin && root.real < upper + margin;
-        if inside && self.roots_right_of(root.real + margin) == Ok(0)
-        {
-          return Ok(
-            ComplexNumber::new(root.real, root.imaginary.absolute_value()));
-        }
+        return Ok(root);
+      }
+      if !(upper - lower > margin)
+      {
+        break;
       }
       let mut middle = half * (lower + upper);
       let mut outcome = self.roots_right_of(middle);
       if outcome == Err(CombustionStabilityError::RootOnLine)
       {
-        middle = lower + T::from_f64(0.6180339887498949) * (upper - lower);
+        // Any other line inside the bracket will do.
+        middle = lower + T::from_f64(0.6) * (upper - lower);
         outcome = self.roots_right_of(middle);
       }
       match outcome
       {
         Ok(0) => upper = middle,
         Ok(_) => lower = middle,
+        // Around a double root F vanishes, but for rounding, over a width that
+        // holds both lines.
+        Err(CombustionStabilityError::RootOnLine) => break,
         Err(error) => return Err(error),
       }
-      if !(upper - lower > margin * T::from_f64(0.01))
-      {
-        break;
-      }
     }
-    Err(CombustionStabilityError::DominantRootNotFound)
+    accept(start, lower, upper, wide_margin)
+      .ok_or(CombustionStabilityError::DominantRootNotFound)
   }
 }
 
@@ -598,6 +639,45 @@ mod tests
     let resting = plain(&[0.0, 1.0, 1.0]).dominant_root().unwrap();
     assert!(resting.modulus() < 1.0e-14);
     assert_eq!(plain(&[0.0, 0.0, 3.0]).dominant_root(), Ok(Complex::zero()));
+  }
+
+  #[test]
+  fn double_roots_are_found_to_half_the_digits()
+  {
+    let real = plain(&from_real_roots(&[-1.0, -1.0, -4.0]));
+    let root = real.dominant_root().unwrap();
+    assert!((root - Complex::from_real(-1.0)).modulus() < 1.0e-6);
+    // (s^2 + 0.2 s + 1)^2: a pair of double roots at -0.1 +- 0.995 i.
+    let pair = plain(&[1.0, 0.4, 2.04, 0.4, 1.0]);
+    let root = pair.dominant_root().unwrap();
+    let expected = Complex::new(-0.1, 0.99_f64.sqrt());
+    assert!((root - expected).modulus() < 1.0e-6, "{root:?}");
+    let nearly = plain(&from_real_roots(&[-1.0, -1.0 - 1.0e-5, -4.0]));
+    let root = nearly.dominant_root().unwrap();
+    assert!((root - Complex::from_real(-1.0)).modulus() < 1.0e-9);
+  }
+
+  #[test]
+  fn the_curvature_bound_holds_and_is_attained_by_a_monomial()
+  {
+    let function = DelayCharacteristic::new(
+      vec![2.0, -1.0, 0.5, 1.5],
+      vec![DelayTerm { delay: 0.7, coefficients: vec![1.0, 2.0, -0.4] }])
+      .unwrap();
+    let h = 1.0e-4;
+    for omega in [0.0, 0.8, 3.0, 11.0]
+    {
+      let at = |shift: f64| function.derivative(Complex::new(0.0, omega + shift));
+      let second = (at(h) - at(-h)).modulus() / (2.0 * h);
+      assert!(second <= function.curvature_bound(omega) * (1.0 + 1.0e-6));
+    }
+    let cube = plain(&[0.0, 0.0, 0.0, 2.0]);
+    assert!((cube.curvature_bound(5.0) - 60.0).abs() < 1.0e-12);
+    let delayed: DelayCharacteristic<f64> = DelayCharacteristic::new(
+      vec![0.0, 0.0, 1.0e-30],
+      vec![DelayTerm { delay: 3.0, coefficients: vec![0.0, 2.0] }]).unwrap();
+    // |(2 s e^{-3 s})''| = |2 (9 s - 6)| <= 18 |s| + 12.
+    assert!((delayed.curvature_bound(5.0) - 102.0).abs() < 1.0e-12);
   }
 
   #[test]
