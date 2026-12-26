@@ -22,9 +22,9 @@ pub const GALLON_PER_MINUTE: f64 = 3.785411784e-3 / 60.0;
 /// One revolution per minute, rad/s.
 pub const REVOLUTION_PER_MINUTE: f64 = core::f64::consts::PI / 30.0;
 
-/// Taken off the ratio before `stage_count` rounds up, so that a head of
-/// exactly m stages is not raised to m + 1 by round-off. Chosen: far above
-/// round-off and far below any tolerance on a head.
+/// Chosen: how far a head may exceed a whole number of stages, in stages, and
+/// still be given that number. Where four units of round-off of the count are
+/// more than this, as in single precision, they are the slack.
 pub const STAGE_COUNT_SLACK: f64 = 1.0e-9;
 
 /// Head, m, of a rise of total pressure, Pa, in a liquid of `density`, kg/m^3.
@@ -94,8 +94,10 @@ pub fn stage_count<T: RealField>(
   {
     return Err(TurbopumpError::NonPositiveHead);
   }
-  let ratio = head / maximum_stage_head - T::from_f64(STAGE_COUNT_SLACK);
-  let count = (-(-ratio).floor()).maximum(T::one());
+  let ratio = head / maximum_stage_head;
+  let round_off = T::from_f64(4.0) * T::machine_epsilon() * ratio;
+  let slack = T::from_f64(STAGE_COUNT_SLACK).maximum(round_off);
+  let count = (-(slack - ratio).floor()).maximum(T::one());
   if !(count < T::from_f64(2147483648.0))
   {
     return Err(TurbopumpError::StageCountOutOfRange);
@@ -181,6 +183,25 @@ mod tests
       stage_count(f64::NAN, 1.0),
       Err(TurbopumpError::NonPositiveHead)
     );
+  }
+
+  /// A head of m stages, computed as a product, asks for m stages in both
+  /// precisions. A slack of 1e-9 alone is lost in the round-off of single
+  /// precision, which then asks for m + 1 at one in seven multiples of 0.1.
+  #[test]
+  fn a_head_of_whole_stages_is_counted_exactly()
+  {
+    for stages in 1..=2000_usize
+    {
+      for stage_head in [0.1, 1234.5, 7714.6667]
+      {
+        let head = stages as f64 * stage_head;
+        assert_eq!(stage_count(head, stage_head), Ok(stages));
+        let stage_head = stage_head as f32;
+        let head = stages as f32 * stage_head;
+        assert_eq!(stage_count(head, stage_head), Ok(stages));
+      }
+    }
   }
 
   /// Sutton Problem 10-4: 100 gal/min, 1000 ft, efficiency 0.84. An extra

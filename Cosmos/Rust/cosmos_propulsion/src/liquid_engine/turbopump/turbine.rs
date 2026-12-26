@@ -395,7 +395,7 @@ impl<T: RealField> Turbine<T>
       power: torque * speed,
       exit_temperature: supply.inlet_temperature
         - work / self.gas.specific_heat(),
-      efficiency: if drop > zero { work / drop } else { zero },
+      efficiency: work / drop,
       choked,
     }
   }
@@ -558,6 +558,27 @@ mod tests
       assert_eq!(state.exit_temperature, 900.0);
       assert_eq!(turbine.runaway_speed(&still), 0.0);
     }
+  }
+
+  /// Comparisons that clamp a pressure ratio or a drop are where a NaN could
+  /// turn into a turbine at rest.
+  #[test]
+  fn what_is_not_a_number_stays_visible()
+  {
+    let turbine = turbine(2, 0.5);
+    for unknown in [
+      TurbineSupply { inlet_pressure: f64::NAN, ..supply() },
+      TurbineSupply { inlet_temperature: f64::NAN, ..supply() },
+      TurbineSupply { outlet_pressure: f64::NAN, ..supply() },
+    ]
+    {
+      let state = turbine.state(1500.0, &unknown);
+      assert!(state.mass_flow.is_nan() && state.torque.is_nan());
+      assert!(state.power.is_nan() && state.efficiency.is_nan());
+      assert!(state.exit_temperature.is_nan());
+      assert!(turbine.runaway_speed(&unknown).is_nan());
+    }
+    assert!(turbine.state(f64::NAN, &supply()).torque.is_nan());
   }
 
   /// Equal stages in series are the stages apart, each with an equal share of

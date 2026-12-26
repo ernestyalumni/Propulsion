@@ -17,7 +17,7 @@ use super::{is_positive, TurbopumpError};
 pub const SLIP_BLADE_EXPONENT: f64 = 0.7;
 
 /// Rate of the limiting diameter ratio in Wiesner's correlation, as printed
-/// in NASA TM X-2594 Eq. B63.
+/// in NASA TP-2199 Eq. B73, CR-195454 Eq. 7 and TM X-2594 Eq. B63.
 pub const SLIP_LIMIT_RATE: f64 = 8.16;
 
 /// Rotor hydraulic efficiency below the switch, a cubic in the specific
@@ -44,9 +44,15 @@ fn is_exit_blade_angle<T: RealField>(angle: T) -> bool
 /// exit over the tip speed.
 ///
 /// `exit_blade_angle` is measured from the tangential direction, rad, pi/2 for
-/// radial blades. `diameter_ratio` is inlet over exit diameter; beyond a
-/// limit, short blades slip more. NASA TN D-7487 Eq. B51 and TM X-2594 Eqs. B63
-/// to B65, with a bracket of B65 moved so that the factor is continuous.
+/// radial blades. `diameter_ratio` is the mean inlet diameter over the exit
+/// diameter; beyond a limit, short blades slip more. The mean is that of hub
+/// and tip in NASA TP-2199 and CR-195454, and the root mean square in TM X-2594
+/// Eq. B20. With the tip diameter the slip of a pump with a large inlet comes
+/// out too strong.
+///
+/// NASA TN D-7487 Eq. B51, TP-2199 Eqs. B71 to B73, CR-195454 Eqs. 4 to 7. TM
+/// X-2594 Eq. B65 has a bracket in another place, which makes the factor jump
+/// at the limit.
 pub fn slip_factor<T: RealField>(
   blade_count: usize,
   exit_blade_angle: T,
@@ -294,8 +300,11 @@ mod tests
 
   /// Geometry and measured head coefficient of six rocket pumps, NASA SP-8109
   /// Fig. 13 (p. 24): flow coefficient, head coefficient, blades, exit angle
-  /// in degrees, diameter ratio. Actual over Euler head is the hydraulic
-  /// efficiency, which must be below one; nothing is fitted.
+  /// in degrees, tip diameter of the inlet over exit diameter. Actual over
+  /// Euler head is the hydraulic efficiency, which must be below one; nothing
+  /// is fitted. The figure does not give the hub. For hub-to-tip ratios up to
+  /// 0.6 the mean diameter is below the limit in all six, so the slip does not
+  /// depend on it. With the tip diameter that would not hold for two of them.
   #[test]
   fn hydraulic_efficiency_of_six_rocket_pumps_is_plausible()
   {
@@ -307,14 +316,19 @@ mod tests
       (0.082, 0.56, 10, 35.0, 0.58),
       (0.094, 0.52, 24, 25.0, 0.66),
     ];
-    for (flow_coefficient, measured, blades, angle, ratio) in pumps
+    for (flow_coefficient, measured, blades, angle, tip_ratio) in pumps
     {
-      let slip = slip_factor(blades, angle * DEGREE, ratio).unwrap();
+      let slip = slip_factor(blades, angle * DEGREE, 0.0).unwrap();
+      for hub_to_tip in [0.0_f64, 0.3, 0.6]
+      {
+        let mean = tip_ratio * (0.5 * (1.0 + hub_to_tip.powi(2))).sqrt();
+        assert_eq!(slip_factor(blades, angle * DEGREE, mean), Ok(slip));
+      }
       let impeller = Impeller::new(1.0, 1.0, angle * DEGREE, slip).unwrap();
       let result = impeller.flow(1.0, flow_coefficient, 0.0, 1.0);
       let ideal = head_coefficient(result.euler_head, result.tip_speed);
       let efficiency = measured / ideal;
-      assert!(efficiency > 0.70 && efficiency < 0.81, "{efficiency}");
+      assert!(efficiency > 0.70 && efficiency < 0.80, "{efficiency}");
     }
   }
 

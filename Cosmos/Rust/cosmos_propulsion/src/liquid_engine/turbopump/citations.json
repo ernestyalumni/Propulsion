@@ -140,7 +140,19 @@
       "url": "https://ntrs.nasa.gov/citations/19720020344",
       "title": "Fortran Program for Calculating Total-Efficiency-Specific-Speed Characteristics of Centrifugal Compressors, NASA TM X-2594",
       "accessed": "2026-12-25",
-      "supports": "limit of the slip factor for short blades, Eqs. B63 to B65, with one bracket of B65 moved (impeller)"
+      "supports": "limit of the slip factor for short blades, Eq. B63, and its mean inlet diameter, Eq. B20; Eq. B65 has a misplaced bracket and is not used (impeller)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19830024536",
+      "title": "Computer Code for Off-Design Performance Analysis of Radial-Inflow Turbines With Rotor Blade Sweep, NASA TP-2199",
+      "accessed": "2026-12-25",
+      "supports": "slip factor of short blades, Eqs. B71 to B73, p. 16 (impeller)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19950017042",
+      "title": "Enhanced Analysis and Users Manual for Radial-Inflow Turbine Conceptual Design Code RTD, NASA CR-195454",
+      "accessed": "2026-12-25",
+      "supports": "the same slip factor, Eqs. 4 to 7, p. 4 (impeller)"
     }
   ]
 }

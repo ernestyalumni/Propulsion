@@ -98,24 +98,24 @@ impl<T: RealField> Rotor<T>
     load_torque: T,
   ) -> T
   {
+    let zero = T::zero();
     let net_torque = turbine_torque - load_torque - self.drag_torque;
-    if speed > T::zero()
+    if speed <= zero && net_torque <= zero
     {
-      net_torque / self.moment_of_inertia
+      return zero;
     }
-    else
-    {
-      net_torque.maximum(T::zero()) / self.moment_of_inertia
-    }
+    net_torque / self.moment_of_inertia
   }
 }
 
-/// The speed, rad/s, at which `net_torque`, N m as a function of the speed,
-/// turns from positive to negative. `first_upper_bound`, rad/s, is a guess of
-/// its size, not a limit.
+/// A speed, rad/s, at which `net_torque`, N m as a function of the speed,
+/// turns from positive to negative, so that the rotor returns to it from both
+/// sides. `first_upper_bound`, rad/s, is a guess of its size, not a limit.
 ///
-/// A shaft pulled back to this speed is stable there. Rejects a net torque
-/// that is not positive at rest, and one that stays positive.
+/// If there are several such speeds this is one of them, not always the one
+/// that a rotor reaches from rest: section 10 of the note. Rejects a net torque
+/// that is not positive at rest, one that stays positive, and one that is not a
+/// number.
 pub fn steady_speed<T, F>(
   net_torque: F,
   first_upper_bound: T,
@@ -226,8 +226,9 @@ impl<T: RealField, const PUMPS: usize> Turbopump<T, PUMPS>
     }
   }
 
-  /// The turbine speed, rad/s, at which the shaft neither speeds up nor slows
-  /// down with this supply and these lines. If the pump flow jumps when a
+  /// A turbine speed, rad/s, at which the shaft neither speeds up nor slows
+  /// down with this supply and these lines, as the free function `steady_speed`
+  /// describes it. If the pump flow jumps when a
   /// check valve opens and the net torque changes sign in the jump, it is the
   /// speed of the jump, and the net torque there is not zero.
   pub fn steady_speed(
@@ -483,6 +484,82 @@ mod tests
     assert!(above.net_torque < -0.1 * torque);
   }
 
+  /// This pump takes more torque at no flow than at its best flow, so its load
+  /// falls when the check valve opens, and the shaft has two stable speeds. A
+  /// start from rest reaches the lower one, behind the shut valve. The search
+  /// returns the other here: it promises a stable speed, not the first.
+  #[test]
+  fn a_shaft_can_have_two_stable_speeds()
+  {
+    let (density, flow, head) = (1141.0_f64, 0.45, 3500.0);
+    let point = PumpDesignPoint {
+      speed: 2000.0,
+      volumetric_flow: flow,
+      head,
+      efficiency: 0.78,
+    };
+    let characteristic = PumpCharacteristic::new(1.5, -1.5, 1.8).unwrap();
+    let pump = Pump::new(point, characteristic).unwrap();
+    let rise = pressure_rise_from_head(head, density);
+    let line =
+      DischargeLine { density, static_pressure_rise: rise, resistance: 0.0 };
+    let shaft = Turbopump::new(
+      turbine(2000.0, 0.91 * rise * flow / 0.78),
+      [ShaftPump { pump, speed_ratio: 1.0 }],
+      Rotor::new(0.5, 0.0).unwrap(),
+    )
+    .unwrap();
+    let settle = |start: f64| {
+      let rate = |_: f64, y: &[f64; 1]| {
+        [shaft.state(y[0], &supply(), &[line]).angular_acceleration]
+      };
+      let mut y = [start];
+      for _ in 0..4000
+      {
+        y = advance(&rate, &y, 1.0e-3);
+      }
+      y[0]
+    };
+    let (from_rest, from_above) = (settle(0.0), settle(4000.0));
+    let opening = 2000.0 / 1.5_f64.sqrt();
+    assert!(from_rest < 0.95 * opening, "{from_rest}");
+    assert!(from_above > 1.15 * opening, "{from_above}");
+    for speed in [from_rest, from_above]
+    {
+      let net = |speed| shaft.state(speed, &supply(), &[line]).net_torque;
+      assert!(net(0.99 * speed) > 0.0 && net(1.01 * speed) < 0.0);
+      assert!(net(speed).abs() < 1.0e-9 * pump.design_torque(density));
+    }
+    let steady = shaft.steady_speed(&supply(), &[line]).unwrap();
+    assert!(relative(steady, from_above) < 1.0e-12, "{steady}");
+  }
+
+  /// Comparisons that clamp are where a NaN could turn into a plausible speed
+  /// or acceleration.
+  #[test]
+  fn what_is_not_a_number_stays_visible()
+  {
+    let rotor = Rotor::new(0.1, 5.0).unwrap();
+    assert!(rotor.angular_acceleration(0.0, f64::NAN, 0.0).is_nan());
+    assert!(rotor.angular_acceleration(0.0, 9.0, f64::NAN).is_nan());
+    let (turbopump, lines) = turbopump();
+    let mut unknown = lines;
+    unknown[1].resistance = f64::NAN;
+    let state = turbopump.state(2000.0, &supply(), &unknown);
+    assert!(state.net_torque.is_nan() && state.load_torque.is_nan());
+    // Behind the shut check valve the shaft starts; there is no speed at which
+    // it is known to stop.
+    assert_eq!(
+      turbopump.steady_speed(&supply(), &unknown),
+      Err(TurbopumpError::NoSteadySpeed)
+    );
+    unknown[1].static_pressure_rise = f64::NAN;
+    assert_eq!(
+      turbopump.steady_speed(&supply(), &unknown),
+      Err(TurbopumpError::DoesNotStart)
+    );
+  }
+
   #[test]
   fn liquid_through_stopped_pumps_can_start_the_shaft()
   {
@@ -634,7 +711,7 @@ mod tests
       Err(TurbopumpError::NoSteadySpeed)
     );
     let net = |speed: f64| 100.0 - speed;
-    for first in [1.0e-3, 1.0e6, 0.0, f64::NAN]
+    for first in [1.0e-3, 1.0e6, 0.0, f64::NAN, f64::INFINITY]
     {
       let speed = steady_speed(net, first).unwrap();
       assert!((speed - 100.0).abs() < 1.0e-12, "{first}");

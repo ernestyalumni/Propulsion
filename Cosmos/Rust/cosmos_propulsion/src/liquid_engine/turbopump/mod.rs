@@ -62,7 +62,8 @@ pub enum TurbopumpError
   NonPositiveSpeedRatio,
   /// The net torque at rest is not positive.
   DoesNotStart,
-  /// The net torque stays positive up to the largest speed tried.
+  /// The net torque stays positive up to the largest speed tried, or it is not
+  /// a number.
   NoSteadySpeed,
 }
 
@@ -75,25 +76,32 @@ pub const MAXIMUM_BISECTIONS: usize = 200;
 
 /// The sign change of a continuous `function` that is positive at zero, by
 /// doubling and bisection down to two neighboring numbers. `None` when the
-/// function is still positive after `MAXIMUM_DOUBLINGS`.
+/// function is still positive after `MAXIMUM_DOUBLINGS`, and when a value of it
+/// is not a number, which has no sign.
+///
+/// A function that changes sign several times gives one of the places where it
+/// turns negative, not always the first.
 fn find_sign_change<T, F>(function: F, first_upper_bound: T) -> Option<T>
 where
   T: RealField,
   F: Fn(T) -> T,
 {
+  let zero = T::zero();
   let two = T::from_f64(2.0);
-  let mut lower = T::zero();
+  let mut lower = zero;
   let mut upper = first_upper_bound;
+  let mut value = function(upper);
   let mut doublings = 0;
-  while function(upper) > T::zero()
+  while doublings < MAXIMUM_DOUBLINGS && value > zero
   {
-    if doublings == MAXIMUM_DOUBLINGS
-    {
-      return None;
-    }
     lower = upper;
     upper = two * upper;
+    value = function(upper);
     doublings += 1;
+  }
+  if !(value <= zero)
+  {
+    return None;
   }
   for _ in 0..MAXIMUM_BISECTIONS
   {
@@ -102,13 +110,18 @@ where
     {
       break;
     }
-    if function(middle) > T::zero()
+    value = function(middle);
+    if value > zero
     {
       lower = middle;
     }
-    else
+    else if value <= zero
     {
       upper = middle;
+    }
+    else
+    {
+      return None;
     }
   }
   Some((lower + upper) / two)
@@ -137,5 +150,17 @@ mod tests
   fn a_function_without_a_sign_change_has_no_root()
   {
     assert_eq!(find_sign_change(|_: f64| 1.0, 1.0), None);
+  }
+
+  /// Counted as "not positive", a value that is not a number would be
+  /// bracketed like a root.
+  #[test]
+  fn what_is_not_a_number_has_no_sign_change()
+  {
+    assert_eq!(find_sign_change(|_: f64| f64::NAN, 1.0), None);
+    let hole = |x: f64| if x > 2.9 && x < 3.1 { f64::NAN } else { 5.0 - x };
+    assert_eq!(find_sign_change(hole, 6.0), None);
+    let beyond = |x: f64| if x > 2.0 { f64::NAN } else { 1.0 };
+    assert_eq!(find_sign_change(beyond, 1.0), None);
   }
 }

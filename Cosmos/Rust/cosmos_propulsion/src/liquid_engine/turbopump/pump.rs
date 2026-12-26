@@ -120,8 +120,11 @@ impl<T: RealField> PumpCharacteristic<T>
 
   /// `GENERIC_CENTRIFUGAL`, an estimate for a pump without test data. Its
   /// efficiency curve follows that of the H-1 oxygen pump (NASA SP-8109 Fig.
-  /// 13) within 0.035. Its resistance at rest is a third of what NASA
-  /// TM-107318 uses for the first RL10 fuel stage, which has an inducer.
+  /// 13) within 0.035, but its head does not: that pump is flatter, and the
+  /// generic head is a quarter of the design head too high near shutoff and as
+  /// much too low at 1.4 times the design flow. Its resistance at rest is a
+  /// third of what NASA TM-107318 uses for the first RL10 fuel stage, which has
+  /// an inducer.
   pub fn generic_centrifugal() -> Self
   {
     let [shutoff_head_ratio, head_slope, shutoff_torque_ratio] =
@@ -207,7 +210,7 @@ impl<T: RealField> PumpCharacteristic<T>
   }
 
   /// The smallest `dissipation` over all forward flows. A negative value
-  /// means that the curves create energy; that can only happen far above the
+  /// means that the curves create energy; that can only happen above the
   /// design flow, where the liquid drives the rotor. Reversed flow always
   /// dissipates.
   pub fn minimum_dissipation(&self, design_efficiency: T) -> T
@@ -302,7 +305,7 @@ pub struct DischargeLine<T>
   /// The pressure rise needed at no flow, Pa. Negative when the tank alone
   /// drives a flow.
   pub static_pressure_rise: T,
-  /// Pa / (m^3/s)^2, not negative.
+  /// Pa / (m^3/s)^2, not negative. Infinite when a valve in the line is closed.
   pub resistance: T,
 }
 
@@ -380,8 +383,8 @@ impl<T: RealField> Pump<T>
   }
 
   /// The flow, m^3/s, at which the pump at `speed`, rad/s, meets the `line`.
-  /// Zero while the pressure at no flow does not exceed the static pressure:
-  /// the check valve is closed.
+  /// Zero while the pressure at no flow does not exceed the static pressure,
+  /// because the check valve is closed, and through an infinite resistance.
   pub fn flow_through(&self, speed: T, line: &DischargeLine<T>) -> T
   {
     let zero = T::zero();
@@ -398,7 +401,9 @@ impl<T: RealField> Pump<T>
     let quadratic = resistance - c;
     let linear = b * n;
     let excess = a * n * n - line.static_pressure_rise / design_rise;
-    if excess <= zero
+    let valve_is_closed =
+      line.resistance > zero && !line.resistance.is_finite();
+    if excess <= zero || valve_is_closed
     {
       return zero;
     }
@@ -672,6 +677,29 @@ mod tests
     }
   }
 
+  /// Also at rest and for a pump whose head rises with flow, where the form
+  /// of the root is infinity over infinity.
+  #[test]
+  fn a_closed_valve_passes_nothing()
+  {
+    for shape in shapes()
+    {
+      let pump = Pump::new(design(), shape).unwrap();
+      for speed in [0.0, 800.0, 1450.0]
+      {
+        let line = |resistance: f64| DischargeLine {
+          density: DENSITY,
+          static_pressure_rise: -3.0e5,
+          resistance,
+        };
+        assert_eq!(pump.flow_through(speed, &line(f64::INFINITY)), 0.0);
+        let nearly = pump.flow_through(speed, &line(1.0e30));
+        assert!(nearly > 0.0 && nearly < 1.0e-10);
+        assert!(pump.flow_through(speed, &line(f64::NAN)).is_nan());
+      }
+    }
+  }
+
   #[test]
   fn tank_pressure_drives_liquid_through_a_pump_at_rest()
   {
@@ -724,6 +752,36 @@ mod tests
       let predicted = state.efficiency().unwrap() / 0.76;
       assert!((predicted - efficiency_ratio).abs() < 0.035);
     }
+  }
+
+  /// Head of the H-1 oxygen pump over its design value against flow
+  /// coefficient over its design value, from the same figure, read by eye. An
+  /// efficiency that fits says little about the head: the parabola can follow
+  /// this pump, but not with the generic numbers.
+  #[test]
+  fn generic_head_does_not_follow_a_flat_rocket_pump()
+  {
+    let measured = [
+      (0.170, 1.117),
+      (0.321, 1.117),
+      (0.558, 1.117),
+      (0.771, 1.073),
+      (0.934, 1.032),
+      (1.087, 0.978),
+      (1.183, 0.934),
+      (1.323, 0.855),
+      (1.438, 0.771),
+    ];
+    let own = PumpCharacteristic::new(1.09, -0.38, 0.55).unwrap();
+    for (flow_ratio, head_ratio) in measured
+    {
+      let error = own.head_ratio(1.0_f64, flow_ratio) - head_ratio;
+      assert!(error.abs() < 0.015, "{flow_ratio} {error}");
+    }
+    let generic = PumpCharacteristic::<f64>::generic_centrifugal();
+    let first = generic.head_ratio(1.0, 0.170) - 1.117;
+    let last = generic.head_ratio(1.0, 1.438) - 0.771;
+    assert!((first - 0.23).abs() < 0.01 && (last + 0.27).abs() < 0.01);
   }
 
   /// The fit behind `generic_centrifugal`: head and torque over
