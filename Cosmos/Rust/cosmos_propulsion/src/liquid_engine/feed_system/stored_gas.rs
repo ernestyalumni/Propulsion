@@ -106,7 +106,7 @@ impl<T: RealField> GasBottle<T>
 /// and one when everything stays at the initial temperature, Sutton Eq. 6-6.
 /// The end pressure of the bottle is the tank pressure plus the drop of the
 /// regulator. Humble's Eqs. 5.86 to 5.88 let all the gas expand isentropically
-/// and give 2.3 times the adiabatic volume in his example.
+/// and give 2.4 times the adiabatic volume in his example.
 pub fn stored_gas_volume<T: RealField>(
   initial_pressure: T,
   end_pressure: T,

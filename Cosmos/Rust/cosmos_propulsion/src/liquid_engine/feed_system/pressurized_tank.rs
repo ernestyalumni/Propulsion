@@ -149,7 +149,8 @@ pub enum PressurantSpecies
 {
   /// A stored gas such as helium.
   Foreign,
-  /// The propellant's own vapor, warmed by the engine: autogenous.
+  /// The propellant's own vapor, warmed by the engine: autogenous. Some vapor
+  /// must be in the tank already.
   PropellantVapor,
 }
 

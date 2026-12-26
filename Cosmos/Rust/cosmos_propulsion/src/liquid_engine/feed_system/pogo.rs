@@ -889,7 +889,7 @@ mod tests
   }
 
   /// NASA SP-8055 Eq. A-3 for a heavy structure at the frequency of the line,
-  /// note (8.9).
+  /// note (8.12).
   #[test]
   fn weak_coupling_gives_the_formula_of_sp_8055()
   {
@@ -930,7 +930,7 @@ mod tests
   }
 
   /// A rigid column on cavities surges by itself when the mass flow gain
-  /// factor exceeds `I / R + R_l C_b`.
+  /// factor exceeds `I / R + R_l C_b`, note (8.10).
   #[test]
   fn cavitation_surge_starts_at_its_closed_form()
   {

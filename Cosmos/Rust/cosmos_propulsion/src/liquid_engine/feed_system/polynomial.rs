@@ -274,7 +274,7 @@ mod tests
         (-0.1, 20.0)], 0),
       // far apart
       (vec![-1.0e-5, 3.0e4], vec![(1.0e-3, 0.02), (-0.5, 1.0e3)], 3),
-      // Routh's array in f64 loses this one
+      // many, close to the axis
       (vec![-1.0], (1..=14)
         .map(|k| (if k % 3 == 0 { 0.01 } else { -0.01 }, f64::from(k)))
         .collect(), 8),

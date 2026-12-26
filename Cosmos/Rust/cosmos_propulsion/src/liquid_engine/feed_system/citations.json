@@ -1,0 +1,179 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::feed_system",
+  "derivation": "documents/derivations/PropellantFeedSystem.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/006-6-liquid-propellant-rocket-engine-fundamentals.md",
+      "equations": [
+        "6-5",
+        "6-6",
+        "6-7"
+      ],
+      "printed_pages": "212-216",
+      "supports": "mass balance of a stored gas and its isothermal mass (stored_gas); what a pressurization system must do and what consumes pressurant (derivation, sections 3 and 6); test: Example 6-2, isothermal case. His isentropic case puts all gas at the end of the isentrope and needs 1.4 times the gas that the first law asks for (derivation, section 0)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/006-6-liquid-propellant-rocket-engine-fundamentals.md",
+      "printed_pages": "from 233, section 6.9",
+      "supports": "water hammer and the parts of a feed line (feed_line, line_dynamics)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/009-9-liquid-propellant-combustion-and-its-stability.md",
+      "printed_pages": "Fig. 9-3, before section 9.2 on p. 348",
+      "supports": "the pogo loop, its frequencies and the accumulator (pogo)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "equations": [
+        "10-15"
+      ],
+      "printed_pages": "378-387",
+      "supports": "net positive suction head of a tank with line loss and liquid column (feed_line)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0227.md",
+      "equations": [
+        "5.16",
+        "5.17"
+      ],
+      "printed_pages": "207",
+      "supports": "dynamic pressure in the line (feed_line)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0229.md",
+      "equations": [
+        "5.18"
+      ],
+      "printed_pages": "209",
+      "supports": "pressure loss of feed lines, 35 to 50 kPa: a target, not used in the code (derivation, section 0)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0231.md",
+      "equations": [
+        "5.24"
+      ],
+      "printed_pages": "211",
+      "supports": "pressure budget of a tank (feed_line)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0264.md",
+      "equations": [
+        "5.56",
+        "5.57"
+      ],
+      "printed_pages": "244",
+      "supports": "size of the line from its velocity (derivation, section 0)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0273.md",
+      "equations": [
+        "5.60"
+      ],
+      "printed_pages": "253",
+      "supports": "net positive suction head (feed_line)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0288.md",
+      "equations": [
+        "5.72"
+      ],
+      "printed_pages": "268",
+      "supports": "volume of a tank with its ullage (tank_shape)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0290.md",
+      "equations": [
+        "5.74",
+        "5.75"
+      ],
+      "printed_pages": "270",
+      "supports": "volume and wall of spherical tanks (tank_shape)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0291.md",
+      "equations": [
+        "5.78",
+        "5.79"
+      ],
+      "printed_pages": "271",
+      "supports": "volume and wall of cylindrical tanks (tank_shape)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0299.md",
+      "equations": [
+        "3.68",
+        "5.83"
+      ],
+      "printed_pages": "279",
+      "supports": "pressurant mass from an isentropic end state, which the first law contradicts (derivation, section 0)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0305.md",
+      "printed_pages": "285",
+      "supports": "test: tank pressures of the example stage (feed_line)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0308.md",
+      "equations": [
+        "5.86"
+      ],
+      "printed_pages": "288",
+      "supports": "the pressurant of the example stage, 2.4 times the adiabatic need (derivation, section 0)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0309.md",
+      "equations": [
+        "5.87",
+        "5.88"
+      ],
+      "printed_pages": "289",
+      "supports": "the same"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19710016604/downloads/19710016604.pdf",
+      "title": "Prevention of Coupled Structure-Propulsion Instability (Pogo), NASA SP-8055 (1970)",
+      "accessed": "2026-12-25",
+      "supports": "structure of the loop and damping gain margin, Eqs. 2 and 3 (pogo); test: line frequencies with an accumulator, Eq. 1, and neutral stability at coincidence, Eqs. A-1 to A-3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/20100026018/downloads/20100026018.pdf",
+      "title": "L. de Quay and B. K. Hodge, A History of Collapse Factor Modeling and Empirical Data for Cryogenic Propellant Tanks (2010)",
+      "accessed": "2026-12-25",
+      "supports": "definition of the collapse factor and the range of measured ones (expulsion)"
+    },
+    {
+      "url": "https://authors.library.caltech.edu/records/qpt20-2xw69/files/1755-1315_15_1_012001.pdf",
+      "title": "C. E. Brennen, A review of the dynamics of cavitating pumps (2012)",
+      "accessed": "2026-12-25",
+      "supports": "cavitation compliance and mass flow gain factor, with signs (pogo)"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Darcy_friction_factor_formulae",
+      "title": "Darcy friction factor formulae",
+      "accessed": "2026-12-25",
+      "supports": "constants of Churchill's friction factor (feed_line); test: Colebrook's equation. The laminar and rough limits are checked in the derivation, section 5"
+    },
+    {
+      "url": "http://www.coolprop.org/",
+      "title": "CoolProp 8.1.0, run locally",
+      "accessed": "2026-12-25",
+      "supports": "second virial coefficient of helium, its covolume (ullage_gas); test: compressibility and throttling of helium, saturation of oxygen, and an autogenous expulsion calculated a second time"
+    }
+  ]
+}
