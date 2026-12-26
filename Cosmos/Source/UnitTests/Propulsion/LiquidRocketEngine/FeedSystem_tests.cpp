@@ -277,6 +277,11 @@ TEST(FeedSystemTests, CommonBulkheadSplitsTheEnvelope)
   const TankShape<double> sized {TankShape<double>::with_capacity(
     above.capacity(), 4.5, -1.5, 2.5)};
   EXPECT_RELATIVE(sized.barrel_length(), 12.0, 1.0e-14);
+  EXPECT_RELATIVE(
+    TankShape<double>::with_capacity(envelope.capacity(), 4.5, 2.0, 2.5)
+      .barrel_length(),
+    21.0,
+    1.0e-14);
 }
 
 TEST(FeedSystemTests, ImpossibleTanksAreRefused)
@@ -869,6 +874,11 @@ TEST(FeedSystemTests, RegulatorClosesTheErrorExponentially)
     }
     last_error = error;
   }
+  // A run knows its extremes: the start, and the end that is closest to the
+  // set pressure.
+  const ExpulsionResult<double> run {expulsion.drain(start, 600.0, 1.0, 50)};
+  EXPECT_RELATIVE(run.lowest_pressure, 4.5e5, 1.0e-12);
+  EXPECT_EQ(run.highest_pressure, tank.condition(run.end.tank).pressure);
   const ExpulsionState<double> high {expulsion.start(
     tank.initial_state(6.0e4, 150.0, 5.5e5, 5.5e5), std::nullopt)};
   EXPECT_EQ(expulsion.rates(high, 10.0, 0.0).pressurant_supplied, 0.0);
@@ -1143,6 +1153,14 @@ TEST(FeedSystemTests, FrictionFollowsTheLawOfTheWall)
     EXPECT_NEAR(
       1.0 / std::sqrt(f), -2.0 * std::log10(height / (3.7 * 0.25)), 0.02);
   }
+  // A fitting takes its share of the dynamic pressure.
+  const FeedLine<double> bare {0.25, 40.0, 1.0e-4, 0.0, 0.0};
+  const FeedLine<double> fitted {0.25, 40.0, 1.0e-4, 2.5, 0.0};
+  const double flow {1000.0 * bare.area() * 5.0};
+  EXPECT_RELATIVE(
+    fitted.pressure_loss(thin, flow) - bare.pressure_loss(thin, flow),
+    2.5 * 0.5 * 1000.0 * 25.0,
+    1.0e-11);
   // The two branches meet at Re = 1.
   EXPECT_RELATIVE(
     darcy_friction_factor(1.0, 0.01),
@@ -1358,6 +1376,12 @@ TEST(FeedSystemTests, TransientEndsInTheSteadyFlowOfTheFeedLine)
   const Outlet::Orifice orifice {4.0e-4, 1.0e5};
   LineTransient<double> line {LineTransient<double>::steady(
     pipe, liquid, 900.0, 10, 4.0e5, 15.0, 10.0)};
+  // The steady line begins and ends as the slow one does.
+  EXPECT_EQ(line.pressure().front(), 4.0e5);
+  EXPECT_RELATIVE(
+    line.pressure().back(),
+    pipe.pump_inlet(liquid, 4.0e5, {0.0, 15.0, 10.0, 0.0}).total_pressure,
+    1.0e-14);
   for (int k {0}; k < 6000; ++k)
   {
     line.step(4.0e5, 15.0, orifice);
@@ -1923,6 +1947,28 @@ TEST(FeedSystemTests, UncoupledModeNeedsNoDamping)
   EXPECT_FALSE(c.loop().critical_thrust_factor());
 }
 
+/// SP-8055 Eq. 2: twice the damping that is needed is 6 decibels. An engine
+/// that pushes the other way has a boundary of its own, not minus the first.
+TEST(FeedSystemTests, MarginsAreThoseOfTheVehicle)
+{
+  Case c {invented_case()};
+  c.accumulator = Accumulator<double> {3.0e-5, 5.0, 300.0};
+  c.mode.damping_ratio = 2.0 * c.loop().neutral_damping().damping_ratio;
+  EXPECT_NEAR(c.loop().damping_gain_margin(), 6.020599913279624, 1.0e-9);
+  const std::optional<double> forward {c.loop().critical_thrust_factor()};
+  ASSERT_TRUE(forward);
+  EXPECT_GT(*forward, 1.0);
+  c.mode.thrust_displacement = -c.mode.thrust_displacement;
+  const std::optional<double> backward {c.loop().critical_thrust_factor()};
+  ASSERT_TRUE(backward);
+  EXPECT_GT(*backward, *forward);
+  const double thrust {c.engine.thrust_per_chamber_pressure};
+  c.engine.thrust_per_chamber_pressure = thrust * *backward * 0.999;
+  EXPECT_EQ(c.loop().unstable_root_count(), 0U);
+  c.engine.thrust_per_chamber_pressure = thrust * *backward * 1.001;
+  EXPECT_EQ(c.loop().unstable_root_count(), 2U);
+}
+
 /// The least modal mass is where the highest coefficient of the characteristic
 /// polynomial, which is linear in the mass, changes its sign.
 TEST(FeedSystemTests, ModalMassMustCarryTheLiquid)
@@ -1975,7 +2021,7 @@ TEST(FeedSystemTests, ImpossibleLoopsAreRefused)
   surging.inlet.mass_flow_gain_factor = 2.0e-2;
   EXPECT_THROW(surging.loop().neutral_damping(), Error::FeedSystemUnstable);
   Case creeping {invented_case()};
-  creeping.mode.damping_ratio = 1.2;
+  creeping.mode.damping_ratio = 1.0;
   EXPECT_NO_THROW(creeping.loop().neutral_damping());
   EXPECT_THROW(creeping.loop().structural_root(), Error::InvalidArgument);
 }
