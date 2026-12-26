@@ -5,6 +5,9 @@
 //! module does not hide in its test. The vehicles are invented round numbers of
 //! the size of a large reusable rocket. They describe no real vehicle.
 
+use super::belly_flop::{
+  belly_flop_guidance, straight_fall_miss, BellyFlopGuidance,
+  BellyFlopMemory};
 use super::landing_burn::{
   landing_ignition, predict_landing_burn, BurnPrediction, LandingBurn};
 use super::landing_guidance::{
@@ -313,6 +316,9 @@ pub struct LandingCase
   pub guidance: LandingGuidance<f64>,
   /// m, given to the ignition rule.
   pub altitude_margin: f64,
+  /// Steers the fall when it is there, with the fastest turn of the body in
+  /// rad/s meanwhile. Otherwise the nose stays where it is.
+  pub glide: Option<(BellyFlopGuidance<f64>, f64)>,
   /// m^2, across and along the body, before and after ignition.
   pub falling_areas: [f64; 2],
   pub burning_areas: [f64; 2],
@@ -412,6 +418,7 @@ impl LandingCase
   {
     let (burn, world) = (&self.burn, &self.world);
     let mut body = body;
+    let mut memory: Option<BellyFlopMemory<f64>> = None;
     for _ in 0..20000
     {
       let navigation = body.navigation(world);
@@ -427,6 +434,17 @@ impl LandingCase
         self.altitude_margin)
       {
         return Some((body, prediction));
+      }
+      if let Some((law, rate)) = &self.glide
+      {
+        let miss = straight_fall_miss(
+          burn, &world.planet, &world.atmosphere, &self.site, &navigation);
+        let known = memory.unwrap_or(
+          BellyFlopMemory::new(&navigation, &relative.up));
+        let (command, next) =
+          belly_flop_guidance(law, &relative, &navigation, &miss, &known);
+        memory = Some(next);
+        body.turn_toward(&command.quaternion, *rate, self.step);
       }
       let (nose, areas) = (body.nose(), self.falling_areas);
       body.advance(

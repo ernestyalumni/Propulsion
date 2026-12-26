@@ -2,6 +2,7 @@
 //!
 //! The vehicles are invented round numbers; none of them describes a real one.
 
+use super::belly_flop::BellyFlopGuidance;
 use super::crossflow_drag::CrossflowDrag;
 use super::divert_reach::{divert_reach, horizontal_authority};
 use super::landing_burn::LandingBurn;
@@ -29,6 +30,7 @@ fn booster() -> LandingCase
       CrossflowDrag::new(700.0, 70.0).unwrap(), 40.0, 2.0).unwrap(),
     guidance: LandingGuidance::new(0.35, 0.03, 0.15, 1.5, 0.5).unwrap(),
     altitude_margin: 10.0,
+    glide: None,
     falling_areas: [700.0, 70.0],
     burning_areas: [700.0, 40.0],
     thrust_error: 0.0,
@@ -54,6 +56,7 @@ fn ship() -> LandingCase
       CrossflowDrag::new(550.0, 60.0).unwrap(), 0.0, 1.5).unwrap(),
     guidance: LandingGuidance::new(0.35, 0.03, 0.2, 1.0, 0.3).unwrap(),
     altitude_margin: 10.0,
+    glide: None,
     falling_areas: [550.0, 60.0],
     burning_areas: [550.0, 30.0],
     thrust_error: 0.0,
@@ -79,6 +82,7 @@ fn mars_ship() -> LandingCase
       CrossflowDrag::new(600.0, 100.0).unwrap(), 0.0, 2.0).unwrap(),
     guidance: LandingGuidance::new(1.4, 0.03, 0.2, 1.5, 0.5).unwrap(),
     altitude_margin: 60.0,
+    glide: None,
     falling_areas: [600.0, 100.0],
     burning_areas: [100.0, 10.0],
     thrust_error: 0.0,
@@ -233,6 +237,7 @@ fn vacuum_lander(first_throttle: f64) -> LandingCase
       CrossflowDrag::new(0.0, 0.0).unwrap(), 0.0, 1.0).unwrap(),
     guidance: LandingGuidance::new(0.5, 0.03, 0.2, 1.0, 0.5).unwrap(),
     altitude_margin: 5.0,
+    glide: None,
     falling_areas: [0.0; 2],
     burning_areas: [0.0; 2],
     thrust_error: 0.0,
@@ -386,4 +391,31 @@ fn a_burn_that_begins_too_late_brakes_as_hard_as_it_can()
   assert!(end.height <= 0.0 && end.tilt < 0.05);
   assert!(end.descent_speed > 20.0 && end.descent_speed < 250.0, "{end:?}");
   assert!(end.was_limited && !end.was_cut_off);
+}
+
+#[test]
+fn a_ship_comes_down_on_its_belly_and_lands_on_the_site()
+{
+  // The whole way from 3.5 km: up to 200 m aside, 5 m/s of sideways speed,
+  // 8 m/s of wind from any side, the nose in any direction, and a body that
+  // turns with 0.15 rad/s while it falls. The fall removes the miss, the
+  // burn the rest.
+  let mut dice = Dice(4);
+  let mut case = ship();
+  case.step = 0.1;
+  case.glide =
+    Some((BellyFlopGuidance::new(0.3, 3.0, 0.02).unwrap(), 0.15));
+  let mut worst = Worst::default();
+  for _ in 0..8
+  {
+    case.world.wind = [8.0 * dice.roll(), 8.0 * dice.roll()];
+    case.thrust_error = 0.03 * dice.roll();
+    let heading = 3.1 * dice.roll();
+    let body = case.start(
+      [200.0 * dice.roll(), 200.0 * dice.roll(), 3500.0],
+      [5.0 * dice.roll(), 5.0 * dice.roll(), -75.0], 1.3e5,
+      [heading.cos(), heading.sin(), 0.0]);
+    worst.take(&case.fly(body));
+  }
+  assert!(worst.stays_below([0.1, 0.1, 2.0, 0.1, 0.04]), "{worst:.2?}");
 }
