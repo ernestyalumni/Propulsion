@@ -460,9 +460,9 @@ pub struct BoosterReturnConfiguration<T: RealField>
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlightMonitor<T>
 {
-  /// rad, of any engine from its axis.
+  /// rad, of any engine about either of its two axes.
   pub gimbal_angle: T,
-  /// rad/s, of any engine.
+  /// rad/s, of any engine about either axis.
   pub gimbal_rate: T,
   /// m, of any slosh mass from the axis of its tank.
   pub slosh_displacement: T,
@@ -474,8 +474,10 @@ pub struct FlightMonitor<T>
   pub attitude_error: T,
   /// rad/s.
   pub angular_rate: T,
-  /// rad, between the air-relative velocity and the body axis, either way.
-  pub angle_of_attack: T,
+  /// Pa rad, dynamic pressure times the angle between the air-relative
+  /// velocity and the body axis, either way: what loads a slender body across.
+  /// The angle alone means nothing at the end, where the vehicle stands still.
+  pub pressure_angle: T,
   /// W/m^2, cold wall, at a hemisphere of the nose radius: an upper bound for
   /// a flat face.
   pub heat_flux: T,
@@ -495,7 +497,7 @@ impl<T: RealField> FlightMonitor<T>
       fin_deflection: zero,
       attitude_error: zero,
       angular_rate: zero,
-      angle_of_attack: zero,
+      pressure_angle: zero,
       heat_flux: zero,
     }
   }
@@ -716,6 +718,10 @@ pub fn tail_first_drag_area<T: RealField, const N: usize>(
   exit_area: T) -> Option<T>
 {
   let aerodynamics = vehicle.aerodynamics.as_ref()?;
+  if !(thrust >= T::zero()) || !(exit_area >= T::zero())
+  {
+    return None;
+  }
   let mut environment =
     AerodynamicEnvironment::with_insulated_wall(*air, speed);
   environment.wall_temperature = environment.wall_temperature
@@ -1042,10 +1048,11 @@ impl<'a, T: RealField, const N: usize> BoosterReturn<'a, T, N>
     {
       if installed.actuator.is_some()
       {
-        let angle = (gimbal.pitch * gimbal.pitch + gimbal.yaw * gimbal.yaw)
-          .square_root();
-        let rate = (gimbal.pitch_rate * gimbal.pitch_rate
-          + gimbal.yaw_rate * gimbal.yaw_rate).square_root();
+        // The stops and the rate limit act on each axis by itself.
+        let angle = gimbal.pitch.absolute_value()
+          .maximum(gimbal.yaw.absolute_value());
+        let rate = gimbal.pitch_rate.absolute_value()
+          .maximum(gimbal.yaw_rate.absolute_value());
         monitor.gimbal_angle = monitor.gimbal_angle.maximum(angle);
         monitor.gimbal_rate = monitor.gimbal_rate.maximum(rate);
       }
@@ -1082,8 +1089,9 @@ impl<'a, T: RealField, const N: usize> BoosterReturn<'a, T, N>
       let along = dot(&axis, &navigation.air_relative_velocity) / airspeed;
       let across = norm(&cross(&axis, &navigation.air_relative_velocity))
         / airspeed;
-      monitor.angle_of_attack = monitor.angle_of_attack
-        .maximum(across.arctangent_2(along.absolute_value()));
+      monitor.pressure_angle = monitor.pressure_angle.maximum(
+        navigation.dynamic_pressure
+          * across.arctangent_2(along.absolute_value()));
       let density = T::from_f64(2.0) * navigation.dynamic_pressure
         / (airspeed * airspeed);
       monitor.heat_flux = monitor.heat_flux.maximum(
@@ -2127,8 +2135,8 @@ mod tests
       // ESTIMATES of the vehicle data: 15 degrees, 20 degrees per second on
       // each axis, fins to 45 degrees.
       assert!(monitor.gimbal_angle < 0.3 * actuator.angle_limit(), "{name}");
-      assert!(monitor.gimbal_rate
-        <= 2.0_f64.sqrt() * actuator.rate_limit() * (1.0 + 1.0e-9), "{name}");
+      assert!(monitor.gimbal_rate <= actuator.rate_limit() * (1.0 + 1.0e-9),
+        "{name}");
       assert!(monitor.fin_deflection < 0.1 * fin_stop, "{name}");
       assert!(monitor.slosh_displacement < 0.7 * slosh_limit(&propellant),
         "{name}");
@@ -2191,10 +2199,10 @@ mod tests
         let mass = mass_properties(vehicle, 1.0, &state.propellant);
         let center = scale(
           &mass.integrals.first_moment, 1.0 / mass.integrals.mass);
-        // Equation (7.3): mass that leaves through the exits of a turning
-        // vehicle, and comes from where the tanks drain.
-        let mut exits = [0.0; 3];
-        let mut flow = 0.0;
+        // Equation (7.3): mass leaves through the exits of a turning vehicle,
+        // and the stream from the tanks to the exits turns with it.
+        let mut stream = [0.0; 3];
+        let mut left_behind = [0.0; 3];
         for (i, installed) in vehicle.engines.iter().enumerate()
         {
           let rate = engine_output(
@@ -2203,20 +2211,27 @@ mod tests
           let section = &vehicle.engine_sections[installed.section];
           let exit = [section.section.station - installed.exit_distance,
             installed.lateral_position[0], installed.lateral_position[1]];
-          exits = add_scaled(&exits, rate, &exit);
-          flow += rate;
+          stream = add_scaled(&stream, rate, &exit);
+          left_behind =
+            add_scaled(&left_behind, rate, &subtract(&exit, &center));
+          // What the drain does to the first moment: a kilogram less in a tank.
+          let ratio = installed.engine.mixture_ratio;
+          let feed = installed.landing_feed;
+          for (tank, share) in [(feed.oxidizer_tank, ratio / (1.0 + ratio)),
+            (feed.fuel_tank, 1.0 / (1.0 + ratio))]
+          {
+            let mut less = state.propellant;
+            less[tank] -= 1.0;
+            let change = subtract(
+              &mass_properties(vehicle, 1.0, &less).integrals.first_moment,
+              &mass.integrals.first_moment);
+            stream = add_scaled(&stream, share * rate, &change);
+          }
         }
-        let lever = if flow > 0.0
-        {
-          subtract(&scale(&exits, 1.0 / flow), &center)
-        }
-        else
-        {
-          [0.0; 3]
-        };
         let carried = scale(
-          &cross(&state.motion.angular_velocity, &lever),
-          -flow / sample.mass);
+          &cross(
+            &state.motion.angular_velocity, &add(&stream, &left_behind)),
+          -1.0 / sample.mass);
         add(
           &matrix_vector_product(
             &rotation, &add(&sample.specific_force, &carried)),
@@ -2286,9 +2301,21 @@ mod tests
         let (pitch, yaw) = (state.gimbal[i].pitch, state.gimbal[i].yaw);
         let direction =
           [pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), -pitch.sin()];
+        // The mount moves and turns with the bent structure: (0, v, w) and
+        // the small rotation (0, -w', v').
+        let (mut moved, mut tilt) = ([0.0; 3], [0.0; 3]);
+        for (j, eta) in
+          state.motion.generalized_displacement.iter().enumerate()
+        {
+          moved[1] += section.section.lateral_y[j] * eta;
+          moved[2] += section.section.lateral_z[j] * eta;
+          tilt[1] -= section.section.slope_z[j] * eta;
+          tilt[2] += section.section.slope_y[j] * eta;
+        }
+        let direction = add(&direction, &cross(&tilt, &direction));
         total = add_scaled(
           &total, output.thrust,
-          &cross(&subtract(&point, &center), &direction));
+          &cross(&subtract(&add(&point, &moved), &center), &direction));
         let exit = subtract(
           &[point[0] - installed.exit_distance, point[1], point[2]], &center);
         total = add_scaled(
@@ -2573,7 +2600,8 @@ mod tests
       assert!(draw.flight.is_valid(33));
     }
     // 22000 numbers: some reach the bound of three, none passes it.
-    assert_eq!(greatest, LARGEST_DEVIATION);
+    // The division by the deviation rounds.
+    close(greatest, LARGEST_DEVIATION, 1.0e-14);
     // A dispersed start is where its draw puts it.
     let mission = mission();
     let (nominal, moved) =
