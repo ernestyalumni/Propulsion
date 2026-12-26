@@ -94,10 +94,11 @@ class SolutionPath
     /// \throws CycleError<Field>::PowerLimit if it lies above the maximum.
     EngineState<Field> follow_to(const Field target) const
     {
+      const Goal goal {Goal::Kind::ChamberPressure, target};
       Path path {};
       try
       {
-        path = walk(Goal {Goal::Kind::ChamberPressure, target});
+        path = walk(goal);
       }
       catch (const typename Error::DataEndBelowLimit& error)
       {
@@ -124,6 +125,7 @@ class SolutionPath
           });
         points.push_back(summit.point);
       }
+      split_at_corner(points, goal);
       // The first point of the path may be the target.
       const Point nearest {points.size() > 1 ?
         between_last_two(
@@ -147,12 +149,14 @@ class SolutionPath
       const Field allowed {positive(
         "highest discharge pressure",
         *highest_discharge_pressure)};
-      Path path {walk(Goal {Goal::Kind::DischargePressure, allowed})};
+      const Goal goal {Goal::Kind::DischargePressure, allowed};
+      Path path {walk(goal)};
       if (path.points.back().discharge_pressure() < allowed ||
         path.points.size() < 2)
       {
         return limit(path);
       }
+      split_at_corner(path.points, goal);
       // The discharge pressure rises along the whole path. If the maximum
       // comes first, it is the limit.
       const Point point {between_last_two(
@@ -600,6 +604,37 @@ class SolutionPath
       // The path runs the other way.
       return Corner {
         point, other_drive, *of_own.value < zero, *of_shared.value > zero};
+    }
+
+    /// Puts a corner between the last two points among them, or in place of the
+    /// last one if the goal is reached there already. A search between the last
+    /// two then stays on one side of it.
+    void split_at_corner(std::vector<Point>& points, const Goal& goal) const
+    {
+      if (points.size() < 2)
+      {
+        return;
+      }
+      const Point& last {points.back()};
+      const Point& before {points[points.size() - 2]};
+      if (equations_.loads(before.unknowns) == equations_.loads(last.unknowns))
+      {
+        return;
+      }
+      const std::optional<Corner> corner {
+        corner_behind(before, last.s - before.s)};
+      if (!corner)
+      {
+        return;
+      }
+      if (goal.is_reached(corner->point))
+      {
+        points.back() = corner->point;
+      }
+      else
+      {
+        points.insert(points.end() - 1, corner->point);
+      }
     }
 
     /// The path from its entry to the first point behind the maximum, which it

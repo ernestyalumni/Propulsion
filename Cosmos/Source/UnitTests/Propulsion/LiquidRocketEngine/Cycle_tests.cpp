@@ -802,6 +802,44 @@ TEST_F(EngineCycles, FullFlowLimitSeparatesBalanceFromNone)
   }
 }
 
+TEST_F(EngineCycles, WeaklyCoupledShaftsShareOneLimitAcrossACorner)
+{
+  // The oxidizer-rich turbine alone limits these engines. Whether its burner
+  // or the other one sets the pressure behind the fuel pump changes the load
+  // of the other shaft only, so its corner must not show in the highest
+  // chamber pressure: second differences over a kelvin stay small.
+  Specification given {methane_engine(FullFlow<double> {816.0, 1000.0})};
+  given.efficiencies = Efficiencies<double> {0.5, 0.5, 0.5, 0.5, 0.5};
+  given.mixture_ratio = 3.6;
+  using Loss = PressureLoss<double>;
+  given.pressure_losses = PressureLosses<double> {
+    Loss {0.02, 5.0e4}, Loss::proportional(0.12), Loss::proportional(0.12),
+    Loss::proportional(0.2), Loss::proportional(0.1), 1.0};
+  given.jacket_heat = JacketHeat<double> {6.0e4, 3.0e7};
+  std::vector<double> highest {};
+  std::vector<double> ratio {};
+  for (const double temperature : {815.0, 816.0, 817.0, 818.0, 819.0})
+  {
+    given.cycle = FullFlow<double> {temperature, 1000.0};
+    const ChamberPressureLimit<double> limit {
+      highest_chamber_pressure(Engine<double> {given})};
+    ASSERT_TRUE(limit.drive);
+    EXPECT_EQ(*limit.drive, Drive::OxidizerRich);
+    highest.push_back(limit.chamber_pressure);
+    ratio.push_back(limit.state.oxidizer_rich->inlet.pressure /
+      limit.state.fuel_rich->inlet.pressure);
+  }
+  // Losses of 12 % in the jacket: the corner is close to a ratio of 1.12.
+  EXPECT_GT(ratio.front(), 1.121);
+  EXPECT_LT(ratio.back(), 1.10);
+  const double slope {(highest.back() - highest.front()) / 4.0};
+  for (std::size_t k {1}; k + 1 < highest.size(); ++k)
+  {
+    const double second {highest[k + 1] - 2.0 * highest[k] + highest[k - 1]};
+    EXPECT_LT(std::abs(second), 0.1 * slope) << k;
+  }
+}
+
 TEST_F(EngineCycles, CyclesWithoutALimitSaySo)
 {
   EXPECT_THROW(

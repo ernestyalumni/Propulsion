@@ -776,6 +776,49 @@ fn a_limit_beside_a_corner_is_found()
 }
 
 #[test]
+fn a_balance_between_a_corner_and_the_limit_is_found()
+{
+  // From a random search: 1e-4 below the limit the way to the chamber pressure
+  // led across the corner, where `s` turns back.
+  let materials = Materials::new();
+  let mut given = materials.methane_engine(Cycle::FullFlow {
+    oxidizer_rich_temperature: 872.9,
+    fuel_rich_temperature: 1036.288_745_226_106_8 });
+  given.mixture_ratio = 2.672_894_703_258_108_1;
+  given.efficiencies = Efficiencies {
+    oxidizer_pump: 0.552_460_402_942_214_88,
+    fuel_pump: 0.496_553_682_067_521_65,
+    kick_pump: 0.522,
+    oxidizer_rich_turbine: 0.430_954_270_606_891_51,
+    fuel_rich_turbine: 0.426_547_248_929_907_75,
+  };
+  given.pressure_losses.jacket =
+    PressureLoss::proportional(0.064_006_136_892_690_441);
+  given.pressure_losses.preburner_injector =
+    PressureLoss::proportional(0.236_692_287_531_180_1);
+  for temperature in [872.8, 872.9, 873.0, 873.1]
+  {
+    given.cycle = Cycle::FullFlow {
+      oxidizer_rich_temperature: temperature,
+      fuel_rich_temperature: 1036.288_745_226_106_8 };
+    let engine = engine(given);
+    let highest =
+      highest_chamber_pressure(&engine, None).unwrap().chamber_pressure;
+    let mut last = 0.0_f64;
+    for share in [0.99, 0.999, 0.9999, 0.99999]
+    {
+      let state = design_balance(&engine, share * highest).unwrap();
+      let sum: f64 =
+        state.turbines().map(|turbine| turbine.pressure_ratio().ln()).sum();
+      assert!(sum > last, "{temperature} {share}");
+      assert!(
+        state.turbines().all(|turbine| turbine.surplus().abs() < 1.0e-8));
+      last = sum;
+    }
+  }
+}
+
+#[test]
 fn the_balance_is_the_one_of_the_lower_pressures()
 {
   // Close to the limit of poor machines Newton's method goes from the estimate

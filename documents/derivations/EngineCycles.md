@@ -423,6 +423,21 @@ corner is reported, otherwise the maximum shortly before. Behind the corner p_c 
 above that. The fuel-rich shaft alone then bounds p_c, but for the weak coupling through the mixture
 ratios: at 701 K two maxima, before and behind the corner, differ by 5·10⁻⁵ of p_c.
 
+*Beside a corner.* The corner need not be the maximum, but it still divides the search. On
+each side of it another smooth system holds: the demands are named once and kept. Continued
+past the corner that system is no longer the engine, and its curve can end
+there. Both sides to which p_c rises are therefore searched, each between the corner and the points of
+the walk on its side with its own system, and the higher maximum counts. Corners that are
+reached from the side on which each burner sets its own demand are included. There the oxygen-rich burner can begin
+to set the pressure behind the fuel pump: that adds no load to the oxygen-rich turbine, which limits
+p_c in this case, so the maximum lies beside such a corner. With efficiencies 0.5, r = 3.6 and 1000 K
+in the fuel-rich gas the ratio of the burner pressures at the limit is 1.1229 at 816 K, 1.1215 at 817 K
+and 1.109 at 818 K, with the corner near 1.12, while p_c rises evenly, from 171.73 to 171.98 and
+172.24 bar.
+
+The searches for a given p_c and for a bound on the pumps are divided in the same way: a corner
+between the two points that enclose the goal becomes a point of its own.
+
 *A given chamber pressure* below the maximum is found with Brent's method in s between the last
 point below it and the first above it, or the maximum, then solved again at that p_c.
 
@@ -713,7 +728,8 @@ refuses. T is the scalar type.
   is halved, down to 1/64 of a full one, and stays short; with the shortest step the path ends in the
   corner if there is one. At most 60 steps. Every later solution starts on the straight line
   between the points around it. Differences for (7.5) are central with 10⁻⁵, with the demands of the middle
-  point; Brent in s to 10⁻⁵ between the last point and the third last. If a pump reaches the bound
+  point; Brent in s to 10⁻⁵ between the last point and the third last, or on each side of a
+  corner between them. If a pump reaches the bound
   before the maximum, Brent in s to 10⁻¹⁰ finds where. Data that end before are `DataEndBelowLimit`
   with the pressure reached.
 - `fixed_hardware`: `FixedHardware::new(engine, state, HardwareModel {turbine_stage,

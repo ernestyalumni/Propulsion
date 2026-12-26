@@ -641,13 +641,44 @@ fn maximum<T: RealField>(
   Ok((point, drive))
 }
 
+/// Puts a corner between the last two points among them, or in place of the
+/// last one if the goal is reached there already. A search between the last two
+/// then stays on one side of it.
+fn split_at_corner<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, points: &mut Vec<PathPoint<T>>,
+  goal: &Goal<T>)
+{
+  let end = points.len() - 1;
+  if end == 0
+  {
+    return;
+  }
+  let (before, last) = (&points[end - 1], &points[end]);
+  if equations.loads(&before.unknowns) == equations.loads(&last.unknowns)
+  {
+    return;
+  }
+  if let Some(corner) = corner_behind(equations, before, last.s - before.s)
+  {
+    if goal.is_reached(&corner.point)
+    {
+      points[end] = corner.point;
+    }
+    else
+    {
+      points.insert(end, corner.point);
+    }
+  }
+}
+
 /// The balance at `target`, Pa, reached along the path, or `PowerLimit`.
 pub(super) fn follow_to<T: RealField>(
   equations: &DesignEquations<'_, '_, T>, target: T)
   -> Result<EngineState<T>, CycleError<T>>
 {
   let count = equations.unknown_count();
-  let mut path = match walk(equations, &Goal::ChamberPressure(target))
+  let goal = Goal::ChamberPressure(target);
+  let mut path = match walk(equations, &goal)
   {
     // below the target the data ended: that is the reason there is no answer
     Err(CycleError::DataEndBelowLimit { cause, .. }) => return Err(*cause),
@@ -668,6 +699,7 @@ pub(super) fn follow_to<T: RealField>(
     path.points.retain(|point| point.s < summit.s);
     path.points.push(summit);
   }
+  split_at_corner(equations, &mut path.points, &goal);
   let points = &path.points;
   let last = &points[points.len() - 1];
   // the first point of the path may be the target
@@ -715,7 +747,7 @@ pub fn highest_chamber_pressure<T: RealField>(
       positive("highest discharge pressure", pressure)?),
     None => Goal::None,
   };
-  let whole = walk(&equations, &goal)?;
+  let mut whole = walk(&equations, &goal)?;
   let limit = |path: &Path<T>| maximum(&equations, path)
     .map(|(summit, drive)| ChamberPressureLimit {
       chamber_pressure: summit.chamber_pressure(),
@@ -726,12 +758,14 @@ pub fn highest_chamber_pressure<T: RealField>(
   {
     return limit(&whole);
   };
-  let path = &whole.points;
-  let last = &path[path.len() - 1];
-  if last.discharge_pressure() < allowed || path.len() < 2
+  let end = whole.points.len() - 1;
+  if whole.points[end].discharge_pressure() < allowed || end == 0
   {
     return limit(&whole);
   }
+  split_at_corner(&equations, &mut whole.points, &goal);
+  let path = &whole.points;
+  let last = &path[path.len() - 1];
   // The discharge pressure rises along the whole path. If the maximum comes
   // first, it is the limit.
   let before = &path[path.len() - 2];
