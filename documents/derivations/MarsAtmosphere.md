@@ -88,6 +88,10 @@ departs from this spheroid by −1185 to +924 m (separate script). That is the
 error of an altitude computed from a position without a map of the areoid: up to
 11 % of density.
 
+`Planet::mars()` without `with_level_flattening()` has the ellipsoid of the
+mapped figure instead, whose poles are 2.2 km lower. An altitude from it is right
+at the equator and 2.2 km too great at a pole, a fifth of the density there.
+
 Every altitude below that is called z_a is from a source. The code subtracts
 190 m from it once, where the data enter. COSPAR counts from an ellipsoid on
 which the pressure was 6.1 mbar, `z_a = z_COSPAR - 2.08 km` (an estimate from
@@ -115,11 +119,11 @@ SK77 used 43.49 for the Vikings. The three vibrations of CO2 are at 667 (twice),
 `x = 0.951/0.99849`. The vibrations of N2, O2 and CO are left out: below 300 K
 they hold less than 1e-4 of the heat capacity.
 
-| T, K | gamma, here | gamma from CoolProp 8.1.0 |
+| T, K | gamma, measured | gamma from CoolProp 8.1.0 |
 |---|---|---|
-| 139 | 1.38876 | 1.38874 |
-| 200 | 1.35032 | 1.35032 |
-| 300 | 1.29295 | 1.29313 |
+| 139 | 1.38879 | 1.38874 |
+| 200 | 1.35037 | 1.35032 |
+| 300 | 1.29308 | 1.29313 |
 
 (CoolProp: ideal-gas heat capacities of the five gases, weighted by mole
 fraction.)
@@ -196,8 +200,9 @@ Over the 22 levels the root mean square is 1.11 % and the worst 2.05 %.
 **The residual is a slope, and gravity explains it.** With
 `g0 = GM/R_m² = 3.72787 m/s²`, `r0 = R_m = 3 389 500 m`, the attraction without
 rotation, the same temperatures reproduce the 22 densities to 0.24 % (worst
-0.44 %). COSPAR's table is in balance with a gravity that leaves out the turning
-of the planet. The library keeps its own gravity, because a column that does not
+0.44 %). A scan of g0 in steps of 0.01 m/s² has its least residual at 3.73
+(separate script). COSPAR's table is in balance with a gravity that leaves out
+the turning of the planet. The library keeps its own gravity, because a column that does not
 balance in the simulator's gravity would be wrong there, and accepts 2 % at 100
 km, where the density of one day scatters by 60 %.
 
@@ -240,8 +245,11 @@ the homopause M goes linearly in z from M0 to that of the mixture there.
 The fit is least squares on ln n of the 51 densities of CO2, N2, O and Ar that
 F22 gives from 180 to 275 km as `n0 + n1/r² + n2 F10.7/r²`, at the mean of 1/r²
 over the orbit and F10.7 = 100: the day side, the Sun 60° from the zenith. The
-residual is 13 % rms per species. The mass density of the four gases is
-reproduced to 5 % rms, 9 % at worst.
+residual is 13 % rms per species. The mass density of the gases that F22 lists,
+argon only below 200 km, is reproduced to 9 % from 182 to 243 km. Oxygen alone
+is worse: 32 % low at 182 km and 25 % high at 242 km. What F22 does not list, CO,
+O2, helium and argon above 200 km, is 4 % of the model's density at 182 km and
+12 % at 242 km.
 
 Checks that did not enter: 211.8 K at 165 km, where S18 finds 216 K over 150 to
 180 km; a mean gradient from 110 to 150 km of 1.5 K/km, where S18 finds 1.3 to
@@ -657,16 +665,17 @@ entered the reference or the season.
 | 80 | 0.71 | 2.16 | 1.55 | 0.83 | 0.83 | 1.87 |
 | 100 | 0.38 | 2.61 | 1.30 | 1.10 | 0.54 | 1.63 |
 
-Below 30 km, where a vehicle slows down, the six lie within 17 %. Curiosity stays
+From 10 to 30 km, where a vehicle slows down, the six lie within 15 %. Curiosity stays
 within 7 % from 12 to 50 km.
 
 *Dust.* The three entries of the dusty season are denser aloft. With D = 1 the
-root mean square of ln(measured/model) from 20 to 100 km falls from 0.61 to 0.09
-for Spirit and from 0.39 to 0.17 for InSight. For Opportunity, three weeks after
-Spirit, it rises from 0.26 to 0.35: D is near 0.5 there. For Spirit the model
-with D = 1 is within 16 % at every altitude from 20 to 100 km and its mean
-temperature from 20 to 70 km within 2 K, though the warming was measured in
-another storm six years before. That is the strongest evidence for section 5.2.
+root mean square of ln(measured/model), every 5 km from 20 to 100 km, falls from
+0.61 to 0.09 for Spirit and from 0.39 to 0.17 for InSight. For Opportunity,
+three weeks after Spirit, it rises from 0.26 to 0.35: D is near 0.5 there. For
+Spirit the model with D = 1 is within 16 % at every altitude from 20 to 100 km,
+and its mean temperature from 20 to 70 km is 2.2 K too low, though the warming
+was measured in another storm six years before. That is the strongest evidence
+for section 5.2.
 
 InSight's mean design density reads 1.0e-6 kg/m³ near 91 km (K20 Fig. 7a). The
 column has 4.8e-7 there with D = 0 and 1.10e-6 with D = 1.
@@ -725,7 +734,7 @@ times less than at sea level. Pressure scale height `R T/(M g0)` 11.0 km against
 3. Every field is continuous at every base, node and joint, for several seasons
    and dusts.
 4. The 22 densities of COSPAR: 1.11 % rms, 2.05 % at worst. With the attraction
-   alone, 0.25 % rms: the explanation of section 3.3.
+   alone, 0.24 % rms: the explanation of section 3.3.
 5. The level surface through 3 396 000 m lies 190 m under that through 3 396 190
    m at the equator and at the poles.
 6. A season only scales: at two values of Ls with the same dust, p and rho have
@@ -782,7 +791,7 @@ MarsSeason::new(Ls, D)                          Ls in [0, 2 pi], D in [0, 2]
 insight_design_wind(k east, k north)            WindProfile, section 6
 DensityUncertainty::new(altitudes, l, s)        any planet
   .long_deviation(z)  .short_deviation(z)
-mars_density_uncertainty(YearRound or Seasonal) section 8.2
+mars_density_uncertainty(Reference or Season)  section 8.2
 kennedy_density_uncertainty()                   section 8.3
 DensityDispersion::none(), ::sample(stream)     section 8.1
   .long_part()  .short_part(z)
@@ -795,3 +804,38 @@ builds its atmosphere and its uncertainty once on the host. Both are plain data.
 In a kernel a flight samples a dispersion of 66 numbers, reads the state of the
 air, multiplies density, pressure and dynamic pressure by the factor at its
 altitude, and divides the mean free path by it.
+
+## 14. Check values
+
+Measured, and equal to 1e-14 to the separate script of sections 3 and 5. All in
+double precision. z_a is above the areoid; the functions take z_a − 190 m.
+
+| Column | z_a, m | T, K | p, Pa | rho, kg/m³ |
+|---|---|---|---|---|
+| reference | −8 000 | 214 | 1076.5 | 0.02631028453 |
+| reference | 0 | 213.5836406 | 519.2480765 | 0.01271546349 |
+| reference | 37 920 | 162.4 | 10.50377829 | 3.382866077e-4 |
+| reference | 100 000 | 139 | 3.276225778e-3 | 1.232776386e-7 |
+| reference | 123 456 | 164.6752 | 1.779342594e-4 | 5.620015464e-9 |
+| reference | 399 000 | 249.39 | 9.14916144e-10 | 3.881527457e-15 |
+| Ls 97°, D = 0 | −3 624 | 214 | 766.304344 | 0.01872892274 |
+| Ls 97°, D = 0 | 61 000 | 142.7494891 | 0.6242310015 | 2.287157408e-5 |
+| Ls 259°, D = 1 | −3 624 | 224 | 893.4254374 | 0.0208610219 |
+| Ls 259°, D = 1 | 30 000 | 185.7900796 | 39.26422996 | 1.105350082e-3 |
+| Ls 259°, D = 1 | 100 000 | 139 | 9.71153319e-3 | 3.654250225e-7 |
+
+The two rows above 100 km were not in the separate script's comparison.
+
+One dispersion, from the stream of seed 0x0123456789ABCDEF, trajectory 7, channel
+3, with the deviations E of section 8.2. Here z is above the level ellipsoid, as
+the functions take it. A separate script draws the random numbers itself, from
+the description in `WindAndFlightCondition.md`. n = 0.4944544266451398.
+
+| z, m | u(z) | x(z) |
+|---|---|---|
+| −9 000 | −0.030124073725995702 | 0.032566529818106565 |
+| 0 | 1.8637384100741077 | 0.07044377949410863 |
+| 30 000 | −1.439958238099917 | −0.018779108556316204 |
+| 61 234.5 | 1.359665218257761 | 0.27758355310658545 |
+| 100 000 | −0.7224996010934319 | 0.046853161469880444 |
+| 160 000 | 1.9404103141044589 | 1.2851669458928578 |

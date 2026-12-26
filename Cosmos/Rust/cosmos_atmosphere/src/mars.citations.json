@@ -1,0 +1,150 @@
+{
+  "module": "cosmos_atmosphere::mars",
+  "derivation": "documents/derivations/MarsAtmosphere.md",
+  "sources": [
+    {
+      "url": "https://ntrs.nasa.gov/citations/20070032693",
+      "title": "C. G. Justus and R. D. Braun, Atmospheric Environments for Entry, Descent and Landing (EDL), 2007",
+      "accessed": "2026-12-25",
+      "supports": "temperature and density of the COSPAR northern-hemisphere mean, Table 5.1.1; note, section 3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20140003184",
+      "title": "NASA/TM-2014-217499, Mars Global Reference Atmospheric Model 2010 Version: Users Guide",
+      "accessed": "2026-12-25",
+      "supports": "COSPAR densities between the rows of its table, and the standard deviation that is the short part, app. C; mole fractions of CO and He near 120 km; note, sections 3, 4 and 8.2"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19960036976",
+      "title": "NASA TM 108509, Mars-GRAM 3.34: Programmer's Guide, 1996",
+      "accessed": "2026-12-25",
+      "supports": "exponential correlation of density perturbations with a vertical scale of 8 km, p. B-12 Eqs. (16)-(18) and pp. A-25, A-26; note, section 8.1"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20010046858",
+      "title": "NASA/TM-2001-210935, Mars Transportation Environment Definition Document",
+      "accessed": "2026-12-25",
+      "supports": "temperature and density before and in a dust storm, Figs. 3-15, 3-16 and 3-17, pp. 3-20 to 3-22, read by pixel; expected global storm, p. 3-13; note, section 5.2"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19890004816",
+      "title": "NASA TM 100470, Environment of Mars, 1988",
+      "accessed": "2026-12-25",
+      "supports": "model of a global storm, Fig. 2-12; pressure at the Viking landers in a great storm, p. 2-7; zonal wind, Fig. 2-13; comparison only"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20220005224",
+      "title": "X. Fang and others, The Origins of Long-Term Variability in Martian Upper Atmospheric Densities, JGR Space Physics 127, e2021JA030145",
+      "accessed": "2026-12-25",
+      "supports": "densities of CO2, N2, O and Ar from 180 to 275 km, Table 1; note, section 4.1"
+    },
+    {
+      "url": "https://lasp.colorado.edu/maven/files/2018/09/Thermal-Structure-of-the-Martian-Upper-Atmosphere-from-MAVEN-NGIMS.pdf",
+      "title": "S. W. Stone and others, Thermal Structure of the Martian Upper Atmosphere from MAVEN NGIMS, JGR Planets, 2018",
+      "accessed": "2026-12-25",
+      "supports": "exospheric temperature by day, and the gradient that checks the temperature law; note, section 4.1"
+    },
+    {
+      "url": "https://public.websites.umich.edu/~atreya/Articles/seasonal_variations.pdf",
+      "title": "M. G. Trainer and others, Seasonal Variations in Atmospheric Composition as Measured in Gale Crater, Mars, JGR Planets 124, 2019",
+      "accessed": "2026-12-25",
+      "supports": "composition, abstract; note, section 3.1"
+    },
+    {
+      "url": "https://cccbdb.nist.gov/exp2x.asp?casno=124389&charge=0",
+      "title": "NIST CCCBDB, carbon dioxide, Release 22",
+      "accessed": "2026-12-25",
+      "supports": "fundamental vibrations of CO2; note, section 3.1"
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5514612",
+      "title": "A. Laesecke and C. D. Muzny, Reference Correlation for the Viscosity of Carbon Dioxide, J. Phys. Chem. Ref. Data 46, 013107, 2017",
+      "accessed": "2026-12-25",
+      "supports": "viscosity of CO2 behind the fit of Sutherland's law and the collision diameter; note, section 3.1"
+    },
+    {
+      "url": "https://atmos.uw.edu/~mars/pressure_annual_cycle/annual_cycle_for_netlander_rev_4/",
+      "title": "J. E. Tillman and others, The Martian Annual Atmospheric Pressure Cycle: Years Without Great Dust Storms, 1993",
+      "accessed": "2026-12-25",
+      "supports": "annual cycle of pressure at the Viking landers, Tables 1 and 2; note, section 5.1"
+    },
+    {
+      "url": "http://web.archive.org/web/20230531212244id_/http://www-mars.lmd.jussieu.fr/mars/info_web/ddd_MCD_v6.1.pdf",
+      "title": "F. Forget and others, Mars Climate Database v6.1 Detailed Design Document, 2022",
+      "accessed": "2026-12-25",
+      "supports": "annual cycle of pressure at InSight, Fig. 12, p. 30; note, section 5.1"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20200003204",
+      "title": "C. D. Karlgaard and others, Mars InSight Entry, Descent, and Landing Trajectory and Atmosphere Reconstruction",
+      "accessed": "2026-12-25",
+      "supports": "design wind and its bounds, Fig. 7, read by pixel; mean design density at 91 km; note, sections 6 and 9.1"
+    },
+    {
+      "url": "https://atmos.nmsu.edu/data_and_services/atmospheres_data/MARS/viking/logs/Seiff%20JGR%201977.pdf",
+      "title": "A. Seiff and D. B. Kirk, Structure of the Atmosphere of Mars in Summer at Mid-Latitudes, J. Geophys. Res. 82(28), 1977",
+      "accessed": "2026-12-25",
+      "supports": "Viking entries behind the scatter of density; state at the ground, Table 3; note, sections 8.2 and 9.2"
+    },
+    {
+      "url": "https://atmos.nmsu.edu/data_and_services/atmospheres_data/MARS/pathfinder/edl_ddr.zip",
+      "title": "NASA Planetary Data System, Pathfinder entry profile, MPFL-M-ASIMET-4-DDR-EDL-V1.0",
+      "accessed": "2026-12-25",
+      "supports": "entry density for the comparison and the scatter; note, sections 8.2 and 9.1"
+    },
+    {
+      "url": "https://atmos.nmsu.edu/data_and_services/atmospheres_data/MARS/MER/mer.html",
+      "title": "NASA Planetary Data System, Spirit and Opportunity entry profiles, MER1/MER2-M-IMU-5-EDL-DERIVED-V1.0",
+      "accessed": "2026-12-25",
+      "supports": "the same"
+    },
+    {
+      "url": "https://atmos.nmsu.edu/data_and_services/atmospheres_data/phoenix/ase.html",
+      "title": "NASA Planetary Data System, Phoenix entry profile, PHX-M-ASE-5-EDL-RDR-V1.0",
+      "accessed": "2026-12-25",
+      "supports": "the same"
+    },
+    {
+      "url": "https://atmos.nmsu.edu/data_and_services/atmospheres_data/MARS/curiosity/atm_struc.html",
+      "title": "NASA Planetary Data System, C. Holstein-Rathlou, A. Maue, P. Withers, MSL EDL Atmospheric Reconstruction, 2015",
+      "accessed": "2026-12-25",
+      "supports": "the same"
+    },
+    {
+      "url": "https://atmos.nmsu.edu/data_and_services/atmospheres_data/INSIGHT/insight_edl.html",
+      "title": "NASA Planetary Data System, InSight EDL Atmospheric Reconstruction",
+      "accessed": "2026-12-25",
+      "supports": "the same"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20090022159",
+      "title": "NASA/TM-2008-215633, Terrestrial Environment (Climatic) Criteria Guidelines for Use in Aerospace Vehicle Development, 2008 Revision",
+      "accessed": "2026-12-25",
+      "supports": "extremes of density over Kennedy Space Center, Table 3-14, p. 3-16; sign and isopycnic levels, pp. 3-17, 3-20; note, section 8.3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20230014404",
+      "title": "Earth Global Reference Atmospheric Model (Earth-GRAM) 2023 User Guide",
+      "accessed": "2026-12-25",
+      "supports": "standard deviation of density at 40 km, app. C, as a check; note, section 8.3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20210024522",
+      "title": "SLS-SPEC-159 Revision I, Cross-Program Design Specification for Natural Environments (DSNE)",
+      "accessed": "2026-12-25",
+      "supports": "section 3.10, atmosphere of Mars, is reserved: no gust model; note, section 7"
+    },
+    {
+      "url": "https://www.grc.nasa.gov/www/k-12/airplane/atmosmrm.html",
+      "title": "NASA Glenn, Mars Atmosphere Model - Metric Units",
+      "accessed": "2026-12-25",
+      "supports": "classroom equations, comparison only; note, section 9.3"
+    },
+    {
+      "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-iegdr-l3-v2/mgsl_2xxx/catalog/pedrds.cat",
+      "title": "NASA Planetary Data System, MOLA data set catalog",
+      "accessed": "2026-12-25",
+      "supports": "mean equatorial radius of the areoid, 3396.000 km; note, section 2"
+    }
+  ]
+}
