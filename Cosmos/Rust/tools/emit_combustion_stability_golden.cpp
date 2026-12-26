@@ -269,7 +269,7 @@ void emit_nozzle()
         const ConvergentNozzle<double> nozzle {data.nozzle()};
         const NozzleEnd<double> end {nozzle.end_condition(frequency, speed)};
         return {nozzle.entrance_mach(), nozzle.length(),
-          end.admittance.real(), end.admittance.imag(), end.reflection_phase,
+          end.admittance.real(), end.admittance.imag(), end.reflection_phase(),
           end.attenuation()};
       });
   }

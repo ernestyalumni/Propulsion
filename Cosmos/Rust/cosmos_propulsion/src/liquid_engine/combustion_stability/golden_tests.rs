@@ -185,7 +185,7 @@ fn nozzles_match_the_cpp_golden_vectors()
     check("length", nozzle.length());
     check("admittance_real", end.admittance.real);
     check("admittance_imaginary", end.admittance.imaginary);
-    check("reflection_phase", end.reflection_phase);
+    check("reflection_phase", end.reflection_phase());
     check("attenuation", end.attenuation());
   }
   worst.report("nozzle", &rows, 80);

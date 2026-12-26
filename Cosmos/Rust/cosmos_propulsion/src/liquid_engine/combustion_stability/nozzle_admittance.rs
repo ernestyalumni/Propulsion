@@ -39,6 +39,11 @@ pub const MAXIMUM_PHASE: f64 = 1000.0;
 /// of its amplitude. A convention.
 pub const MAXIMUM_ATTENUATION: f64 = 1.0;
 
+/// The phase of the echo is followed in steps of the angular frequency that turn
+/// a wave by this much, rad, over the lengths of cylinder and nozzle. Small
+/// against the quarter turn at which half turns could be miscounted.
+pub const FREQUENCY_STEP: f64 = 0.25;
+
 const MAXIMUM_ROOT_ITERATIONS: usize = 100;
 
 /// Y = (gamma - 1) M / 2, the admittance of a choked nozzle that is short
@@ -69,11 +74,6 @@ pub struct NozzleEnd<T: RealField>
 {
   /// Y = rho a u'/p'.
   pub admittance: ComplexNumber<T>,
-  /// phi, rad: the wave returns as if it had travelled farther by phi/2 pi of a
-  /// wavelength each way. Zero for a steady disturbance, and nearly in
-  /// proportion to the frequency while a good part of the wave returns. Where
-  /// next to nothing returns it has no meaning and may jump by pi.
-  pub reflection_phase: T,
 }
 
 impl<T: RealField> NozzleEnd<T>
@@ -85,6 +85,20 @@ impl<T: RealField> NozzleEnd<T>
     let one = ComplexNumber::one();
     ((one + self.admittance).modulus() / (one - self.admittance).modulus())
       .natural_logarithm() / T::from_f64(2.0)
+  }
+
+  /// artanh of Y, imaginary part, rad, in (-pi/2, pi/2]: the wave returns as if
+  /// it had travelled farther by this phase each way. One admittance does not
+  /// tell whole half turns; [`ConvergentNozzle::longitudinal_end`] counts them
+  /// by following the phase from rest (note, §3.4).
+  pub fn reflection_phase(&self) -> T
+  {
+    let one = T::one();
+    let two = T::from_f64(2.0);
+    let Self { admittance: ComplexNumber { real, imaginary } } = *self;
+    ComplexNumber::new(
+      (one + real) * (one - real) - imaginary * imaginary, two * imaginary)
+      .argument() / two
   }
 }
 
@@ -253,18 +267,6 @@ impl<T: RealField> ConvergentNozzle<T>
     // the throat.
     let mut state =
       [at_throat.real, at_throat.imaginary, mach_slope * start * arc_length];
-    // The sign of Im log((1 + Y)/(1 - Y)) without the division.
-    let turning = |state: &[T; 3]|
-    {
-      let admittance =
-        ComplexNumber::new(state[0], state[1]).scaled(one - state[2]);
-      (one + admittance.real) * (one - admittance.real)
-        - admittance.imaginary * admittance.imaginary
-    };
-    let direction = |state: &[T; 3]| ComplexNumber::new(
-      turning(state), two * state[1] * (one - state[2]));
-    let mut before = direction(&state);
-    let mut doubled_phase = before.argument();
 
     // The independent variable is the logarithm of the distance from the throat
     // over the length of the arc.
@@ -307,25 +309,14 @@ impl<T: RealField> ConvergentNozzle<T>
       {
         let logarithm = from + T::from_f64(i as f64) * step;
         state = runge_kutta_4_step(&rate, logarithm, &state, step);
-        let after = direction(&state);
-        doubled_phase =
-          doubled_phase + (after * before.conjugate()).argument();
-        before = after;
       }
     }
     // The Mach number of the area ratio is exact, the integrated one is not.
-    state[2] = one - entrance_mach;
-    doubled_phase = doubled_phase
-      + (direction(&state) * before.conjugate()).argument();
-    let end = NozzleEnd
+    let admittance =
+      ComplexNumber::new(state[0], state[1]).scaled(entrance_mach);
+    if admittance.is_finite()
     {
-      admittance:
-        ComplexNumber::new(state[0], state[1]).scaled(entrance_mach),
-      reflection_phase: doubled_phase / two,
-    };
-    if end.admittance.is_finite() && end.reflection_phase.is_finite()
-    {
-      Ok(end)
+      Ok(NozzleEnd { admittance })
     }
     else
     {
@@ -336,7 +327,9 @@ impl<T: RealField> ConvergentNozzle<T>
   /// The longitudinal mode with `half_waves` >= 1 of a chamber with a cylinder
   /// of this length, m, and this nozzle: its frequency, the length of the
   /// closed cylinder that sounds the same, and the damping by the nozzle (note,
-  /// §3.4). An error if so little of the wave returns that there is no such
+  /// §3.4). The half waves are counted by following the echo from rest up to
+  /// the mode, which takes some 13 `half_waves` evaluations of the end
+  /// condition. An error if so little of the wave returns that there is no such
   /// mode.
   pub fn longitudinal_end(
     &self,
@@ -353,20 +346,46 @@ impl<T: RealField> ConvergentNozzle<T>
       return Err(CombustionStabilityError::NotALongitudinalMode);
     }
     let turns = T::from_f64(half_waves as f64) * T::pi();
-    let highest = turns * speed_of_sound / cylinder_length;
-    // The end condition exists on the whole bracket if it does at its top.
-    self.end_condition(highest, speed_of_sound)?;
-    let phase_error = |angular_frequency: T|
+    // The phase at a frequency, with as many half turns as bring it next to
+    // the phase at a neighbouring one.
+    let phase = |angular_frequency: T, neighbour: T|
     {
-      match self.end_condition(angular_frequency, speed_of_sound)
-      {
-        Ok(end) => angular_frequency * cylinder_length / speed_of_sound
-          + end.reflection_phase - turns,
-        Err(_) => T::from_f64(f64::NAN),
-      }
+      let end = self.end_condition(angular_frequency, speed_of_sound)?;
+      let phase = end.reflection_phase();
+      let half_turns = ((neighbour - phase) / T::pi()).to_f64().round();
+      Ok(phase + T::from_f64(half_turns) * T::pi())
     };
+    let phase_error = |angular_frequency: T, phase: T|
+      angular_frequency * cylinder_length / speed_of_sound + phase - turns;
+
+    let step = T::from_f64(FREQUENCY_STEP) * speed_of_sound
+      / (cylinder_length + self.length());
+    // The nozzle delays the echo by a third of its length or more, so the mode
+    // comes before three times q pi.
+    let most = (4.0 * turns.to_f64() / FREQUENCY_STEP).ceil() as usize;
+    let mut below = T::zero();
+    let mut phase_below = T::zero();
+    let mut above = None;
+    for i in 1..=most
+    {
+      let next = T::from_f64(i as f64) * step;
+      let phase_next = phase(next, phase_below)?;
+      if phase_error(next, phase_next) >= T::zero()
+      {
+        above = Some(next);
+        break;
+      }
+      below = next;
+      phase_below = phase_next;
+    }
+    let above = above.ok_or(CombustionStabilityError::NoStandingWave)?;
     let angular_frequency = brent_root(
-      phase_error, T::zero(), highest, T::zero(), MAXIMUM_ROOT_ITERATIONS)
+      |omega| match phase(omega, phase_below)
+      {
+        Ok(phase) => phase_error(omega, phase),
+        Err::<T, CombustionStabilityError>(_) => T::from_f64(f64::NAN),
+      },
+      below, above, T::zero(), MAXIMUM_ROOT_ITERATIONS)
       .map_err(|_| CombustionStabilityError::AngularFrequencyOutOfRange)?;
     let end = self.end_condition(angular_frequency, speed_of_sound)?;
     if !(end.attenuation() <= T::from_f64(MAXIMUM_ATTENUATION))
@@ -444,7 +463,7 @@ mod tests
       let error = steady.admittance.real / compact - 1.0;
       assert!(error.abs() < 1.0e-7, "{gamma} {error}");
       assert_eq!(steady.admittance.imaginary, 0.0);
-      assert_eq!(steady.reflection_phase, 0.0);
+      assert_eq!(steady.reflection_phase(), 0.0);
       // The real part rises with the square of a small frequency.
       let excess = |omega: f64| nozzle.end_condition(omega, 1200.0).unwrap()
         .admittance.real - steady.admittance.real;
@@ -476,8 +495,8 @@ mod tests
       let end = nozzle.end_condition(omega, 1.0).unwrap();
       let ratio = end.admittance.imaginary / (omega * volume(&nozzle));
       assert!((ratio - 1.0).abs() < tolerance, "{entrance} {ratio}");
-      assert!((end.reflection_phase / end.admittance.imaginary - 1.0).abs()
-        < 1.0e-3);
+      assert!((end.reflection_phase() / end.admittance.imaginary - 1.0)
+        .abs() < 1.0e-3);
     }
   }
 
@@ -498,11 +517,14 @@ mod tests
     // reflected wave turns through a half turn on the way.
     let nozzle = nozzle();
     let mut previous = 0.0;
+    let mut phase = 0.0;
     for i in 1..53
     {
       let omega = 0.25 * i as f64;
       let end = nozzle.end_condition(omega, 1.0).unwrap();
-      let ratio = end.reflection_phase / (omega * 0.108050859);
+      let half_turns = ((phase - end.reflection_phase()) / PI).round();
+      phase = end.reflection_phase() + half_turns * PI;
+      let ratio = phase / (omega * 0.108050859);
       assert!((0.94..1.04).contains(&ratio), "{omega} {ratio}");
       assert!(end.attenuation() > previous);
       previous = end.attenuation();
@@ -534,12 +556,11 @@ mod tests
       let error =
         (found.admittance - Complex::new(real, imaginary)).modulus();
       assert!(error < 3.0e-9, "{gamma} {omega} {error}");
-      // The logarithm of the reflection, wherever it does not pass a half turn.
+      // The logarithm of the reflection.
       let ratio = (Complex::one() + found.admittance)
         / (Complex::one() - found.admittance);
       let phase = ratio.argument() / 2.0;
-      let turns = (found.reflection_phase - phase) / PI;
-      assert!((turns - turns.round()).abs() < 1.0e-12);
+      assert!((found.reflection_phase() - phase).abs() < 1.0e-14);
       assert!((found.attenuation() - ratio.modulus().ln() / 2.0).abs()
         < 1.0e-14);
       let narrow = ConvergentNozzle::new(
@@ -582,6 +603,47 @@ mod tests
       assert!((turns - half_waves as f64).abs() < 1.0e-12);
       assert!(end.acoustic_length > length);
     }
+  }
+
+  #[test]
+  fn no_mode_is_lost_where_the_echo_vanishes_inside_the_nozzle()
+  {
+    // e^{2ikL}(1 + Y)/(1 - Y) is real and positive for a standing wave and has
+    // no half turns to count. A scan finds every one of them. A phase that is
+    // followed along this nozzle, not in the frequency, loses the fourth. The
+    // third returns too little.
+    let nozzle = ConvergentNozzle::new(
+      1.2083, 0.1888, 0.1, 56.1 * PI / 180.0, 0.0058).unwrap();
+    let length = 0.14;
+    let turned = |omega: f64|
+    {
+      let y = nozzle.end_condition(omega, 1.0).unwrap().admittance;
+      Complex::new(0.0, 2.0 * omega * length).exponential()
+        * (Complex::one() + y) * (Complex::one() - y).conjugate()
+    };
+    let step = 0.1;
+    let mut scanned = Vec::new();
+    for i in 1..700
+    {
+      let (low, high) = (i as f64 * step, (i as f64 + 1.0) * step);
+      let (before, after) = (turned(low), turned(high));
+      if after.real > 0.0 && before.imaginary * after.imaginary < 0.0
+        && nozzle.end_condition(low, 1.0).unwrap().attenuation() < 1.0
+      {
+        scanned.push((low, high));
+      }
+    }
+    assert_eq!(scanned.len(), 3, "{scanned:?}");
+    for (half_waves, (low, high)) in [1, 2, 4].into_iter().zip(scanned)
+    {
+      let end = nozzle.longitudinal_end(length, 1.0, half_waves).unwrap();
+      let omega = end.angular_frequency;
+      assert!((low..high).contains(&omega), "{half_waves} {omega} {low}");
+      assert!(turned(omega).imaginary.abs() < 1.0e-12);
+    }
+    assert_eq!(
+      nozzle.longitudinal_end(length, 1.0, 3),
+      Err(CombustionStabilityError::NoStandingWave));
   }
 
   #[test]

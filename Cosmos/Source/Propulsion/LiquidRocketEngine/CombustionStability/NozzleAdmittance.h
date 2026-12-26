@@ -54,6 +54,11 @@ inline constexpr double maximum_phase {1000.0};
 /// returns from the nozzle. A convention.
 inline constexpr double maximum_attenuation {1.0};
 
+/// The phase of the echo is followed in steps of the frequency that turn a wave
+/// by this much, in rad, over cylinder and nozzle. Small against the quarter
+/// turn at which half turns could be miscounted.
+inline constexpr double frequency_step {0.25};
+
 /// (gamma - 1) M / 2, the limit of a nozzle much shorter than the wave.
 template <std::floating_point Field>
 Field compact_nozzle_admittance(
@@ -69,8 +74,6 @@ template <std::floating_point Field = double>
 struct NozzleEnd
 {
   std::complex<Field> admittance; ///< Y at the nozzle entrance
-  Field reflection_phase; ///< rad, imaginary part of artanh Y, continuous
-
   /// Real part of artanh Y: a wave returns with e^(-2 attenuation) of its
   /// amplitude.
   Field attenuation() const
@@ -78,6 +81,21 @@ struct NozzleEnd
     const std::complex<Field> one {static_cast<Field>(1)};
     return static_cast<Field>(0.5) * std::log(
       std::abs(one + admittance) / std::abs(one - admittance));
+  }
+
+  /// Imaginary part of artanh Y in rad, in (-pi/2, pi/2]: the wave returns as
+  /// if it had travelled farther by this phase each way. One admittance does
+  /// not tell whole half turns; `longitudinal_end` counts them by following
+  /// the phase from rest.
+  Field reflection_phase() const
+  {
+    const Field one {static_cast<Field>(1)};
+    const Field two {static_cast<Field>(2)};
+    const Field real {admittance.real()};
+    const Field imaginary {admittance.imag()};
+    return std::atan2(
+      two * imaginary,
+      (one + real) * (one - real) - imaginary * imaginary) / two;
   }
 };
 
@@ -204,9 +222,7 @@ class ConvergentNozzle
         throat_mach_gradient_ * static_cast<Field>(throat_offset) *
           arc_length_,
         (i_wavenumber + (gamma_ - one) * throat_velocity_gradient_) /
-          (i_wavenumber + two * throat_velocity_gradient_),
-        zero};
-      wave.echo_angle = std::arg(echo(wave));
+          (i_wavenumber + two * throat_velocity_gradient_)};
 
       const Field start {std::log(static_cast<Field>(throat_offset))};
       const Field steps {
@@ -221,21 +237,18 @@ class ConvergentNozzle
         steps * entrance / -start,
         false);
       // The Mach number of the area ratio is exact, the integrated one is not.
-      const Complex before {echo(wave)};
-      wave.mach_deficit = one - entrance_mach_;
-      wave.echo_angle += std::arg(echo(wave) * std::conj(before));
       const NozzleEnd<Field> end {
-        entrance_mach_ * wave.velocity_over_pressure,
-        wave.echo_angle / two};
+        entrance_mach_ * wave.velocity_over_pressure};
       require(
-        std::isfinite(std::abs(end.admittance)) &&
-          std::isfinite(end.reflection_phase),
+        std::isfinite(std::abs(end.admittance)),
         "the admittance of this nozzle cannot be computed");
       return end;
     }
 
     /// The mode with `half_waves` along a cylinder of this length in m between
-    /// a rigid face and this nozzle. Throws std::invalid_argument without a
+    /// a rigid face and this nozzle. The half-waves are counted by following
+    /// the echo from rest up to the mode, which takes some 13 `half_waves`
+    /// evaluations of the end condition. Throws std::invalid_argument without a
     /// half-wave, and if so little of the wave returns that there is no mode.
     LongitudinalEnd<Field> longitudinal_end(
       const Field cylinder_length,
@@ -249,16 +262,51 @@ class ConvergentNozzle
         "a longitudinal mode has at least one half-wave");
       const Field turn {
         static_cast<Field>(half_waves) * std::numbers::pi_v<Field>};
-      const Field highest {turn * speed_of_sound / cylinder_length};
-      // The end condition exists on the whole bracket if it does at its top.
-      end_condition(highest, speed_of_sound);
+      // The phase at a frequency, with as many half turns as bring it next to
+      // the phase at a neighbouring one.
+      const auto phase = [&](const Field omega, const Field neighbour)
+      {
+        const Field principal {
+          end_condition(omega, speed_of_sound).reflection_phase()};
+        return principal + std::numbers::pi_v<Field> * std::round(
+          (neighbour - principal) / std::numbers::pi_v<Field>);
+      };
+      const auto before_the_mode = [&](const Field omega, const Field echo)
+      {
+        return omega * cylinder_length / speed_of_sound + echo < turn;
+      };
+      const Field step {static_cast<Field>(frequency_step) * speed_of_sound /
+        (cylinder_length + length_)};
+      // The nozzle delays the echo by a third of its length or more, so the
+      // mode comes before three times q pi.
+      const Field most {
+        static_cast<Field>(4) * turn / static_cast<Field>(frequency_step)};
+      Field below {static_cast<Field>(0)};
+      Field above {static_cast<Field>(0)};
+      Field echo_below {static_cast<Field>(0)};
+      for (std::size_t i {1}; above == static_cast<Field>(0); ++i)
+      {
+        require(
+          static_cast<Field>(i) <= std::ceil(most),
+          "the nozzle returns too little of the wave for a longitudinal mode");
+        const Field next {static_cast<Field>(i) * step};
+        const Field echo {phase(next, echo_below)};
+        if (before_the_mode(next, echo))
+        {
+          below = next;
+          echo_below = echo;
+        }
+        else
+        {
+          above = next;
+        }
+      }
       const Field frequency {ThrustChamber::bisect(
-        static_cast<Field>(0),
-        highest,
+        below,
+        above,
         [&](const Field omega)
         {
-          return omega * cylinder_length / speed_of_sound +
-            end_condition(omega, speed_of_sound).reflection_phase < turn;
+          return before_the_mode(omega, phase(omega, echo_below));
         })};
       const Field attenuation {
         end_condition(frequency, speed_of_sound).attenuation()};
@@ -280,7 +328,6 @@ class ConvergentNozzle
     {
       Field mach_deficit; ///< 1 - Mach number
       Complex velocity_over_pressure; ///< zeta = (u'/u) / P
-      Field echo_angle; ///< arg((1 + Y) / (1 - Y)), followed continuously
     };
 
     struct Slope
@@ -301,17 +348,6 @@ class ConvergentNozzle
     {
       return distance * distance / (curvature_radius_ + std::sqrt(
         curvature_radius_ * curvature_radius_ - distance * distance));
-    }
-
-    /// Has the argument of (1 + Y) / (1 - Y) for the local Y = M zeta.
-    Complex echo(const Wave& wave) const
-    {
-      const Complex admittance {
-        (static_cast<Field>(1) - wave.mach_deficit) *
-          wave.velocity_over_pressure};
-      return Complex{
-        static_cast<Field>(1) - std::norm(admittance),
-        static_cast<Field>(2) * admittance.imag()};
     }
 
     /// d/d eta for eta = ln(z / arc length), z upstream of the throat.
@@ -389,13 +425,11 @@ class ConvergentNozzle
         const Slope k2 {stage(eta + half * h, half * h, k1)};
         const Slope k3 {stage(eta + half * h, half * h, k2)};
         const Slope k4 {stage(end, h, k3)};
-        const Complex before {echo(wave)};
         wave.mach_deficit += h / six * (k1.mach_deficit +
           two * k2.mach_deficit + two * k3.mach_deficit + k4.mach_deficit);
         wave.velocity_over_pressure += h / six * (k1.velocity_over_pressure +
           two * k2.velocity_over_pressure + two * k3.velocity_over_pressure +
           k4.velocity_over_pressure);
-        wave.echo_angle += std::arg(echo(wave) * std::conj(before));
       }
     }
 
