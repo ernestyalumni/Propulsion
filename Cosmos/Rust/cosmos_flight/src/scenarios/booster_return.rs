@@ -2620,7 +2620,7 @@ mod tests
     close(sample.mass, 685.0e3 + 1.0e3, 1.0e-9);
     close(norm(&sample.navigation.air_relative_velocity),
       super_heavy::STAGING_SPEED, 1.0e-9);
-    assert!(sample.aerodynamic_angles.total_angle_of_attack.abs() < 1.0e-9);
+    assert!(sample.aerodynamic_angles.angle_of_attack.abs() < 1.0e-9);
   }
 
   /// What cannot fly is refused, with the name of what is wrong.
