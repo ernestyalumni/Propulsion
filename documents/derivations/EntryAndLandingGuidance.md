@@ -1299,6 +1299,10 @@ throttle.
 
 The parameters of the laws have no defaults: they belong to a vehicle, and the caller gives them.
 
+**Fused multiplications.** A GPU, and some compilers, compute `a·a − b·b` with one rounding less. For two
+equal numbers the result is then the rounding error of a square, which can be negative, and its root is
+not a number. In (8.10) this happens whenever `c` is held at `a_max`. The code takes no less than zero there.
+
 ## 12. Interface
 
 `T: RealField` in Rust, `std::floating_point Field` in C++; `N` is the capacity of a table. All
@@ -1448,7 +1452,8 @@ the body points, not from what was commanded.
 10. **Burn prediction.** Against the rocket equation in vacuum, against (8.14) with drag and ambient pressure,
     against a fall for the turn; against an independent integration in inertial axes with events (SciPy
     1.18.1, DOP853, tolerance 10⁻¹²): 0.05 m in 5.5 km with 16 steps, 0.01 m with 128; fourth order, switch and
-    turn included.
+    turn included. In C++ a burn of 18 s on Mars is flown backward in inertial axes and then predicted: 0.22 m
+    and 0.09 s with 16 steps, below 0.001 with 128.
 11. **Landing law.** (8.6) flies the path (8.7) and arrives at rest; the natural point (8.8) asks for the
     least; both aim rules; the reaches (8.12); (8.13); (8.15) keeps the thrust constant; (8.22) by integration.
 12. **Propellant.** No landing burns less than (10.2). The excess is 15.2, 7.5, 3.5 and 1.3 percent at
