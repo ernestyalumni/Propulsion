@@ -608,6 +608,26 @@ mod tests
     assert!((pressure / 610.0 - 1.0).abs() < 1.0e-15);
   }
 
+  /// The modes add up, from none to as many as fit. The expected term is the
+  /// textbook form x^2 e^x / (e^x - 1)^2 with x = theta / T.
+  #[test]
+  fn each_mode_adds_its_own_heat_capacity()
+  {
+    let temperature: f64 = 400.0;
+    let rigid = gas(0.044, RIGID_LINEAR);
+    let modes = [960.0_f64, 1500.0, 1918.0, 3380.0].map(
+      |temperature| VibrationalMode { temperature, weight: 0.7 });
+    let mut expected: f64 = 2.5;
+    for (i, mode) in modes.iter().enumerate()
+    {
+      let x = mode.temperature / temperature;
+      expected += mode.weight * x * x * x.exp() / x.exp_m1().powi(2);
+      let gas = rigid.with_vibrational_modes(&modes[..=i]).unwrap();
+      let actual = 1.0 / (gas.heat_capacity_ratio(temperature) - 1.0);
+      assert!((actual - expected).abs() < 1.0e-14 * expected.powi(2));
+    }
+  }
+
   #[test]
   fn numbers_in_the_wrong_unit_are_rejected()
   {
@@ -623,7 +643,15 @@ mod tests
     assert_eq!(
       build(r, 6.022169e26, m, 1.4, d),
       Some(GasError::AvogadroConstantOutOfRange));
-    for wrong in [28.9644, 0.0, -0.02, f64::NAN]
+    // 0.1 % is the bound.
+    assert_eq!(build(r * 1.0009, n * 0.9991, m, 1.4, d), None);
+    assert_eq!(
+      build(r * 1.0011, n, m, 1.4, d),
+      Some(GasError::MolarGasConstantOutOfRange));
+    assert_eq!(
+      build(r, n * 0.9989, m, 1.4, d),
+      Some(GasError::AvogadroConstantOutOfRange));
+    for wrong in [28.9644, 1.0, 0.0, -0.02, f64::NAN]
     {
       assert_eq!(
         build(r, n, wrong, 1.4, d), Some(GasError::MolarMassOutOfRange));
@@ -633,7 +661,7 @@ mod tests
       assert_eq!(
         build(r, n, m, wrong, d), Some(GasError::HeatCapacityRatioOutOfRange));
     }
-    for wrong in [3.65, 0.365, 0.0, f64::NAN]
+    for wrong in [3.65, 0.365, 1.0e-8, 0.0, f64::NAN]
     {
       assert_eq!(
         build(r, n, m, 1.4, wrong),
@@ -654,6 +682,10 @@ mod tests
       SutherlandViscosity::from_reference(1.8e-5, 0.0, 110.4),
       Err(GasError::NonPositiveTemperature));
 
+    // S = 0 is no error but a gas of rigid spheres.
+    let spheres = SutherlandViscosity::<f64>::new(2.0e-6, 0.0).unwrap();
+    assert!((spheres.dynamic_viscosity(400.0) - 4.0e-5).abs() < 1.0e-19);
+
     let gas = gas(0.044, 1.4);
     let mode = VibrationalMode { temperature: 960.0, weight: 2.0 };
     assert_eq!(
@@ -661,6 +693,7 @@ mod tests
       Err(GasError::VibrationalModesOutOfRange));
     for bad in [
       VibrationalMode { temperature: 0.0, ..mode },
+      VibrationalMode { weight: 0.0, ..mode },
       VibrationalMode { weight: f64::NAN, ..mode }]
     {
       assert_eq!(
@@ -682,6 +715,19 @@ mod tests
       Some(GasError::MoleFractionsOutOfRange));
     assert_eq!(
       mix(&[component(1.0, 44.0, 1.4)]), Some(GasError::MolarMassOutOfRange));
+    // One trace gas in g/mol leaves a mean that looks right, 0.042 kg/mol.
+    for wrong in [44.0, 1.0, 0.0, f64::NAN]
+    {
+      assert_eq!(
+        mix(&[component(0.9997, 0.029, 1.4), component(3.0e-4, wrong, 1.4)]),
+        Some(GasError::MolarMassOutOfRange));
+    }
+    // The sum may miss 1 by 1e-3, and a gas may be absent.
+    assert_eq!(
+      mix(&[component(0.9991, 0.029, 1.4), component(0.0, 0.044, 1.4)]), None);
+    assert_eq!(
+      mix(&[component(0.9989, 0.029, 1.4)]),
+      Some(GasError::MoleFractionsOutOfRange));
     for ratio in [1.0, f64::INFINITY, f64::NAN]
     {
       assert_eq!(

@@ -617,6 +617,8 @@ mod tests
       let ratio = after.pressure / before.pressure;
       assert!((ratio / factor - 1.0).abs() < 1.0e-15);
     }
+    // However thin.
+    assert!(column.with_pressure_at(0.0, 1.0e-9).is_ok());
     for wrong in [0.0, -1.0, f64::NAN, f64::INFINITY]
     {
       assert_eq!(
@@ -656,6 +658,8 @@ mod tests
       HydrostaticLayers::new(&gas, g, r, layers, t, p).err();
     let one = [layer(0.0, 0.0)];
     assert_eq!(build(9.8, 6.4e6, &one, 288.0, 1.0e5), None);
+    // However thin.
+    assert_eq!(build(9.8, 6.4e6, &one, 288.0, 1.0e-9), None);
     for wrong in [0.0, -9.8, f64::NAN, f64::INFINITY]
     {
       assert_eq!(
@@ -688,6 +692,12 @@ mod tests
           1.0e5),
         Some(HydrostaticError::BasesNotIncreasing));
     }
+    for base in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY]
+    {
+      assert_eq!(
+        build(9.8, 6.4e6, &[layer(base, 0.0)], 288.0, 1.0e5),
+        Some(HydrostaticError::BasesNotIncreasing));
+    }
     // A lapse rate in K/km freezes the air below absolute zero.
     assert_eq!(
       build(
@@ -716,9 +726,20 @@ mod tests
       HydrostaticLayers::through_temperatures(
         &gas, 3.7, 3.4e6, &crossed, 600.0),
       Err(HydrostaticError::BasesNotIncreasing));
-    assert_eq!(
-      HydrostaticLayers::through_temperatures(&gas, 3.7, 3.4e6, &[], 600.0),
-      Err(HydrostaticError::LayerCountOutOfRange));
+    let sounding = |count: usize|
+    {
+      let points: Vec<_> =
+        (0..count).map(|i| point(1.0e3 * i as f64, 200.0)).collect();
+      HydrostaticLayers::through_temperatures(
+        &gas, 3.7, 3.4e6, &points, 600.0).err()
+    };
+    assert_eq!(sounding(1), None);
+    assert_eq!(sounding(MAXIMUM_LAYERS), None);
+    for count in [0, MAXIMUM_LAYERS + 1]
+    {
+      assert_eq!(
+        sounding(count), Some(HydrostaticError::LayerCountOutOfRange));
+    }
   }
 
   #[test]

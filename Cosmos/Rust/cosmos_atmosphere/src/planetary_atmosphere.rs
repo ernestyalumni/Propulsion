@@ -600,8 +600,12 @@ mod tests
     assert_eq!(
       build(&[], JOINT, &many), Some(AtmosphereError::NodeCountOutOfRange));
     let point = MOLAR_MASSES[0];
+    let points: Vec<_> = (0..=MAXIMUM_MOLAR_MASS_POINTS)
+      .map(|i| MolarMassPoint { altitude: i as f64, ..point })
+      .collect();
+    assert_eq!(build(&points[1..], JOINT, &[first]), None);
     assert_eq!(
-      build(&[point; MAXIMUM_MOLAR_MASS_POINTS + 1], JOINT, &[first]),
+      build(&points, JOINT, &[first]),
       Some(AtmosphereError::MolarMassPointCountOutOfRange));
 
     // Kilometres, repeated and unordered altitudes.
@@ -618,7 +622,7 @@ mod tests
       build(&[point, point], JOINT, &[first]),
       Some(AtmosphereError::AltitudesNotIncreasing));
 
-    for molar_mass in [42.0, 0.0, f64::NAN]
+    for molar_mass in [42.0, 1.0, 0.0, f64::NAN]
     {
       assert_eq!(
         build(&[], JOINT, &[UpperAtmosphereNode { molar_mass, ..first }]),
@@ -648,6 +652,15 @@ mod tests
       assert_eq!(
         build(&[], joint, &[first]), Some(AtmosphereError::JointOutsideLayers));
     }
+    // At 4 K the scale height is about 200 m, and at 500 km no pressure is left.
+    let cold = HydrostaticLayers::through_temperatures(
+      layers().gas(), 3.72, 3.39e6,
+      &[TemperaturePoint { altitude: 0.0, temperature: 4.0 }], 600.0).unwrap();
+    assert_eq!(cold.state(4.0e5).pressure, 0.0);
+    assert_eq!(
+      PlanetaryAtmosphere::new(
+        &cold, &[], 5.0e5, &[node(6.0e5, 150.0, 0.04, 1.0e-12)]).err(),
+      Some(AtmosphereError::JointOutsideLayers));
   }
 
   #[test]

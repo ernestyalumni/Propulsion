@@ -942,6 +942,8 @@ mod tests
     let nan = f64::NAN;
     assert!(build(4.0e14, 6.4e6, 0.0, 0.0, 0.0, 9.8).is_ok());
     assert!(build(4.0e14, 6.4e6, 0.003, -1.0e-3, -7.0e-5, 9.8).is_ok());
+    // In kilometres, or as small as an asteroid.
+    assert!(build(1.0e-9, 1.0e-4, 0.2, 0.0, 0.0, 1.0e-6).is_ok());
     for mu in [0.0, -1.0, nan]
     {
       assert_eq!(
