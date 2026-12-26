@@ -12,6 +12,7 @@
 /// turbine     burner and expansion, then both ends
 /// balance     cycle and chamber pressure, then the balanced engine
 /// limit       cycle and allowed discharge, then the highest chamber pressure
+/// corner      full-flow engine, then its limit in and around a corner
 /// influence   cycle and parameter, then the coefficients
 /// raptor      engine and chemistry, then balance, size and flight engine
 ///
@@ -397,6 +398,39 @@ void emit_limit()
   }
 }
 
+/// The engines on which the search for the limit stumbled once: with a maximum
+/// where both burners have the same pressure, on both sides of that range, and
+/// with corners that are no maximum. All five efficiencies are equal. Drive as
+/// in the table limit.
+void emit_corner()
+{
+  std::printf("%s", source);
+  std::printf(
+    "oxidizer_rich_temperature\tfuel_rich_temperature\tefficiency\t"
+    "mixture_ratio\tchamber_pressure\tdrive\toxidizer_rich_inlet\t"
+    "fuel_rich_inlet\n");
+  const std::vector<std::vector<double>> engines {
+    {699.0, 850.0, 0.5, 2.0}, {700.0, 850.0, 0.5, 2.0},
+    {701.25, 850.0, 0.5, 2.0}, {704.0, 850.0, 0.5, 2.0},
+    {450.0, 600.0, 0.5, 3.6}, {650.0, 850.0, 0.3, 3.6},
+    {570.0, 600.0, 0.3, 3.6}};
+  for (const std::vector<double>& wanted : engines)
+  {
+    EngineSpecification<double> given {
+      methane_engine(FullFlow<double> {wanted[0], wanted[1]})};
+    const double e {wanted[2]};
+    given.efficiencies = Efficiencies<double> {e, e, e, e, e};
+    given.mixture_ratio = wanted[3];
+    const ChamberPressureLimit<double> limit {
+      highest_chamber_pressure(Engine<double> {given})};
+    print_row({
+      wanted[0], wanted[1], e, wanted[3], limit.chamber_pressure,
+      limit.drive == Drive::OxidizerRich ? 1.0 : 2.0,
+      limit.state.oxidizer_rich->inlet.pressure,
+      limit.state.fuel_rich->inlet.pressure});
+  }
+}
+
 /// All at a chamber pressure of 8 MPa, with one turbine stage of half reaction
 /// and the generic centrifugal pump. The parameters have the numbers of the
 /// enumeration.
@@ -495,6 +529,7 @@ int main(const int argument_count, const char* const arguments[])
     {"turbine", emit_turbine},
     {"balance", emit_balance},
     {"limit", emit_limit},
+    {"corner", emit_corner},
     {"influence", emit_influence},
     {"raptor", emit_raptor}};
   const std::string wanted {argument_count > 1 ? arguments[1] : ""};

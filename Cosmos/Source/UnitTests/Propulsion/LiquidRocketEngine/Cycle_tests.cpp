@@ -771,6 +771,37 @@ TEST_F(EngineCycles, FullFlowGoesHigherThanAFuelRichEngineOfTheSameParts)
     1.0e-7);
 }
 
+TEST_F(EngineCycles, FullFlowLimitSeparatesBalanceFromNone)
+{
+  // The turbine that gives out changes with the temperature of its gas.
+  Specification given {methane_engine(FullFlow<double> {700.0, 850.0})};
+  given.efficiencies = Efficiencies<double> {0.5, 0.5, 0.5, 0.5, 0.5};
+  given.mixture_ratio = 2.0;
+  for (const double temperature : {580.0, 680.0, 800.0})
+  {
+    given.cycle = FullFlow<double> {temperature, 850.0};
+    const Engine<double> engine {given};
+    const ChamberPressureLimit<double> limit {
+      highest_chamber_pressure(engine)};
+    ASSERT_TRUE(limit.drive);
+    if (temperature != 680.0)
+    {
+      EXPECT_EQ(
+        *limit.drive,
+        temperature < 680.0 ? Drive::OxidizerRich : Drive::FuelRich);
+    }
+    const double below {limit.chamber_pressure * (1.0 - 1.0e-3)};
+    const EngineState<double> state {design_balance(engine, below)};
+    for (const TurbineDuty<double>& turbine : state.turbines())
+    {
+      EXPECT_NEAR(turbine.surplus(), 0.0, 1.0e-8);
+    }
+    EXPECT_THROW(
+      design_balance(engine, limit.chamber_pressure * (1.0 + 1.0e-3)),
+      Error::PowerLimit);
+  }
+}
+
 TEST_F(EngineCycles, CyclesWithoutALimitSaySo)
 {
   EXPECT_THROW(

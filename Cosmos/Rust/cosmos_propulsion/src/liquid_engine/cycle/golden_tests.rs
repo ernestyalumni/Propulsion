@@ -22,6 +22,7 @@ use super::super::thermochemistry::reactants::PropellantStream;
 use super::super::thermochemistry::species::Species;
 use super::super::turbopump::pump::PumpCharacteristic;
 use super::super::turbopump::turbine_stage::TurbineStage;
+use super::components::Efficiencies;
 use super::design_balance::design_balance;
 use super::engine::{Cycle, EngineSpecification, TurbineDuty};
 use super::fixed_hardware::{FixedHardware, HardwareModel, Parameter};
@@ -41,6 +42,7 @@ const PUMP: &str = include_str!("../../../../golden/cycle_pump.tsv");
 const TURBINE: &str = include_str!("../../../../golden/cycle_turbine.tsv");
 const BALANCE: &str = include_str!("../../../../golden/cycle_balance.tsv");
 const LIMIT: &str = include_str!("../../../../golden/cycle_limit.tsv");
+const CORNER: &str = include_str!("../../../../golden/cycle_corner.tsv");
 const INFLUENCE: &str = include_str!("../../../../golden/cycle_influence.tsv");
 const RAPTOR: &str = include_str!("../../../../golden/cycle_raptor.tsv");
 
@@ -295,6 +297,46 @@ fn highest_pressure_matches_cpp()
   }
   assert_eq!(count, 16);
   println!("cycle_limit {:e}, discharge {:e}", worst.0, worst_discharge.0);
+}
+
+#[test]
+fn highest_pressure_near_a_corner_matches_cpp()
+{
+  let materials = Materials::new();
+  let (mut worst, mut worst_burner) = (Worst::default(), Worst::default());
+  let mut count = 0;
+  for row in rows(CORNER)
+  {
+    let mut given = materials.methane_engine(Cycle::FullFlow {
+      oxidizer_rich_temperature: row[0], fuel_rich_temperature: row[1] });
+    given.efficiencies = Efficiencies {
+      oxidizer_pump: row[2],
+      fuel_pump: row[2],
+      kick_pump: row[2],
+      oxidizer_rich_turbine: row[2],
+      fuel_rich_turbine: row[2],
+    };
+    given.mixture_ratio = row[3];
+    let limit = highest_chamber_pressure(&engine(given), None).unwrap();
+    let context = format!("{:?}", &row[..4]);
+    let drive = match limit.bound
+    {
+      Bound::TurbinePower(Drive::OxidizerRich) => 1.0,
+      Bound::TurbinePower(Drive::FuelRich) => 2.0,
+      _ => 0.0,
+    };
+    assert_eq!(drive, row[5], "{context}");
+    worst.check_all(
+      &[limit.chamber_pressure], &row[4..5], LIMIT_TOLERANCE, &context);
+    worst_burner.check_all(
+      &[
+        limit.state.oxidizer_rich.unwrap().inlet.pressure,
+        limit.state.fuel_rich.unwrap().inlet.pressure],
+      &row[6..], DISCHARGE_AT_LIMIT_TOLERANCE, &context);
+    count += 1;
+  }
+  assert_eq!(count, 7);
+  println!("cycle_corner {:e}, burner {:e}", worst.0, worst_burner.0);
 }
 
 #[test]
