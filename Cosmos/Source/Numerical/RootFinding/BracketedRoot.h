@@ -81,7 +81,8 @@ struct BracketedRootError
 ///   allowed.
 /// \param tolerance Absolute, in the unit of x. Zero asks for full precision;
 ///   if the root may be 0, give a positive one.
-/// \param maximum_iterations Allow four times log2((upper - lower) / tolerance).
+/// \param maximum_iterations Allow four times
+///   log2((upper - lower) / tolerance).
 /// \return b with |b - root| <= tolerance + 4 eps |b|.
 /// \throws std::invalid_argument if lower < upper fails, an end is not finite,
 ///   or the tolerance is negative or not finite.

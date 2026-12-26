@@ -3,8 +3,8 @@
 /// \brief n equations F(x) = 0 in n unknowns of different units: Newton's
 ///   method on scaled quantities, damped by a line search.
 ///
-/// The caller gives a typical size X_j of each unknown and R_i of the terms that
-/// cancel in each equation. With rho_i = F_i / R_i and
+/// The caller gives a typical size X_j of each unknown and R_i of the terms
+/// that cancel in each equation. With rho_i = F_i / R_i and
 /// J_ij = (dF_i / dx_j) X_j / R_i a step solves
 ///   J sigma = -rho,   x_j <- x_j + lambda X_j sigma_j,
 /// with lambda = 1 unless that fails to reduce |rho|. The search ends when the
@@ -188,12 +188,12 @@ struct NewtonError
     NewtonSolution<Field> estimate;
   };
 
-  /// F has a component that is not finite at the initial point.
+  /// The initial point, or the residual with this index there, is not finite.
   struct NotFiniteAtStart : public std::invalid_argument
   {
     explicit NotFiniteAtStart(const std::size_t component):
       std::invalid_argument{
-        "solve_system: residual " + std::to_string(component) +
+        "solve_system: unknown or residual " + std::to_string(component) +
         " is not finite at the initial point"},
       index{component}
     {}
@@ -313,6 +313,13 @@ class NewtonIteration
       Jacobian&& jacobian)
     {
       const Field one {static_cast<Field>(1)};
+      for (std::size_t j {0}; j < initial.size(); ++j)
+      {
+        if (!std::isfinite(initial[j]))
+        {
+          throw typename NewtonError<Field>::NotFiniteAtStart {j};
+        }
+      }
       NewtonPoint<Field> at {evaluate(initial)};
       for (std::size_t i {0}; i < at.residuals.size(); ++i)
       {

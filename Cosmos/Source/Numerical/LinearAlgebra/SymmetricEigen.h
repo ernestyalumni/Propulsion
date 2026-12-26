@@ -5,12 +5,12 @@
 ///
 /// A rotation in the plane (p, q) that makes a_pq zero has, with
 /// theta = (a_qq - a_pp) / (2 a_pq),
-///   t = sgn(theta) / (|theta| + sqrt(theta^2 + 1)),   the tangent of its angle,
+///   t = sgn(theta) / (|theta| + sqrt(theta^2 + 1)),  the tangent of its angle,
 /// and each one lowers the sum of squares off the diagonal by 2 a_pq^2.
 ///
 /// The vibration problem is reduced with M = L L^T to C y = lambda y for
-/// C = L^-1 K L^-T, and phi = L^-T y. Then phi_i^T M phi_j = delta_ij, and K may
-/// be semidefinite: rigid-body modes come out with the others.
+/// C = L^-1 K L^-T, and phi = L^-T y. Then phi_i^T M phi_j = delta_ij, and K
+/// may be semidefinite: rigid-body modes come out with the others.
 ///
 /// What a caller has to know:
 ///   - A rigid-body eigenvalue is a number of either sign of the order

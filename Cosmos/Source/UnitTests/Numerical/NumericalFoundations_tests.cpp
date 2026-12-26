@@ -1595,6 +1595,27 @@ TEST(NewtonSystemTests, AFailureCarriesItsReasonAndItsBestPoint)
   {
     EXPECT_EQ(error.index, 1u);
   }
+  // The start itself: F is not called, and the unknown is the one named.
+  for (const double value : {not_a_number, infinity})
+  {
+    try
+    {
+      solve_system(
+        [](const Vector& x)
+        {
+          ADD_FAILURE() << "F was called at x[1] = " << x[1];
+          return x;
+        },
+        Vector {1.0, value},
+        unit_scales(2),
+        working_precision());
+      FAIL() << "a start at " << value << " was accepted";
+    }
+    catch (const NewtonError<double>::NotFiniteAtStart& error)
+    {
+      EXPECT_EQ(error.index, 1u);
+    }
+  }
   EXPECT_THROW(
     solve_system(
       triangle,
@@ -1801,7 +1822,7 @@ TEST(TableTests, TheMonotoneCubicHasNoTurningPointBetweenItsKnots)
       EXPECT_GE(
         least_relative_slope(secant, curve.slopes()[i], curve.slopes()[i + 1]),
         -8.0 * epsilon);
-      // Both neighbours in use? Then no slope was shortened here.
+      // On the circle of radius 3 the limiter has shortened a slope.
       const double a {curve.slopes()[i] / secant};
       const double b {curve.slopes()[i + 1] / secant};
       limited += std::abs(std::hypot(a, b) - 3.0) < 1.0e-12 ? 1 : 0;

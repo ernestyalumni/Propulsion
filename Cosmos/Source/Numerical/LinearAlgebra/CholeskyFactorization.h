@@ -17,8 +17,8 @@
 /// The solves write to a second array. It may be the same one: every entry is
 /// read before it is overwritten.
 ///
-/// Derivation: documents/derivations/CholeskyFactorization.md, sections 3 and 5;
-/// the interface is section 9 of NumericalFoundations.md.
+/// Derivation: documents/derivations/CholeskyFactorization.md, sections 3 and
+/// 5; the interface is section 9 of NumericalFoundations.md.
 /// Rust twin: cosmos_numerical::linear_algebra::cholesky.
 //------------------------------------------------------------------------------
 #ifndef NUMERICAL_LINEAR_ALGEBRA_CHOLESKY_FACTORIZATION_H
