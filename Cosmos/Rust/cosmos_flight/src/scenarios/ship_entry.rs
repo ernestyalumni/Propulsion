@@ -377,8 +377,21 @@ pub struct EntryInterface<T>
   pub flight_path_angle: T,
   /// m over the ground from the point below the interface to the site.
   pub range: T,
-  /// m, by which the site lies to the right of the first ground track.
+  /// m, by which the start lies to the left of the great circle that arrives
+  /// at the site with the approach azimuth.
   pub cross_range: T,
+}
+
+impl<T: RealField> EntryInterface<T>
+{
+  fn is_valid(&self) -> bool
+  {
+    self.speed > T::zero() && self.altitude > T::zero()
+      && self.range >= T::zero()
+      && self.flight_path_angle.absolute_value() < T::one()
+      && self.cross_range.is_finite()
+      && (self.speed + self.altitude + self.range).is_finite()
+  }
 }
 
 /// Every choice of this scenario that is not a property of the vehicle. The
@@ -1517,6 +1530,10 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     configuration: &ShipEntryConfiguration<f64>)
     -> Result<Self, ShipEntryError>
   {
+    if !configuration.interface.is_valid()
+    {
+      return Err(ShipEntryError::OutOfRange("interface"));
+    }
     let design = &configuration.design;
     let environment = &configuration.environment;
     let planet = &environment.planet;
@@ -1795,8 +1812,7 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     -> Result<ShipEntryFlight<f64, SHIP_COORDINATES>, ShipEntryError>
   {
     let planet = &self.environment.planet;
-    if !(interface.speed > 0.0 && interface.altitude > 0.0
-      && interface.range >= 0.0 && interface.flight_path_angle.abs() < 1.0)
+    if !interface.is_valid()
     {
       return Err(ShipEntryError::OutOfRange("interface"));
     }
@@ -1811,7 +1827,6 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     let aside = interface.cross_range / planet.equatorial_radius;
     let above = add_scaled(&scale(&up, back.cos()), -back.sin(), &forward);
     let along = add_scaled(&scale(&forward, back.cos()), back.sin(), &up);
-    // The site to the right of the track means the start to its left.
     let start_up = add_scaled(&scale(&above, aside.cos()), -aside.sin(), &right);
     let place = GeodeticPosition {
       latitude: start_up[2].asin(),
