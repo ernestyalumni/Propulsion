@@ -616,6 +616,11 @@ does not. Compared once in single against double precision, 780 frequencies and 
 axial, torsion, buckling; 3 to 30 elements, stiffness jumps from 10⁻³ to 10³, slivers of ℓ/50, end
 masses of 100mℓ) were wrong by no more than 1.6 times (49) wherever (49) was above 10⁻⁵.
 
+A beam that is pulled has no positive ν in (44), but rounding can put one there, some 10⁻¹⁴ of the
+largest |ν| and with a (49) above one. So a positive ν that (49) calls spoiled and that is below √ε
+times the largest |ν| counts as zero: the load never buckles the beam. A factor hidden by this rule
+would be more than 1/√ε times the one at which the reversed load buckles it.
+
 Below that the solver's own error is left. It is at most nεμ₁/μ for a problem of n values and in
 practice far smaller: 6 · 10⁻⁴ where that bound was 0.2. A mode whose bound reaches one cannot be
 told from a value without inertia and is refused.
@@ -660,7 +665,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν, also round a core; tank between dry walls and two tanks against (32) | (25a), (31), (32) |
 | T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
 | T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations; a rigid rotation gives the first moment of the mass | (41) |
-| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below; a stubby column shears off at its foot | 7.4, (22a) |
+| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below; a stubby column shears off at its foot; a hanging beam never buckles, on any mesh | 7.4, (22a) |
 | T14 | Follower thrust: the one-mode terms and the table of section 7.3 from (43) in all elastic modes of 20 elements; the two frequencies meet between 109 and 110.5 | (43) |
 | T15 | The shell helper against the exact annulus and the growth of a sphere; (8) and (9) against the waves of the membrane shell with liquid | (1), (8), (9) |
 | T16 | The particles of `flexible_body` built from the sections have M = 1 and no coupling to rigid motion | section 8 |

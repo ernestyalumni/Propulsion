@@ -172,13 +172,17 @@ class ReducedProblem
       return values_[size() - 1 - i];
     }
 
+    /// max |mu|.
+    Field largest_magnitude() const
+    {
+      return std::max(std::abs(values_.front()), std::abs(values_.back()));
+    }
+
     /// Whether mu_i stands out of the solver's own error, epsilon n max |mu|.
     bool is_resolved(const std::size_t i) const
     {
-      const Field largest {
-        std::max(std::abs(values_.front()), std::abs(values_.back()))};
       return value(i) > std::numeric_limits<Field>::epsilon() *
-        static_cast<Field>(size()) * largest;
+        static_cast<Field>(size()) * largest_magnitude();
     }
 
     /// q_c of mu_i with q_c^T K_c q_c = 1, in all values of the structure.
@@ -213,10 +217,15 @@ class ReducedProblem
       return std::numeric_limits<Field>::epsilon() * std::sqrt(sum);
     }
 
+    bool is_lost(const std::size_t i) const
+    {
+      return !(round_off(i) <= static_cast<Field>(LARGEST_ROUND_OFF));
+    }
+
     /// \throws StructuralModesException if (49) exceeds LARGEST_ROUND_OFF.
     void check_round_off(const std::size_t i) const
     {
-      if (!(round_off(i) <= static_cast<Field>(LARGEST_ROUND_OFF)))
+      if (is_lost(i))
       {
         throw StructuralModesException {StructuralModesError::LostToRoundOff};
       }
@@ -387,7 +396,12 @@ std::optional<Field> smallest_load_factor(
   }
   const ReducedProblem<Field> problem {
     stiffness, load, images, sign, values_kept(stiffness.rows(), left_out)};
-  if (!problem.is_resolved(0))
+  // What is lost and small is rounding, in a beam that is pulled: note, section
+  // 9.3.
+  if (!problem.is_resolved(0) ||
+    (problem.is_lost(0) &&
+      problem.value(0) < std::sqrt(std::numeric_limits<Field>::epsilon()) *
+        problem.largest_magnitude()))
   {
     return std::nullopt;
   }

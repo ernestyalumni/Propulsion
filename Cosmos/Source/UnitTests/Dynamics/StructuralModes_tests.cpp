@@ -1364,6 +1364,21 @@ TEST(StructuralModesTests, ABeamThatNothingCompressesNeverBuckles)
     EXPECT_FALSE(critical_load_factor(beam, model, none).has_value());
     EXPECT_FALSE(critical_load_factor(beam, model, hanging).has_value());
   }
+  // Nor does the rounding of any mesh make it.
+  const Section heavy {2.0, 50.0, 30.0, 1.0, 3.0, 0.0};
+  const Beam rope {uniform_beam(heavy, 2.0)};
+  for (int elements {1}; elements <= 24; ++elements)
+  {
+    for (const auto end : {
+      EndCondition::Free, EndCondition::Pinned, EndCondition::Clamped})
+    {
+      const auto model = model_of(
+        BeamTheory::Timoshenko, EndCondition::Free, end, 2.0 / elements);
+      EXPECT_FALSE(critical_load_factor(rope, model, hanging).has_value())
+        << elements;
+    }
+  }
+
   // In tension over most of its length and compressed at the end, a free beam
   // buckles at the factor that the exact equation gives.
   const AxialLoad<double> mixed {10.0, {{0.3, 14.0}}};

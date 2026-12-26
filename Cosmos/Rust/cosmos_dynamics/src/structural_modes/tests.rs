@@ -2113,6 +2113,35 @@ fn a_slice_of_liquid_that_is_not_there_is_refused_by_every_basis()
 }
 
 #[test]
+fn a_hanging_beam_never_buckles_on_any_mesh()
+{
+  // In tension everywhere no factor is positive, so what the solver finds above
+  // zero is rounding. It must not be taken for a load factor that was lost.
+  let section = SectionProperties
+  {
+    bending_stiffness: 2.0,
+    shear_stiffness: 50.0,
+    mass_per_length: 3.0,
+    ..unit_section()
+  };
+  let beam = uniform_beam(section, 2.0);
+  let hanging = AxialLoad::from_acceleration(-1.0);
+  for elements in 1..=24
+  {
+    for aft in [Free, Pinned, Clamped]
+    {
+      for fore in [Free, Pinned, Clamped]
+      {
+        let model = model(Timoshenko, aft, fore, 2.0 / elements as f64);
+        assert_eq!(
+          critical_load_factor(&beam, &model, &hanging), Ok(None),
+          "{elements} elements, {aft:?}, {fore:?}");
+      }
+    }
+  }
+}
+
+#[test]
 fn a_load_that_does_not_fit_the_beam_is_refused()
 {
   use StructuralModesError::*;

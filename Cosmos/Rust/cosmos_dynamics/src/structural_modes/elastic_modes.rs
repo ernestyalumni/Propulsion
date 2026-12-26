@@ -104,12 +104,16 @@ impl<T: RealField> ReducedProblem<T>
   fn positive_eigenvalue(&self, order: usize) -> Option<T>
   {
     let values = &self.decomposition.values;
-    let largest = values.iter()
-      .fold(T::zero(), |largest, x| largest.maximum(x.absolute_value()));
-    let zero =
-      T::from_f64(values.len() as f64) * T::machine_epsilon() * largest;
+    let zero = T::from_f64(values.len() as f64) * T::machine_epsilon()
+      * self.largest_magnitude();
     let value = values[values.len() - 1 - order];
     if value > zero { Some(value) } else { None }
+  }
+
+  fn largest_magnitude(&self) -> T
+  {
+    self.decomposition.values.iter()
+      .fold(T::zero(), |largest, x| largest.maximum(x.absolute_value()))
   }
 
   /// Refuses the eigenvector in place `order` if rounding of the two matrices
@@ -289,10 +293,13 @@ pub(super) fn smallest_load_factor<T: RealField>(
   match problem.positive_eigenvalue(0)
   {
     None => Ok(None),
-    Some(eigenvalue) =>
+    Some(eigenvalue) => match problem.check_round_off(0)
     {
-      problem.check_round_off(0)?;
-      Ok(Some(T::one() / eigenvalue))
-    }
+      Ok(()) => Ok(Some(T::one() / eigenvalue)),
+      // Rounding, in a beam that is pulled: note, section 9.3.
+      Err(_) if eigenvalue < T::machine_epsilon().square_root()
+        * problem.largest_magnitude() => Ok(None),
+      Err(error) => Err(error),
+    },
   }
 }
