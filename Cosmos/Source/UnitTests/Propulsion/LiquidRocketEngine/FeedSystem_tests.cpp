@@ -2021,6 +2021,76 @@ TEST(FeedSystemTests, ModalMassMustCarryTheLiquid)
   }
 }
 
+/// The whole module in single precision.
+TEST(FeedSystemTests, SinglePrecisionGivesTheSameAnswers)
+{
+  const Case c {invented_case()};
+  const auto real = [](const double value)
+  {
+    return static_cast<float>(value);
+  };
+  const LiquidLine<float> line {20.0f, 0.2f, 1140.0f, 1000.0f};
+  const PogoLoop<float> loop {
+    StructuralMode<float> {60.0f, 0.01f, 1.5e5f, 1.1f, 0.8f, 0.9f,
+      real(c.mode.tank_pressure_gain)},
+    OscillatingLine<float> {line, 50.0f, 3},
+    CavitationDynamics<float> {1.0e-6f, 2.0e-4f},
+    std::nullopt,
+    EngineResponse<float> {1.3f, 5.0e3f, 40.0f, 4.0e3f, 2.0e-3f, 2.4f}};
+  EXPECT_EQ(loop.unstable_root_count(), c.loop().unstable_root_count());
+  EXPECT_NEAR(
+    loop.structural_root().growth_rate,
+    c.loop().structural_root().growth_rate,
+    1.0e-3);
+  EXPECT_RELATIVE(
+    loop.neutral_damping().damping_ratio,
+    c.loop().neutral_damping().damping_ratio,
+    1.0e-4);
+  EXPECT_RELATIVE(
+    line.natural_frequency(2, 1.0e-6f),
+    c.line.line.natural_frequency(2, 1.0e-6),
+    1.0e-5);
+
+  const auto collapse = [](const auto zero)
+  {
+    using Field = std::remove_const_t<decltype(zero)>;
+    const auto number = [](const double value)
+    {
+      return static_cast<Field>(value);
+    };
+    const ReferenceFluid<Field> fluid {oxygen<Field>()};
+    const FluidVapor<Field, ReferenceFluid<Field>> vapor {fluid};
+    const CovolumeGas<Field> gas {CovolumeGas<Field>::helium()};
+    const Field pressure {number(4.0e5)};
+    using AnyTank = PressurizedTank<
+      Field, CovolumeGas<Field>, FluidVapor<Field, ReferenceFluid<Field>>>;
+    const AnyTank tank {
+      TankShape<Field> {number(2.0), number(1.2), number(6.0), number(1.2)},
+      StoredLiquid<Field>::of(fluid, number(90.0), pressure),
+      UllageHeatTransfer<Field> {
+        number(20.0), number(5.0), number(500.0), number(1.0e4)},
+      gas,
+      vapor};
+    const Expulsion<
+      Field, CovolumeGas<Field>, FluidVapor<Field, ReferenceFluid<Field>>>
+      expulsion {
+        tank,
+        typename PressurantSupply<Field>::Autogenous {
+          vapor.state_at_pressure(number(300.0), pressure).specific_enthalpy,
+          Regulator<Field> {pressure, number(1.0), number(0.0)}}};
+    return static_cast<double>(expulsion.drain(
+      expulsion.start(
+        tank.initial_state(number(9.0e4), number(150.0), pressure, pressure),
+        std::nullopt),
+      number(800.0),
+      number(100.0),
+      100).end.collapse_factor());
+  };
+  const double expected {collapse(0.0)};
+  EXPECT_GT(expected, 1.0);
+  EXPECT_RELATIVE(collapse(0.0f), expected, 1.0e-3);
+}
+
 TEST(FeedSystemTests, ImpossibleLoopsAreRefused)
 {
   const auto refused = [](const auto& change)
