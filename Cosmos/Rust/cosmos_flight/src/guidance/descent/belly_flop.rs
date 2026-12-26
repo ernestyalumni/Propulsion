@@ -318,6 +318,20 @@ mod tests
   }
 
   #[test]
+  fn a_far_site_is_approached_with_the_speed_of_the_greatest_tilt()
+  {
+    // At rest over the ground the whole of w tan(Theta) is wanted, and taken up
+    // in one response time.
+    let guidance = BellyFlopGuidance::new(0.5, 3.0, 0.02).unwrap();
+    let (relative, navigation) = state([0.0, 0.0, -80.0], [0.0; 3], 0.0);
+    let memory = BellyFlopMemory::new(&navigation, &UP);
+    let (command, _) = belly_flop_guidance(
+      &guidance, &relative, &navigation, &[1.0e5, 0.0, 0.0], &memory);
+    assert!(
+      close(command.acceleration[0], 80.0 * 0.5_f64.tan() / 3.0, 1e-12));
+  }
+
+  #[test]
   fn a_small_tilt_carries_the_body_as_the_closed_form_says()
   {
     // The angle of attack is held; nothing is linear here.
@@ -455,6 +469,37 @@ mod tests
       }
     }
     assert!(held > 50 && held < 450, "{held}");
+  }
+
+  #[test]
+  fn in_a_slow_fall_too_the_wind_is_taken_into_account()
+  {
+    // 6 m/s down in a wind of 0.5 m/s. The body is shifted from the vertical
+    // by 0.083 rad by the wind alone; the force must still point where the
+    // law wants it, to first order in the angles.
+    for wind in [0.5, -0.5]
+    {
+      let (relative, navigation) =
+        state([0.0, 0.0, -6.0], [wind, 0.0, 0.0], 0.0);
+      let memory = BellyFlopMemory::new(&navigation, &UP);
+      let (command, _) = belly_flop_guidance(
+        &guidance(), &relative, &navigation, &[6.0, 0.0, 0.0], &memory);
+      let force = CrossflowDrag::new(AREA, 0.0).unwrap().force(
+        DENSITY, &nose_of(&command.quaternion),
+        &navigation.air_relative_velocity);
+      let wanted = command.acceleration[0] / GRAVITY;
+      assert!(wanted > 0.01);
+      assert!((force[0] / force[2] - wanted).abs() < 5e-3,
+        "{wind} {} {wanted}", force[0] / force[2]);
+    }
+    // Wind from the side: the nose turns into the plane of the air and the
+    // vertical, though the law wants no acceleration.
+    let (relative, navigation) =
+      state([0.0, 0.0, -6.0], [0.0, 0.5, 0.0], 0.0);
+    let memory = BellyFlopMemory::new(&navigation, &UP);
+    let (command, _) = belly_flop_guidance(
+      &guidance(), &relative, &navigation, &[0.0; 3], &memory);
+    assert!(nose_of(&command.quaternion)[0].abs() < 1e-12);
   }
 
   #[test]

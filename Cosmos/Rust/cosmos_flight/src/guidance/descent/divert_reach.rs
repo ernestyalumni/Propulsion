@@ -469,6 +469,45 @@ mod tests
   }
 
   #[test]
+  fn with_a_gate_the_better_engines_and_the_whole_time_count()
+  {
+    // 60 m/s at 900 m, the gate at 30 m/s: the second engines give the larger
+    // vertical thrust, 14.4 m/s^2 against 11.5. At rest over the ground the
+    // reach is A' (T/2) (T/2 - A'/j) with the time to touchdown.
+    let (relative, navigation) = state(900.0, 60.0, [0.0; 2], [0.0; 2]);
+    let gate = (30.0 * 30.0 - 1.0) / (2.0 * (14.4 - 9.81));
+    let time = 2.0 * (900.0 - gate) / 90.0 + 2.0 * gate / 31.0;
+    let greatest = 14.4 * 0.5_f64.tan();
+    for tilt_rate in [0.05, 0.3]
+    {
+      let law = LandingGuidance::new(0.5, 0.4, tilt_rate, 1.0, 0.5).unwrap();
+      let rate = tilt_rate * 14.4;
+      let peak = f64::min(greatest, 0.25 * rate * time);
+      let expected = peak * 0.5 * time * (0.5 * time - peak / rate);
+      let reach = divert_reach(
+        &law, &burn(30.0), &relative, &navigation, &[1.0, 0.0, 0.0]);
+      assert!((reach.greatest - expected).abs() < 1e-8 * expected,
+        "{tilt_rate} {} {expected}", reach.greatest);
+    }
+  }
+
+  #[test]
+  fn braking_beyond_the_tilt_of_the_moment_leaves_no_reach()
+  {
+    // 18 s to go. A vehicle that turns by 0.01 rad/s may tilt by 0.23 rad now,
+    // and 60 m/s over the ground need 4 m/s^2 of 15.8 m/s^2, 0.26 rad.
+    let (relative, navigation) = state(900.0, 99.0, [60.0, 0.0], [0.0; 2]);
+    for (tilt_rate, lands) in [(0.01, false), (0.3, true)]
+    {
+      let law = LandingGuidance::new(0.8, 0.05, tilt_rate, 1.0, 0.5).unwrap();
+      let reach = divert_reach(
+        &law, &burn(0.0), &relative, &navigation, &[0.0, 1.0, 0.0]);
+      assert_eq!(reach.greatest > 0.0, lands, "{tilt_rate}");
+      assert!(reach.within_limits <= reach.greatest);
+    }
+  }
+
+  #[test]
   fn a_vehicle_that_cannot_land_has_no_reach()
   {
     let law = LandingGuidance::new(0.4, 0.03, 0.15, 1.0, 0.5).unwrap();

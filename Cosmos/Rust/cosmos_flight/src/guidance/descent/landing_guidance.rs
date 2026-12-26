@@ -971,6 +971,65 @@ mod tests
   }
 
   #[test]
+  fn the_drag_does_its_share_of_the_stop()
+  {
+    // Straight down in air of constant density: the thrust that the law asks
+    // for, held to the ground, takes the whole speed away together with the
+    // drag.
+    let burn = LandingBurn {
+      switch_speed: 0.0, burning_drag_area: 6.0, touchdown_speed: 1e-6,
+      ..burn() };
+    let (height, speed, density) = (500.0, 110.0, 1.2);
+    let (relative, mut navigation) =
+      state([0.0, 0.0, height], [0.0, 0.0, -speed]);
+    navigation.dynamic_pressure = 0.5 * density * speed * speed;
+    let (command, _) = landing_guidance(
+      &guidance(), &burn, &relative, &navigation, &LandingMemory::new());
+    let kappa = 0.5 * density * 6.0 / 1000.0;
+    // Without the share of the drag it would ask for 21.9 m/s^2.
+    assert!(command.demand < 17.0 && command.demand > 9.81);
+    let fall = |_height: f64, square: &[f64; 1]|
+      [2.0 * (command.demand - 9.81) + 2.0 * kappa * square[0]];
+    let mut square = [speed * speed];
+    for _ in 0..400
+    {
+      square = runge_kutta_4_step_state(&fall, 0.0, &square, -height / 400.0);
+    }
+    assert!(square[0].abs() < 1e-6 * speed * speed, "{}", square[0]);
+  }
+
+  #[test]
+  fn below_the_gate_the_second_engines_may_use_all_they_have()
+  {
+    // They need 13.45 m/s^2 and 13.20 m/s^2; at the reference throttle they give
+    // 12.8, at the greatest 16. The gate is at 149.8 m.
+    let turned = LandingMemory { turned: true, ..LandingMemory::new() };
+    for (height, speed, expected) in [(140.0, 32.0, true), (155.0, 32.5, false)]
+    {
+      let (relative, navigation) =
+        state([0.0, 0.0, height], [0.0, 0.0, -speed]);
+      let (command, memory) = landing_guidance(
+        &guidance(), &burn(), &relative, &navigation, &turned);
+      assert_eq!(memory.second_engines, expected, "{height}");
+      assert_eq!(command.second_engines, expected);
+    }
+  }
+
+  #[test]
+  fn engines_that_can_sink_are_not_cut_off()
+  {
+    // At rest 0.3 m above the ground the second engines at their least throttle
+    // give 6.4 m/s^2, less than the weight, so the vehicle comes down on them.
+    let (relative, navigation) = state([0.0, 0.0, 0.3], [0.0; 3]);
+    let memory = LandingMemory {
+      turned: true, second_engines: true, ..LandingMemory::new() };
+    let (command, next) = landing_guidance(
+      &guidance(), &burn(), &relative, &navigation, &memory);
+    assert!(command.below_least_thrust && !next.cut_off);
+    assert!(close(command.throttle, 0.4, 1e-12));
+  }
+
+  #[test]
   fn a_weak_engine_makes_the_demand_grow_as_a_power_of_the_height()
   {
     let gravity = 9.81;
@@ -1015,6 +1074,31 @@ mod tests
       assert!((y[0] - expected[0]).abs() < 1e-4
         && (y[1] - expected[1]).abs() < 3e-4);
     }
+  }
+
+  #[test]
+  fn the_last_seconds_keep_their_deceleration_and_their_time()
+  {
+    // 2.5 m above the ground at 3 m/s there is 1 s to go, less than the 1.5 s
+    // of the law: from there it follows a deceleration of 1 m/s^2 to 2 m/s.
+    let mut burn = burn();
+    burn.switch_speed = 0.0;
+    let start = LandingMemory { turned: true, ..LandingMemory::new() };
+    let (relative, navigation) = state([0.0, 0.0, 2.5], [0.0, 0.0, -3.0]);
+    let (command, memory) = landing_guidance(
+      &guidance(), &burn, &relative, &navigation, &start);
+    assert!(memory.tracking && close(memory.deceleration, 1.0, 1e-12));
+    assert!(close(command.demand, 9.81 + 1.0, 1e-12));
+    // Too fast and to one side, 0.1 m above the ground. The stop alone would
+    // ask for 6.45 m/s^2, and 0.0465 s to go for 555 m/s^2 to the side.
+    let (relative, navigation) = state([0.1, 0.0, 0.1], [0.0, 0.0, -2.3]);
+    let (command, memory) = landing_guidance(
+      &guidance(), &burn, &relative, &navigation, &memory);
+    let reference = (4.0_f64 + 2.0 * 0.1).sqrt();
+    let upward = 9.81 + 1.0 + 3.0 * (2.3 - reference) / 1.5;
+    let sideways = 12.0 * 0.1 / (1.5 * 1.5);
+    assert!(close(command.demand, upward.hypot(sideways), 1e-12));
+    assert!(memory.tracking && close(memory.deceleration, 1.0, 1e-12));
   }
 
   #[test]

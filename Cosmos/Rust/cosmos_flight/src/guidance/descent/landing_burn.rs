@@ -690,6 +690,31 @@ mod tests
   }
 
   #[test]
+  fn a_turn_that_burns_more_than_the_whole_mass_does_not_stop()
+  {
+    // Engines without thrust that take 250 t in the turn from a vehicle of
+    // 200 t. It is slower than the touchdown speed afterward, so no burn
+    // follows that could fail.
+    let world = flat_world(1.0e-9, 0.029);
+    let site = world.site(0.0, 0.0);
+    let idle = EngineCapability::new(1.0e-3, 0.0, 5.0e4, 0.4, 1.0).unwrap();
+    let mut burn = burn(idle, idle, 0.0);
+    burn.turn_time = 5.0;
+    burn.turn_throttle = 1.0;
+    burn.touchdown_speed = 80.0;
+    let body = above_site(5000.0, [-10.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let navigation = body.navigation(&world);
+    let found = predict_landing_burn(
+      &burn, &world.planet, &world.atmosphere, &site, &navigation);
+    assert!(found.propellant > MASS && found.stop_height.is_finite());
+    assert!(!found.stops);
+    burn.turn_time = 3.0;
+    let found = predict_landing_burn(
+      &burn, &world.planet, &world.atmosphere, &site, &navigation);
+    assert!(found.stops && close(found.propellant, 1.5e5, 1e-9));
+  }
+
+  #[test]
   fn the_engines_are_lit_at_the_margin_or_when_it_is_too_late()
   {
     let prediction = |stops: bool, stop_height: f64| BurnPrediction {

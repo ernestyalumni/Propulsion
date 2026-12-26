@@ -228,6 +228,19 @@ mod tests
   }
 
   #[test]
+  fn a_ballistic_entry_has_met_the_air_along_its_path()
+  {
+    // What slows it down is the mass of air per area along the path, rho H over
+    // the sine of the angle: twice as much at 30 degrees as straight down.
+    let (speed, density, scale_height, drag) = (6000.0, 0.05, 7000.0, 4.0e-3);
+    let loss = |angle: f64| (speed / ballistic_entry_speed(
+      speed, angle, density, scale_height, drag)).ln();
+    let straight = loss(core::f64::consts::FRAC_PI_2);
+    assert!((straight - 0.5 * density * scale_height * drag).abs() < 1e-12);
+    assert!((loss(core::f64::consts::FRAC_PI_6) / straight - 2.0).abs() < 1e-9);
+  }
+
+  #[test]
   fn the_heat_flux_coefficient_is_that_of_the_report_in_si()
   {
     // Evaluate TR R-376 in its own units: pressure in atm, enthalpy in J/kg.

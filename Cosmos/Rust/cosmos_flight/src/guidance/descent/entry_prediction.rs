@@ -854,6 +854,24 @@ mod tests
   }
 
   #[test]
+  fn a_flight_that_comes_down_from_above_the_ceiling_is_an_entry()
+  {
+    let world = World::earth();
+    let vehicle = vehicle(1.52e-3, 3.8e-3);
+    let bounds = EntryBounds::new(700.0, 0.0, 1.2e5).unwrap();
+    for (degrees, expected) in
+      [(-3.0, EntryEnd::SpeedReached), (3.0, EntryEnd::SkippedOut)]
+    {
+      let (position, velocity) =
+        start(&world.planet, 1.5e5, 7000.0, degrees);
+      let found = predict_entry(
+        &world.planet, &world.atmosphere, &vehicle, &bounds,
+        &without_limits(), &position, &velocity, 0.0);
+      assert_eq!(found.end, expected);
+    }
+  }
+
+  #[test]
   fn a_flight_that_stays_below_the_floor_ends_where_it_begins()
   {
     // Upward, level and downward, from more below the floor than 120 m/s can
