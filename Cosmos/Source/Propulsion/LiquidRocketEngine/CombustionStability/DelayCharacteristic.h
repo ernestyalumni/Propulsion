@@ -512,6 +512,12 @@ class DelayCharacteristic
         at_zero.outcome == Outcome::root_on_line ? radius : zero};
       const Field closest {at_zero.closest_frequency};
       Field distance {static_cast<Field>(1.0e-3) * radius};
+      for (const DelayTerm<Field>& term : delayed_)
+      {
+        // Roots that a delay makes lie a few times its inverse from the axis,
+        // and e^(-s delay) must not grow without need.
+        distance = std::min(distance, static_cast<Field>(1) / term.delay);
+      }
       while (true)
       {
         const Count count {count_right_of(-distance)};

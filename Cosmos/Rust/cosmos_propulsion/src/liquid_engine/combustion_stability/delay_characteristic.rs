@@ -385,7 +385,13 @@ impl<T: RealField> DelayCharacteristic<T>
     let wide_margin = margin.maximum(radius * rounding.square_root());
     let mut upper = radius;
     let mut lower = zero;
-    let mut distance = radius * T::from_f64(1.0e-3);
+    // Roots that a delay makes lie a few times its inverse from the axis, and
+    // e^{-s delay} must not grow without need.
+    let mut distance = self.terms.iter()
+      .filter(|term| term.delay > zero)
+      .fold(
+        radius * T::from_f64(1.0e-3),
+        |least, term| least.minimum(T::one() / term.delay));
     loop
     {
       match self.roots_right_of(lower)
@@ -618,6 +624,33 @@ mod tests
       let error = (root - Complex::new(real, imaginary)).modulus();
       assert!(error < 1.0e-12, "{gain} {delay} {root:?}");
     }
+  }
+
+  #[test]
+  fn a_weak_delayed_loop_beside_a_stiff_one_is_found()
+  {
+    // a + theta s + K e^{-s tau} with a tau/theta = 9500: the polynomial has its
+    // root near -8e5, the delay makes roots near -470. Steps to the left that
+    // follow the first alone meet e^19 times as many roots. The equation
+    // s = [ln(K/(a + theta s)) + i pi]/tau contracts.
+    let (a, theta, gain, tau) =
+      (200.0_f64, 2.4e-4, 1.0_f64, 1.14e-2);
+    let mut s = ComplexNumber::new(0.0, 0.0);
+    for _ in 0..30
+    {
+      let sum = ComplexNumber::new(a + theta * s.real, theta * s.imaginary);
+      s = ComplexNumber::new(
+        (gain / sum.modulus()).ln() / tau,
+        (core::f64::consts::PI - sum.argument()) / tau);
+    }
+    let function = DelayCharacteristic::new(
+      vec![a, theta],
+      vec![DelayTerm { delay: tau, coefficients: vec![gain] }]).unwrap();
+    // The next pair is 4e-5 further to the left, within the margin of 1e-9 of
+    // the radius, so either is an answer.
+    let root = function.dominant_root().unwrap();
+    assert!(function.value(root).modulus() < 1.0e-9);
+    assert!((root.real - s.real).abs() < 1.0e-9 * function.root_radius());
   }
 
   #[test]

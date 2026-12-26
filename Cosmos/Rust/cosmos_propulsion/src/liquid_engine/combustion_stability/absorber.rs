@@ -600,6 +600,31 @@ mod tests
   }
 
   #[test]
+  fn a_mode_cannot_turn_away_from_enough_resonators()
+  {
+    // The mode may turn to any angle, so the ring damps it as the model says
+    // only if the sum of cos^2 m(phi_j - angle) is the same for every angle.
+    for diameters in 0..5
+    {
+      let radial = usize::from(diameters == 0);
+      let mode = chamber_mode(AcousticMode::new(0, diameters, radial));
+      for count in 1..=12
+      {
+        let work = |angle: f64| (0..count).map(|j|
+        {
+          let azimuth = 2.0 * PI * j as f64 / count as f64 - angle;
+          (diameters as f64 * azimuth).cos().powi(2)
+        }).sum::<f64>();
+        let same = (1..40).all(|i|
+          (work(0.08 * i as f64) - work(0.0)).abs() < 1.0e-9);
+        let attached =
+          ModalAbsorber::around_the_face(&cavity(), count, &mode, 8.0);
+        assert_eq!(attached.is_ok(), same, "{diameters} {count}");
+      }
+    }
+  }
+
+  #[test]
   fn a_small_absorber_changes_the_frequency_to_first_order()
   {
     let (omega, resonance, delta) = (1.0, 1.05, 0.4);
@@ -646,7 +671,10 @@ mod tests
       &cavity(), count, &chamber_mode(mode), 8.0);
     let tangential = AcousticMode::FIRST_TANGENTIAL;
     assert_eq!(attach(0, tangential), Err(NonPositiveArea));
-    assert_eq!(attach(1_000_000, tangential), Err(AbsorberLargerThanChamber));
+    let most = (chamber_mode(tangential).cavity().cross_section()
+      / cavity().opening_area()).floor() as usize;
+    assert!(attach(most, tangential).is_ok());
+    assert_eq!(attach(most + 1, tangential), Err(AbsorberLargerThanChamber));
     assert_eq!(attach(3, AcousticMode::new(0, 0, 0)), Err(UniformMode));
   }
 }

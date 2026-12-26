@@ -1607,6 +1607,29 @@ TEST(CombustionStabilityTests, AFactorAddsItsRootAndNothingElse)
   }
 }
 
+TEST(CombustionStabilityTests, AWeakDelayedLoopBesideAStiffOneIsNoTrap)
+{
+  // a + theta s + K e^(-s tau) with a tau / theta = 9500: the polynomial has its
+  // root near -8e5, the delay makes roots near -470. Steps to the left that
+  // follow the first alone meet e^19 times as many roots. The equation
+  // s = [ln(K / (a + theta s)) + i pi] / tau contracts.
+  const double a {200.0};
+  const double theta {2.4e-4};
+  const double k {1.0};
+  const double tau {1.14e-2};
+  Complex s {0.0};
+  for (int i {0}; i < 30; ++i)
+  {
+    s = (std::log(k / (a + theta * s)) + i_unit * pi) / tau;
+  }
+  const DelayCharacteristic<double> function {{a, theta}, {{tau, {k}}}};
+  // The next pair is 4e-5 further to the left, within the margin of 1e-9 of the
+  // radius, so either is an answer.
+  const Complex root {function.dominant_root()};
+  EXPECT_NEAR(std::abs(function.value(root)), 0.0, 1.0e-9);
+  EXPECT_NEAR(root.real(), s.real(), 1.0e-9 * function.root_radius());
+}
+
 TEST(CombustionStabilityTests, MultipleRootsAreCountedAndFound)
 {
   // (s + 1)^2 (s + 4), and s^2 + 1 on the axis itself.

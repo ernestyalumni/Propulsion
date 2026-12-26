@@ -461,7 +461,7 @@ mod tests
       let steady = nozzle.end_condition(0.0, 1200.0).unwrap();
       let compact = compact_nozzle_admittance(nozzle.entrance_mach(), gamma);
       let error = steady.admittance.real / compact - 1.0;
-      assert!(error.abs() < 1.0e-7, "{gamma} {error}");
+      assert!(error.abs() < 1.0e-14, "{gamma} {error}");
       assert_eq!(steady.admittance.imaginary, 0.0);
       assert_eq!(steady.reflection_phase(), 0.0);
       // The real part rises with the square of a small frequency.
