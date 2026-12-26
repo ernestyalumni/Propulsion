@@ -435,6 +435,10 @@ in the fuel-rich gas the ratio of the burner pressures at the limit is 1.1229 at
 and 1.109 at 818 K, with the corner near 1.12, while p_c rises evenly, from 171.73 to 171.98 and
 172.24 bar.
 
+*A bound on the pumps.* Up to the maximum the highest pressure behind a pump rises with s. Behind it it
+can fall while s still rises, because p_bf falls with p_c while p_bo goes on. So the
+maximum is found first, and the bound is compared with the pressure there.
+
 The searches for a given p_c and for a bound on the pumps are divided in the same way: a corner
 between the two points that enclose the goal becomes a point of its own.
 
@@ -729,8 +733,8 @@ refuses. T is the scalar type.
   corner if there is one. At most 60 steps. Every later solution starts on the straight line
   between the points around it. Differences for (7.5) are central with 10⁻⁵, with the demands of the middle
   point; Brent in s to 10⁻⁵ between the last point and the third last, or on each side of a
-  corner between them. If a pump reaches the bound
-  before the maximum, Brent in s to 10⁻¹⁰ finds where. Data that end before are `DataEndBelowLimit`
+  corner between them. If the pumps at the maximum are above the
+  bound, or the walk reached it before, Brent in s to 10⁻¹⁰ finds where they meet it. Data that end before are `DataEndBelowLimit`
   with the pressure reached.
 - `fixed_hardware`: `FixedHardware::new(engine, state, HardwareModel {turbine_stage,
   turbine_stage_count, pump})`; `influence_coefficients()`; `respond(parameter, factor)`, Newton

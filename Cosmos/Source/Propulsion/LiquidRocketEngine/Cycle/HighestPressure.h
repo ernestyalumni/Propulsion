@@ -117,13 +117,7 @@ class SolutionPath
             summit.drive};
         }
         // The chamber pressure rises up to the summit.
-        std::erase_if(
-          points,
-          [&summit](const Point& point)
-          {
-            return !(point.s < summit.point.s);
-          });
-        points.push_back(summit.point);
+        keep_up_to(points, summit.point);
       }
       split_at_corner(points, goal);
       // The first point of the path may be the target.
@@ -144,37 +138,42 @@ class SolutionPath
     {
       if (!highest_discharge_pressure)
       {
-        return limit(walk(Goal {Goal::Kind::None, one}));
+        return limit_at(maximum(walk(Goal {Goal::Kind::None, one})));
       }
       const Field allowed {positive(
         "highest discharge pressure",
         *highest_discharge_pressure)};
       const Goal goal {Goal::Kind::DischargePressure, allowed};
       Path path {walk(goal)};
-      if (path.points.back().discharge_pressure() < allowed ||
-        path.points.size() < 2)
+      std::vector<Point>& points {path.points};
+      const Point& last {points.back()};
+      // Whether the walk ended at the bound with the maximum still ahead.
+      // Behind the maximum the discharge pressure can fall again, so that the
+      // last point alone does not tell whether the bound was passed.
+      const bool is_rising {!path.corner && goal.is_reached(last) &&
+        (points.size() < 2 || last.chamber_pressure() >
+          points[points.size() - 2].chamber_pressure()) &&
+        chamber_pressure_slope(
+          last.chamber_pressure(),
+          without_pressure(last)) > zero};
+      if (!is_rising)
       {
-        return limit(path);
+        const Summit summit {maximum(path)};
+        if (!goal.is_reached(summit.point))
+        {
+          return limit_at(summit);
+        }
+        keep_up_to(points, summit.point);
       }
-      split_at_corner(path.points, goal);
-      // The discharge pressure rises along the whole path. If the maximum
-      // comes first, it is the limit.
+      // Up to here both pressures rise.
+      split_at_corner(points, goal);
       const Point point {between_last_two(
-        path.points,
+        points,
         "highest discharge pressure",
         [allowed](const Point& at)
         {
           return at.discharge_pressure() / allowed - one;
         })};
-      // Up to a corner the chamber pressure rises all the way.
-      const bool is_rising {path.corner || chamber_pressure_slope(
-        point.chamber_pressure(),
-        without_pressure(point)) >= zero};
-      if (!is_rising)
-      {
-        path.points.back() = point;
-        return limit(path);
-      }
       return ChamberPressureLimit<Field> {
         point.chamber_pressure(),
         point.state,
@@ -934,14 +933,22 @@ class SolutionPath
       return Summit {point, limiting_drive(point)};
     }
 
-    ChamberPressureLimit<Field> limit(const Path& path) const
+    static ChamberPressureLimit<Field> limit_at(const Summit& summit)
     {
-      const Summit summit {maximum(path)};
       return ChamberPressureLimit<Field> {
         summit.point.chamber_pressure(),
         summit.point.state,
         Bound::TurbinePower,
         summit.drive};
+    }
+
+    /// Ends the points of a path with its maximum.
+    static void keep_up_to(std::vector<Point>& points, const Point& summit)
+    {
+      std::erase_if(
+        points,
+        [&summit](const Point& point) { return !(point.s < summit.s); });
+      points.push_back(summit);
     }
 
     const DesignEquations<Field>& equations_;

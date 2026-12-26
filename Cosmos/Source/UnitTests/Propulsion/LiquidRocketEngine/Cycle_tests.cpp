@@ -840,6 +840,38 @@ TEST_F(EngineCycles, WeaklyCoupledShaftsShareOneLimitAcrossACorner)
   }
 }
 
+TEST_F(EngineCycles, HighestPressureIsMonotonicInTheBoundOnThePumps)
+{
+  // p_c(p_d) and its inverse: an engine balanced at the bounded chamber
+  // pressure needs just the pump pressure that was allowed. No bound is
+  // exceeded, however close it is to what the free maximum needs.
+  Specification given {methane_engine(FullFlow<double> {699.0, 850.0})};
+  given.efficiencies = Efficiencies<double> {0.5, 0.5, 0.5, 0.5, 0.5};
+  given.mixture_ratio = 2.0;
+  const Engine<double> engine {given};
+  const auto needed = [](const EngineState<double>& state)
+  {
+    return std::max(
+      state.point.oxidizer_discharge_pressure,
+      state.point.fuel_discharge_pressure);
+  };
+  const ChamberPressureLimit<double> free {highest_chamber_pressure(engine)};
+  double last {0.0};
+  for (const double share : {0.8, 0.9, 0.97, 0.99, 0.998})
+  {
+    const double allowed {share * needed(free.state)};
+    const ChamberPressureLimit<double> limit {
+      highest_chamber_pressure(engine, std::optional<double> {allowed})};
+    EXPECT_EQ(limit.bound, Bound::PumpDischarge) << share;
+    EXPECT_GT(limit.chamber_pressure, last) << share;
+    EXPECT_LT(limit.chamber_pressure, free.chamber_pressure) << share;
+    const EngineState<double> balanced {
+      design_balance(engine, limit.chamber_pressure)};
+    EXPECT_NEAR(needed(balanced) / allowed, 1.0, 1.0e-6) << share;
+    last = limit.chamber_pressure;
+  }
+}
+
 TEST_F(EngineCycles, CyclesWithoutALimitSaySo)
 {
   EXPECT_THROW(

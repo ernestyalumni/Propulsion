@@ -747,28 +747,38 @@ pub fn highest_chamber_pressure<T: RealField>(
       positive("highest discharge pressure", pressure)?),
     None => Goal::None,
   };
-  let mut whole = walk(&equations, &goal)?;
-  let limit = |path: &Path<T>| maximum(&equations, path)
-    .map(|(summit, drive)| ChamberPressureLimit {
-      chamber_pressure: summit.chamber_pressure(),
-      state: summit.state,
-      bound: Bound::TurbinePower(drive),
-    });
-  let Some(allowed) = highest_discharge_pressure else
+  let mut path = walk(&equations, &goal)?;
+  let count = equations.unknown_count();
+  let end = path.points.len() - 1;
+  let last = &path.points[end];
+  // Whether the walk ended at the bound with the maximum still ahead. Behind
+  // the maximum the discharge pressure can fall again, so that the last point
+  // alone does not tell whether the bound was passed.
+  let is_rising = path.corner.is_none() && goal.is_reached(last)
+    && (end == 0
+      || last.chamber_pressure() > path.points[end - 1].chamber_pressure())
+    && chamber_pressure_slope(
+      &equations, last.chamber_pressure(), &last.unknowns[..count])?
+      > T::zero();
+  if !is_rising
   {
-    return limit(&whole);
-  };
-  let end = whole.points.len() - 1;
-  if whole.points[end].discharge_pressure() < allowed || end == 0
-  {
-    return limit(&whole);
+    let (summit, drive) = maximum(&equations, &path)?;
+    if !goal.is_reached(&summit)
+    {
+      return Ok(ChamberPressureLimit {
+        chamber_pressure: summit.chamber_pressure(),
+        state: summit.state,
+        bound: Bound::TurbinePower(drive),
+      });
+    }
+    path.points.retain(|point| point.s < summit.s);
+    path.points.push(summit);
   }
-  split_at_corner(&equations, &mut whole.points, &goal);
-  let path = &whole.points;
-  let last = &path[path.len() - 1];
-  // The discharge pressure rises along the whole path. If the maximum comes
-  // first, it is the limit.
-  let before = &path[path.len() - 2];
+  // up to here both pressures rise
+  split_at_corner(&equations, &mut path.points, &goal);
+  let path = &path.points;
+  let (before, last) = (&path[path.len() - 2], &path[path.len() - 1]);
+  let allowed = highest_discharge_pressure.unwrap_or_else(T::one);
   let mut failure = None;
   let root = brent_root(
     |s: T| match solve_on_path(&equations, s, &between(path, s))
@@ -784,18 +794,6 @@ pub fn highest_chamber_pressure<T: RealField>(
   let s = root.map_err(|_| failure.take().unwrap_or(
     CycleError::NotForThisCycle { operation: "highest discharge pressure" }))?;
   let point = solve_on_path(&equations, s, &between(path, s))?;
-  let count = equations.unknown_count();
-  // up to a corner the chamber pressure rises all the way
-  let is_rising = whole.corner.is_some() || chamber_pressure_slope(
-    &equations, point.chamber_pressure(), &point.unknowns[..count])?
-    >= T::zero();
-  if !is_rising
-  {
-    let mut points = path.clone();
-    let end = points.len() - 1;
-    points[end] = point;
-    return limit(&Path { points, corner: None });
-  }
   Ok(ChamberPressureLimit {
     chamber_pressure: point.chamber_pressure(),
     state: point.state,

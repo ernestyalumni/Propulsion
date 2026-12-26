@@ -819,6 +819,50 @@ fn a_balance_between_a_corner_and_the_limit_is_found()
 }
 
 #[test]
+fn a_bound_on_the_pumps_just_below_the_maximum_is_kept()
+{
+  // Behind the maximum the discharge pressure can fall while `s` still rises.
+  // The bound must be compared with the maximum, not with the end of the walk.
+  let materials = Materials::new();
+  for (temperature, fuel_rich, efficiency, ratio) in [
+    (699.0, 850.0, 0.5, 2.0), (700.0, 850.0, 0.5, 2.0),
+    (650.0, 850.0, 0.3, 3.6), (818.0, 1000.0, 0.5, 3.6),
+    (833.0, 1000.0, 0.4, 3.6)]
+  {
+    let mut given = materials.methane_engine(Cycle::FullFlow {
+      oxidizer_rich_temperature: temperature,
+      fuel_rich_temperature: fuel_rich });
+    given.mixture_ratio = ratio;
+    given.efficiencies = Efficiencies {
+      oxidizer_pump: efficiency,
+      fuel_pump: efficiency,
+      kick_pump: efficiency,
+      oxidizer_rich_turbine: efficiency,
+      fuel_rich_turbine: efficiency,
+    };
+    let engine = engine(given);
+    let free = highest_chamber_pressure(&engine, None).unwrap();
+    let highest_discharge = |state: &EngineState<f64>|
+      state.point.oxidizer_discharge_pressure
+        .max(state.point.fuel_discharge_pressure);
+    let mut last = free.chamber_pressure;
+    for share in [0.998, 0.99, 0.95]
+    {
+      let allowed = share * highest_discharge(&free.state);
+      let bound = highest_chamber_pressure(&engine, Some(allowed)).unwrap();
+      assert_eq!(bound.bound, Bound::PumpDischarge, "{temperature} {share}");
+      near(highest_discharge(&bound.state), allowed, 1.0e-9);
+      assert!(bound.chamber_pressure < last, "{temperature} {share}");
+      last = bound.chamber_pressure;
+    }
+    let above = 1.001 * highest_discharge(&free.state);
+    let same = highest_chamber_pressure(&engine, Some(above)).unwrap();
+    assert_eq!(same.bound, free.bound);
+    near(same.chamber_pressure, free.chamber_pressure, 1.0e-10);
+  }
+}
+
+#[test]
 fn the_balance_is_the_one_of_the_lower_pressures()
 {
   // Close to the limit of poor machines Newton's method goes from the estimate
