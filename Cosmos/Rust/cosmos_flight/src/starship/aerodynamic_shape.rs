@@ -226,7 +226,7 @@ pub fn stack_aerodynamics<T: RealField>(
   assemble(&outline, false, surfaces, unpublished)
 }
 
-/// The load of the air on the rigid vehicle that moves without turning, about O.
+/// The load of the air on the rigid vehicle, moving without turning, about O.
 /// `velocity` is that of the vehicle relative to the air, m/s; `deflections`
 /// are those of its surfaces, rad. No engine fires.
 pub fn rigid_load<T: RealField>(

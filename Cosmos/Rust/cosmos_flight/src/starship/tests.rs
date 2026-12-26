@@ -8,7 +8,10 @@ use cosmos_aerodynamics::strip::strips_along_profile;
 use cosmos_atmosphere::earth::us_standard_atmosphere_1976;
 use cosmos_atmosphere::planet::Planet;
 use cosmos_dynamics::attitude_control::{AttitudeCommand, ENGINE_CAPACITY};
-use cosmos_dynamics::flexible_body::{BeamSection, FlexibleState, ShapeIntegrals};
+use cosmos_dynamics::flexible_body::{
+  BeamSection, FlexibleState, ShapeIntegrals};
+use cosmos_dynamics::propellant_slosh::{
+  LateralSlosh, LiquidState, RingBaffle, TankGeometry};
 use cosmos_dynamics::structural_modes::{BeamModel, BendingModes};
 use cosmos_propulsion::liquid_engine::flight_engine::engine_output;
 
@@ -16,11 +19,11 @@ use super::aerodynamic_shape::{
   pitching_moment, rigid_load, ship_aerodynamics, stable_trim_angles,
   stack_aerodynamics};
 use super::annular_slosh::AnnularSlosh;
-use super::data::{ControlData, SEA_LEVEL_PRESSURE, STANDARD_GRAVITY,
-  TONNE_FORCE};
+use super::data::{
+  ControlData, SEA_LEVEL_PRESSURE, STANDARD_GRAVITY, TONNE_FORCE};
 use super::linear_stability::{
-  attitude_controller, AirStream, ControlDesign, Loading, PitchLoop, PitchPlane,
-  StabilityMargins};
+  attitude_controller, highest_angular_frequency, AirStream, ControlDesign,
+  Loading, PitchLoop, PitchPlane, StabilityMargins};
 use super::mass_model::{
   header_propellant_mass_model, payload_mass_model, ship_outline};
 use super::structure::{beam_model, MainPropellant};
@@ -29,8 +32,8 @@ use super::vehicle::{
 use crate::simulation::vehicle::InstalledEngine;
 use crate::simulation::{
   fly_phase, EffectorSettings, FeedSelection, FlightCommand, FlightDispersions,
-  FlightEnvironment, FlightSummary, NoRecorder, PhaseSettings, PhaseStatus,
-  VehicleShapes, VehicleState, SURFACE_CAPACITY};
+  FlightEnvironment, FlightSummary, FlightVehicle, NoRecorder, PhaseSettings,
+  PhaseStatus, TankKnot, VehicleShapes, VehicleState, SURFACE_CAPACITY};
 
 const HERTZ: f64 = 2.0 * core::f64::consts::PI;
 
@@ -423,6 +426,43 @@ fn stages_alone_are_stiff()
   }
 }
 
+/// The highest frequency of each vehicle, drained: it sets the step. The two
+/// planes by themselves give bending, two masses on a spring the axial mode.
+#[test]
+fn the_highest_frequency_sets_the_step()
+{
+  let data = starship();
+  let stack = &stack().vehicle;
+  let full = stack_loading(&data.full_propellant(), 8.0e7);
+  let plane = PitchPlane::new(stack, &full, None).unwrap()
+    .free_angular_frequencies().unwrap();
+  let highest = highest_angular_frequency(stack, &full.tank_masses).unwrap();
+  // Alone on the axis: K / (M - S^2 / m).
+  let mut integrals = stack.structure_integrals;
+  for tank in &stack.tanks
+  {
+    integrals = integrals.add(&tank.knots[tank.knots.len() - 1].integrals);
+  }
+  let moved = integrals.translation_coupling[4][0];
+  let axial = (stack.structural_model.stiffness[4][4]
+    / (integrals.modal_mass[4][4] - moved * moved / integrals.mass)).sqrt();
+  close(highest, axial.max(plane[3]), 1.0e-3);
+
+  // One step of 0.02 s is enough for the stack and the booster, but not for the
+  // ship.
+  let dry = |masses: [f64; 6], count: usize| masses[..count].to_vec();
+  for (highest, steps) in [
+    (highest_angular_frequency(stack, &dry(stack.dry_tanks(), 5)).unwrap(), 1),
+    (highest_angular_frequency(
+      &booster().vehicle, &dry(booster().vehicle.dry_tanks(), 3)).unwrap(), 1),
+    (highest_angular_frequency(
+      &ship().vehicle, &dry(ship().vehicle.dry_tanks(), 4)).unwrap(), 2)]
+  {
+    let needed = (highest * PERIOD / 2.8).ceil() as usize;
+    assert_eq!(needed, steps, "{highest} rad/s");
+  }
+}
+
 /// Twenty metres and a fifth of it give the same modes.
 #[test]
 fn elements_are_short_enough()
@@ -472,6 +512,30 @@ fn slosh_frequencies()
     }
   }
   assert_eq!(data.ship_tanks.oxygen.geometry.radius, 4.5);
+}
+
+/// The estimate of 1 % stands for a ring of a quarter of a metre at every weld
+/// of the hull, 1.83 m apart, when the liquid climbs a tenth of the radius: the
+/// mean over the levels between two rings (Miles's formula).
+#[test]
+fn slosh_damping_is_that_of_narrow_rings()
+{
+  let tank = TankGeometry::<f64>::upright_cylinder(4.5, 40.0).unwrap();
+  let mean = |width: f64| {
+    let rings: Vec<_> = (1..22).map(|i| {
+      RingBaffle::new(&tank, 1.83 * i as f64, width).unwrap()
+    }).collect();
+    (0..12).map(|k| {
+      let depth = 20.0 + 1.83 * k as f64 / 12.0;
+      let mass = 1237.8 * core::f64::consts::PI * 4.5 * 4.5 * depth;
+      let liquid =
+        LiquidState::with_mass(&tank, 1237.8, 3.0e-7, 0.0184, mass).unwrap();
+      LateralSlosh::<f64, 1>::evaluate(&tank, &liquid)
+        .ring_baffle_damping(&rings, 0.45).damping_ratio
+    }).sum::<f64>() / 12.0
+  };
+  let estimate = starship().unpublished.slosh_damping_ratio;
+  assert!(mean(0.2) < estimate && estimate < mean(0.3));
 }
 
 /// 38.9 kPa at Mach 1.57, near the greatest dynamic pressure that the webcasts
@@ -530,38 +594,108 @@ fn the_attitude_loop_has_margins_in_the_ascent()
   }
 }
 
-/// Alone, with three or six engines, either stage keeps 6 dB and 39 degrees.
+/// Alone, either stage keeps 6 dB and 42 degrees, the ship over its whole burn
+/// with and without payload. Between 60 and 95 % of its propellant the empty
+/// ship comes closest: the two liquids slosh with one frequency.
 #[test]
 fn the_attitude_loop_has_margins_after_separation()
 {
   let data = starship();
+  let full = data.full_propellant();
   let headers = [data.ship_tanks.oxygen_header.propellant_mass,
     data.ship_tanks.methane_header.propellant_mass];
-  let check = |plane: PitchPlane<f64>, gains: &ControlData<f64>| {
+  let check = |plane: PitchPlane<f64>, gains: &ControlData<f64>, name: &str| {
     let control =
       ControlDesign::new(gains, &data.unpublished, PERIOD).unwrap();
     let margins = PitchLoop { plane, control }.margins();
-    assert_eq!(margins.unstable_poles, 0);
-    assert!(margins.phase_margin().unwrap().to_degrees() > 39.0);
-    assert!(margins.gain_margins().0.unwrap() > 2.0);
+    let phase = margins.phase_margin().unwrap().to_degrees();
+    let up = margins.gain_margins().0.unwrap();
+    assert_eq!(margins.unstable_poles, 0, "{name}");
+    assert!(phase > 42.0 && up > 2.0, "{name}: {phase} degrees, {up}");
   };
-  for (oxygen, methane) in [(1.229e6, 3.4e5), (6.0e5, 1.7e5), (10.0e3, 4.0e3)]
+  let empty = data.ship_alone(false).unwrap().vehicle;
+  for vehicle in [&ship().vehicle, &empty]
   {
-    check(PitchPlane::new(&ship().vehicle, &Loading
+    for share in [1.0, 0.9, 0.8, 0.7, 0.5, 0.3, 0.13, 0.05, 0.01]
     {
-      tank_masses: vec![oxygen, methane, headers[0], headers[1]],
-      thrust: 1616.0 * TONNE_FORCE, gimballed_thrust: 791.0 * TONNE_FORCE,
-      drag: 0.0,
-    }, None).unwrap(), &ControlData::ship_alone());
+      check(PitchPlane::new(vehicle, &Loading
+      {
+        tank_masses: vec![share * full.ship_oxygen, share * full.ship_methane,
+          headers[0], headers[1]],
+        thrust: 1616.0 * TONNE_FORCE, gimballed_thrust: 791.0 * TONNE_FORCE,
+        drag: 0.0,
+      }, None).unwrap(), &ControlData::ship_in_ascent(), &format!("{share}"));
+    }
   }
-  for (oxygen, methane) in [(76.0e3, 29.0e3), (26.0e3, 15.0e3)]
+  for (engines, share) in [(3.0, 1.0), (2.0, 0.6), (1.0, 0.3)]
   {
+    let thrust = engines * 263.7 * TONNE_FORCE;
+    check(PitchPlane::new(&empty, &Loading
+    {
+      tank_masses:
+        vec![10.0e3, 4.0e3, share * headers[0], share * headers[1]],
+      thrust, gimballed_thrust: thrust, drag: 0.0,
+    }, None).unwrap(), &ControlData::ship_at_landing(), "landing");
+  }
+  let kept = data.return_propellant();
+  for (share, engines) in [(1.0, 13.0), (0.5, 13.0), (0.3, 3.0), (0.17, 3.0)]
+  {
+    let thrust = engines * 263.7 * TONNE_FORCE;
     check(PitchPlane::new(&booster().vehicle, &Loading
     {
-      tank_masses: vec![oxygen, 1.0e3, methane],
-      thrust: 750.0 * TONNE_FORCE, gimballed_thrust: 750.0 * TONNE_FORCE,
-      drag: 0.0,
-    }, None).unwrap(), &ControlData::booster_alone());
+      tank_masses: vec![share * kept[0], 1.0e3, share * kept[1]],
+      thrust, gimballed_thrust: thrust, drag: 0.0,
+    }, None).unwrap(), &ControlData::booster_alone(), "booster");
+  }
+}
+
+/// Both of the ship's main tanks are as wide as the hull and deep, so their
+/// waves have one frequency whatever the liquid. Gains that are safe with
+/// either wave alone are not with the pair.
+#[test]
+fn the_two_waves_of_the_ship_have_one_frequency()
+{
+  let data = starship();
+  let full = data.full_propellant();
+  let share = 0.8;
+  let masses = [share * full.ship_oxygen, share * full.ship_methane,
+    data.ship_tanks.oxygen_header.propellant_mass,
+    data.ship_tanks.methane_header.propellant_mass];
+  let vehicle = data.ship_alone(false).unwrap().vehicle;
+  let [oxygen, methane] = [0, 1].map(|i| {
+    let tank = &vehicle.tanks[i];
+    let (index, fraction) = tank.locate(masses[i]);
+    let blend = |f: fn(&TankKnot<f64, STAGE_COORDINATES>) -> f64| {
+      let (a, b) = (f(&tank.knots[index]), f(&tank.knots[index + 1]));
+      a + fraction * (b - a)
+    };
+    blend(|knot| knot.slosh_stiffness_per_acceleration)
+      / blend(|knot| knot.slosh_mass)
+  });
+  close(oxygen, methane, 0.01);
+
+  let fast =
+    ControlData { natural_frequency: 1.0, ..ControlData::ship_in_ascent() };
+  let unstable_poles = |vehicle: &FlightVehicle<f64, STAGE_COORDINATES>| {
+    let plane = PitchPlane::new(vehicle, &Loading
+    {
+      tank_masses: masses.to_vec(), thrust: 1616.0 * TONNE_FORCE,
+      gimballed_thrust: 791.0 * TONNE_FORCE, drag: 0.0,
+    }, None).unwrap();
+    let control =
+      ControlDesign::new(&fast, &data.unpublished, PERIOD).unwrap();
+    PitchLoop { plane, control }.margins().unstable_poles
+  };
+  assert_eq!(unstable_poles(&vehicle), 2);
+  for frozen in [0, 1]
+  {
+    // A spring a thousand times stiffer holds the liquid still.
+    let mut one_wave = vehicle.clone();
+    for knot in &mut one_wave.tanks[frozen].knots
+    {
+      knot.slosh_stiffness_per_acceleration *= 1.0e3;
+    }
+    assert_eq!(unstable_poles(&one_wave), 0);
   }
 }
 
@@ -775,6 +909,62 @@ fn the_payload_is_ahead_of_the_tanks()
   }
 }
 
+/// So large that its surface is flat and its gravity uniform, 9.8 m/s^2.
+fn flat_ground() -> (FlightEnvironment<f64>, f64)
+{
+  let (radius, gravity) = (1.0e9, 9.8);
+  let planet = Planet::new(
+    gravity * radius * radius, radius, 0.0, 0.0, 0.0, gravity).unwrap();
+  (FlightEnvironment::calm(planet, us_standard_atmosphere_1976()), radius)
+}
+
+/// Flies with one attitude and constant throttles. The angle in degrees that is
+/// left between the vehicle and that attitude, and the summary.
+fn hold<const N: usize>(
+  vehicle: &FlightVehicle<f64, N>,
+  state: &mut VehicleState<f64, N>,
+  attitude: [f64; 4],
+  settings: &PhaseSettings<f64>,
+  dispersions: &FlightDispersions<f64>,
+  throttle: [f64; ENGINE_CAPACITY]) -> (f64, FlightSummary<f64>)
+{
+  let command =
+    FlightCommand { attitude: AttitudeCommand::hold(attitude), throttle };
+  let mut summary = FlightSummary::new();
+  let status = fly_phase(
+    vehicle, &flat_ground().0, settings, dispersions, state,
+    |_, _, _: &mut ()| command, |_, _, _| false, &mut (), &mut NoRecorder,
+    &mut summary, usize::MAX);
+  assert_eq!(status, PhaseStatus::TimeLimit);
+  let cosine: f64 = state.motion.quaternion.iter().zip(&attitude)
+    .map(|(a, b)| a * b).sum();
+  (2.0 * cosine.abs().min(1.0).acos().to_degrees(), summary)
+}
+
+fn settings(
+  gains: &ControlData<f64>,
+  duration: f64,
+  neutral: [f64; SURFACE_CAPACITY],
+  uses_engines: bool) -> PhaseSettings<f64>
+{
+  PhaseSettings
+  {
+    control_period: PERIOD,
+    steps_per_period: 3,
+    controller:
+      attitude_controller(gains, PERIOD, [1.0; 3], [1.0; 3]).unwrap(),
+    effectors: EffectorSettings
+    {
+      uses_engines, uses_surfaces: !uses_engines, uses_jets: false,
+      neutral_deflection: neutral,
+      compensates_aerodynamic_torque: !uses_engines,
+    },
+    feed: FeedSelection::Main,
+    // Half a period early, so that rounding of the time does not matter.
+    latest_time: duration - 0.5 * PERIOD,
+  }
+}
+
 /// A flight of the stack over flat ground without air, engines burning, nose
 /// up but for a degree. Attitude error in degrees and speed upward, m/s, after
 /// `duration` s, and the summary.
@@ -782,15 +972,9 @@ fn climb(gains: &ControlData<f64>, duration: f64)
   -> (f64, f64, FlightSummary<f64>)
 {
   let vehicle = &stack().vehicle;
-  let radius = 1.0e9;
-  let gravity = 9.8;
-  let environment = FlightEnvironment::calm(
-    Planet::new(gravity * radius * radius, radius, 0.0, 0.0, 0.0, gravity)
-      .unwrap(),
-    us_standard_atmosphere_1976());
   let tilt = 0.5 * 1.0_f64.to_radians();
   let motion = FlexibleState::rigid(
-    [radius + 100.0, 0.0, 0.0], [0.0; 3],
+    [flat_ground().1 + 100.0, 0.0, 0.0], [0.0; 3],
     [tilt.cos(), 0.0, tilt.sin(), 0.0], [0.0; 3]);
   let mut state = VehicleState::new(0.0, motion, vehicle.full_tanks());
   for (pressure, engine) in
@@ -798,37 +982,13 @@ fn climb(gains: &ControlData<f64>, duration: f64)
   {
     *pressure = engine.engine.design_chamber_pressure;
   }
-  let settings = PhaseSettings
-  {
-    control_period: PERIOD,
-    steps_per_period: 1,
-    controller:
-      attitude_controller(gains, PERIOD, [1.0; 3], [1.0; 3]).unwrap(),
-    effectors: EffectorSettings
-    {
-      uses_engines: true, uses_surfaces: false, uses_jets: false,
-      neutral_deflection: [0.0; SURFACE_CAPACITY],
-      compensates_aerodynamic_torque: false,
-    },
-    feed: FeedSelection::Main,
-    latest_time: duration - 0.5 * PERIOD,
-  };
-  let dispersions =
+  let vacuum =
     FlightDispersions { density: 0.0, ..FlightDispersions::none() };
-  let command = FlightCommand
-  {
-    attitude: AttitudeCommand::hold([1.0, 0.0, 0.0, 0.0]),
-    throttle: [1.0; ENGINE_CAPACITY],
-  };
-  let mut summary = FlightSummary::new();
-  let status = fly_phase(
-    vehicle, &environment, &settings, &dispersions, &mut state,
-    |_, _, _: &mut ()| command, |_, _, _| false, &mut (), &mut NoRecorder,
-    &mut summary, usize::MAX);
-  assert_eq!(status, PhaseStatus::TimeLimit);
-  let [w, x, y, z] = state.motion.quaternion;
-  let error = 2.0 * (x * x + y * y + z * z).sqrt().atan2(w.abs());
-  (error.to_degrees(), state.motion.velocity[0], summary)
+  let (error, summary) = hold(
+    vehicle, &mut state, [1.0, 0.0, 0.0, 0.0],
+    &settings(gains, duration, [0.0; SURFACE_CAPACITY], true), &vacuum,
+    [1.0; ENGINE_CAPACITY]);
+  (error, state.motion.velocity[0], summary)
 }
 
 /// In the simulation, which shares no equation with the linear analysis, the
@@ -837,7 +997,7 @@ fn climb(gains: &ControlData<f64>, duration: f64)
 #[test]
 fn the_stack_climbs_and_settles()
 {
-  let duration = 12.0;
+  let duration = 30.0;
   let (error, speed, summary) =
     climb(&ControlData::stack_at_lift_off(), duration);
   assert!(error < 0.2, "{error} degrees");
@@ -848,8 +1008,8 @@ fn the_stack_climbs_and_settles()
   close(summary.propellant_used, flow * duration, 2.0e-3);
 }
 
-/// The linear analysis says that these gains, far above the first bending
-/// mode's tolerance, are unstable. The simulation agrees.
+/// The linear analysis says that these gains, far above what the first bending
+/// mode tolerates, are unstable. The simulation agrees.
 #[test]
 fn the_simulation_agrees_about_an_unstable_loop()
 {
@@ -864,4 +1024,76 @@ fn the_simulation_agrees_about_an_unstable_loop()
   let bad = climb(&gains, 12.0).2;
   assert!(bad.bending_moment.value > 3.0 * good.bending_moment.value,
     "{} {}", bad.bending_moment.value, good.bending_moment.value);
+}
+
+/// The ship at 65 km and 6 km/s with 60 degrees of angle of attack: its flaps
+/// alone turn it back from three degrees off, and the air brakes it with the
+/// drag of the rigid ship.
+#[test]
+fn flaps_hold_the_entering_ship()
+{
+  let data = starship();
+  // No payload: with 100 t of it the centre of mass is too far forward.
+  let vehicle = &data.ship_alone(false).unwrap().vehicle;
+  let half = |degrees: f64| 0.5 * degrees.to_radians();
+  // A half turn about the axis between the velocity and the nose puts the
+  // windward side down.
+  let attitude = |angle: f64| [0.0, half(angle).cos(), 0.0, half(angle).sin()];
+  let motion = FlexibleState::rigid(
+    [0.0, 0.0, flat_ground().1 + 65.0e3], [6000.0, 0.0, 0.0], attitude(63.0),
+    [0.0; 3]);
+  let mut state = VehicleState::new(0.0, motion, vehicle.dry_tanks());
+  state.propellant[2] = data.ship_tanks.oxygen_header.propellant_mass;
+  state.propellant[3] = data.ship_tanks.methane_header.propellant_mass;
+  let mut neutral = [0.0; SURFACE_CAPACITY];
+  neutral[..4].copy_from_slice(
+    &[20.0_f64, 20.0, 60.0, 60.0].map(f64::to_radians));
+  state.deflection = neutral;
+  let gains = ControlData
+  {
+    natural_frequency: 0.5, damping_ratio: 0.8, low_pass_frequency: 12.0,
+    low_pass_damping: 0.8,
+  };
+  let (error, summary) = hold(
+    vehicle, &mut state, attitude(60.0),
+    &settings(&gains, 15.0, neutral, false), &FlightDispersions::none(),
+    [0.0; ENGINE_CAPACITY]);
+  assert!(error < 0.5, "{error} degrees");
+  let slowed = 6000.0 - state.motion.velocity[0];
+  // Drag area near 500 m^2, 170.65 t, density 1.6e-4 kg/m^3.
+  let air = us_standard_atmosphere_1976::<f64>().state_at_altitude(65.0e3);
+  let expected = 0.5 * air.density * 3.6e7 * 500.0 / 170.65e3 * 15.0;
+  assert!((0.7..1.3).contains(&(slowed / expected)), "{slowed} {expected}");
+  assert!(summary.lateral_specific_force.value > 2.0);
+}
+
+/// The booster on its three centre engines above the ground, drawing methane
+/// from the tube: it brakes, holds its attitude and leaves the upper tank
+/// alone.
+#[test]
+fn the_booster_brakes_on_three_engines()
+{
+  let vehicle = &booster().vehicle;
+  let tilt = 0.5 * 2.0_f64.to_radians();
+  let motion = FlexibleState::rigid(
+    [flat_ground().1 + 1500.0, 0.0, 0.0], [-200.0, 0.0, 0.0],
+    [tilt.cos(), 0.0, tilt.sin(), 0.0], [0.0; 3]);
+  let mut state = VehicleState::new(0.0, motion, vehicle.dry_tanks());
+  state.propellant[0] = 70.0e3;
+  state.propellant[2] = 28.0e3;
+  let mut throttle = [0.0; ENGINE_CAPACITY];
+  throttle[..3].fill(1.0);
+  let mut settings = settings(
+    &ControlData::booster_alone(), 10.0, [0.0; SURFACE_CAPACITY], true);
+  settings.feed = FeedSelection::Landing;
+  let (error, summary) = hold(
+    vehicle, &mut state, [1.0, 0.0, 0.0, 0.0], &settings,
+    &FlightDispersions::none(), throttle);
+  assert!(error < 0.5, "{error} degrees");
+  assert!(state.motion.velocity[0] > -120.0 && state.motion.velocity[0] < 0.0,
+    "{}", state.motion.velocity[0]);
+  assert_eq!(state.propellant[1], vehicle.dry_tanks()[1]);
+  let used = 70.0e3 + 28.0e3 - state.propellant[0] - state.propellant[2];
+  close(used, summary.propellant_used, 1.0e-9);
+  close((70.0e3 - state.propellant[0]) / used, 3.6 / 4.6, 1.0e-9);
 }

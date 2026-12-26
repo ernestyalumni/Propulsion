@@ -14,8 +14,8 @@ use cosmos_numerical::quadrature::gauss_legendre::GaussLegendreRule;
 
 use super::StarshipError;
 
-/// Terms of the Ritz series for the radial shape. Each adds more than a digit: fourteen give the
-/// root to 2e-12 for a tube of a third of the tank.
+/// Terms of the Ritz series for the radial shape. Fourteen give the root to
+/// 2e-12 for a tube of a third of the tank.
 const TERMS: usize = 14;
 /// Nodes that integrate the products of the terms.
 const NODES: usize = 28;

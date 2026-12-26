@@ -373,6 +373,75 @@ impl<T: RealField> PitchPlane<T>
   }
 }
 
+/// The highest angular frequency of the free vehicle with these masses in its
+/// tanks (kg), rad/s: bending in both planes and along the axis, with all six
+/// rigid motions, equation (10.7). Drained tanks give the highest.
+///
+/// The classical Runge-Kutta method follows it for steps below 2.8 over this
+/// number.
+pub fn highest_angular_frequency<T: RealField, const N: usize>(
+  vehicle: &FlightVehicle<T, N>,
+  tank_masses: &[T]) -> Result<T, StarshipError>
+{
+  if tank_masses.len() != vehicle.tanks.len()
+  {
+    return Err(StarshipError::InvalidLoading);
+  }
+  let mut integrals = vehicle.structure_integrals;
+  for (tank, &mass) in vehicle.tanks.iter().zip(tank_masses)
+  {
+    let (index, fraction) = tank.locate(mass);
+    integrals = integrals.add(&tank.knots[index].integrals
+      .blend(&tank.knots[index + 1].integrals, fraction));
+  }
+  let elastic: Vec<usize> = (0..N)
+    .filter(|&i| vehicle.structural_model.stiffness[i][i] > T::zero())
+    .collect();
+  let size = 6 + elastic.len();
+  let mut mass = DenseMatrix::zeros(size, size);
+  let mut stiffness = DenseMatrix::zeros(size, size);
+  let moment = &integrals.first_moment;
+  for i in 0..3
+  {
+    mass.set(i, i, integrals.mass);
+    for j in 0..3
+    {
+      mass.set(3 + i, 3 + j, integrals.inertia[i][j]);
+    }
+    // e_j x s, the velocity that a unit of rotation gives the mass.
+    let (next, last) = ((i + 1) % 3, (i + 2) % 3);
+    for (row, column, value) in
+      [(next, 3 + i, -moment[last]), (last, 3 + i, moment[next])]
+    {
+      mass.set(row, column, value);
+      mass.set(column, row, value);
+    }
+  }
+  for (row, &i) in elastic.iter().enumerate()
+  {
+    let row = 6 + row;
+    for k in 0..3
+    {
+      for (rigid, value) in [
+        (k, integrals.translation_coupling[i][k]),
+        (3 + k, integrals.rotation_coupling[i][k])]
+      {
+        mass.set(row, rigid, value);
+        mass.set(rigid, row, value);
+      }
+    }
+    for (column, &j) in elastic.iter().enumerate()
+    {
+      mass.set(row, 6 + column, integrals.modal_mass[i][j]);
+      stiffness.set(
+        row, 6 + column, vehicle.structural_model.stiffness[i][j]);
+    }
+  }
+  let modes = generalized_symmetric_eigen_decomposition(&stiffness, &mass)
+    .map_err(|_| StarshipError::NoModes)?;
+  Ok(modes.values[size - 1].square_root())
+}
+
 /// Gauss elimination with partial pivoting; also the determinant.
 fn solve<T: RealField>(
   mut matrix: Vec<Vec<Complex<T>>>,
@@ -852,7 +921,8 @@ mod tests
     {
       for damping in [0.1, 0.5, 1.0]
       {
-        let here = PitchLoop { plane: plane(true), control: design(w, damping) };
+        let here =
+          PitchLoop { plane: plane(true), control: design(w, damping) };
         let controller = TransferFunction
         {
           numerator: Polynomial::new(

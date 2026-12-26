@@ -188,7 +188,7 @@ pub fn joined<T: RealField>(stages: &[&StageMassModel<T>]) -> StageMassModel<T>
 /// The vehicle as a table for `structural_modes`: walls with the stiffness of
 /// the bare skin times `stiffness_factor`, parts as point masses.
 ///
-/// Parts within [`NEIGHBOUR_DISTANCE`] become one. A mass behind the first wall,
+/// Parts within [`NEIGHBOUR_DISTANCE`] become one. Mass behind the first wall,
 /// the booster's engines, is put on its edge with the inertia of its distance.
 pub fn vehicle_beam<T: RealField>(
   model: &StageMassModel<T>,

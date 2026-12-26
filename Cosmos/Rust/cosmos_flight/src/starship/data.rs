@@ -616,7 +616,7 @@ impl<T: RealField> ControlData<T>
   /// the filter turns by half a turn.
   pub fn stack_at_lift_off() -> Self
   {
-    Self::from_numbers([0.4, 0.85, 2.5, 0.5])
+    Self::from_numbers([0.3, 0.72, 1.5, 0.43])
   }
 
   /// The stack at the greatest dynamic pressure, where the air turns it over.
@@ -628,7 +628,7 @@ impl<T: RealField> ControlData<T>
   /// The stack before the booster's engines shut down.
   pub fn stack_at_burnout() -> Self
   {
-    Self::from_numbers([0.6, 0.7, 11.0, 0.8])
+    Self::from_numbers([0.3, 0.65, 9.0, 1.2])
   }
 
   /// The booster alone.
@@ -637,9 +637,17 @@ impl<T: RealField> ControlData<T>
     Self::from_numbers([0.6, 0.8, 12.0, 0.8])
   }
 
-  /// The ship alone under thrust.
-  pub fn ship_alone() -> Self
+  /// The ship alone on its way up. Slow, because its two slosh waves have one
+  /// frequency and as a pair do not bear more: note, section 10.4.
+  pub fn ship_in_ascent() -> Self
   {
-    Self::from_numbers([1.0, 0.8, 12.0, 0.8])
+    Self::from_numbers([0.3, 0.7, 12.0, 0.8])
+  }
+
+  /// The ship alone on its three centre engines or fewer, drawing from the
+  /// header tanks.
+  pub fn ship_at_landing() -> Self
+  {
+    Self::from_numbers([1.0, 0.8, 20.0, 0.7])
   }
 }

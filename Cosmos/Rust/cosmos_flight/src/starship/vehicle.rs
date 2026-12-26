@@ -13,7 +13,8 @@ use super::aerodynamic_shape::{
   booster_aerodynamics, ship_aerodynamics, ship_origin, stack_aerodynamics};
 use super::annular_slosh::AnnularSlosh;
 use super::data::{
-  BoosterData, EnginePlace, MaterialData, RaptorData, ShipData, UnpublishedData};
+  BoosterData, EnginePlace, MaterialData, RaptorData, ShipData,
+  UnpublishedData};
 use super::mass_model::{
   booster_mass_model, header_propellant_mass_model, lateral_position,
   payload_mass_model, ship_mass_model, StageMassModel};
@@ -292,7 +293,8 @@ impl<T: RealField> Starship<T>
     -> Result<ShapedVehicle<T, STACK_COORDINATES>, StarshipError>
   {
     let mut tanks = self.booster_tank_parts()?;
-    tanks.extend(self.ship_tank_parts(self.ship_origin(), STRUCTURAL_COORDINATES + 4));
+    tanks.extend(
+      self.ship_tank_parts(self.ship_origin(), STRUCTURAL_COORDINATES + 4));
     self.assemble(
       Configuration::FullStack, tanks,
       self.engines(&self.booster.engines, &self.sea_level_engine,
@@ -409,6 +411,7 @@ impl<T: RealField> Starship<T>
       knots,
     }
   }
+
   /// Oxygen, methane above the common dome and methane in the tube.
   fn booster_tank_parts(&self) -> Result<Vec<TankParts<T>>, StarshipError>
   {

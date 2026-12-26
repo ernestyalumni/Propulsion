@@ -352,7 +352,8 @@ mod tests
         nose.radius(x - base).hypot(x - tank.station) - tank.radius
       }).fold(f64::INFINITY, f64::min);
       assert!(clearance > -1.0e-4, "{clearance}");
-      assert!(tank.station - tank.radius > data.station(data.payload_bay_height));
+      let bay = data.station(data.payload_bay_height);
+      assert!(tank.station - tank.radius > bay);
     }
     assert!((tanks.oxygen_header.station
       - tanks.oxygen_header.radius - tanks.methane_header.radius
