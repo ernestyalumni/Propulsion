@@ -389,6 +389,8 @@ pub struct CatchTolerance<T>
   pub tilt: T,
   /// rad/s.
   pub angular_rate: T,
+  /// m, above the site, at which the vehicle may come to rest.
+  pub height: T,
 }
 
 /// The fall and the landing burn: where they begin and how they are flown.
@@ -836,6 +838,7 @@ impl<'a, T: RealField, const N: usize> BoosterReturn<'a, T, N>
     positive(tolerance.sideways_speed, "tolerance.sideways_speed")?;
     positive(tolerance.tilt, "tolerance.tilt")?;
     positive(tolerance.angular_rate, "tolerance.angular_rate")?;
+    positive(tolerance.height, "tolerance.height")?;
     if !turns(landing.first_engine_count)
       || landing.second_engine_count == 0
       || landing.second_engine_count > landing.first_engine_count
@@ -1466,7 +1469,8 @@ impl<'a, T: RealField, const N: usize> BoosterReturn<'a, T, N>
         && climb.absolute_value() <= tolerance.vertical_speed
         && sideways_speed <= tolerance.sideways_speed
         && tilt <= tolerance.tilt
-        && angular_rate <= tolerance.angular_rate,
+        && angular_rate <= tolerance.angular_rate
+        && relative.height <= tolerance.height,
       status: flight.status,
       cut_off,
       ran_dry,
@@ -1493,8 +1497,59 @@ impl<'a, T: RealField, const N: usize> BoosterReturn<'a, T, N>
 /// an estimate or a choice, and says which.
 pub mod super_heavy
 {
+  use super::StartDispersions;
   use crate::starship::data::ControlData;
   use cosmos_numerical::field::RealField;
+
+  /// What differs between copies of the flip, one standard deviation each.
+  /// ESTIMATES: nothing of it is public. Staging leaves the booster within a
+  /// kilometre and 20 m/s of its plan, two degrees and half a degree per
+  /// second off, the liquid a tenth of a metre aside; the air at 56 km is
+  /// known to a tenth, the forces on a body across the stream to a fifth.
+  pub fn flip_dispersions<T: RealField>() -> StartDispersions<T>
+  {
+    let f = T::from_f64;
+    StartDispersions
+    {
+      position: [f(0.0), f(0.0), f(1000.0)],
+      velocity: [f(20.0); 3],
+      attitude: f(0.035),
+      angular_velocity: f(0.0087),
+      slosh_displacement: f(0.1),
+      density: f(0.1),
+      thrust: f(0.02),
+      specific_impulse: f(0.005),
+      dry_mass: f(0.03),
+      aerodynamic_force: f(0.1),
+      crossflow_drag: f(0.2),
+      propellant: f(0.05),
+      ..StartDispersions::none()
+    }
+  }
+
+  /// The same for the fall and the burn. ESTIMATES. The fall is not steered,
+  /// so what a steered descent, which this library does not have, would hand
+  /// over is taken as 5 m and half a metre per second sideways.
+  pub fn landing_dispersions<T: RealField>() -> StartDispersions<T>
+  {
+    let f = T::from_f64;
+    StartDispersions
+    {
+      position: [f(5.0), f(5.0), f(50.0)],
+      velocity: [f(0.5), f(0.5), f(10.0)],
+      attitude: f(0.0175),
+      angular_velocity: f(0.0087),
+      slosh_displacement: f(0.05),
+      density: f(0.03),
+      thrust: f(0.01),
+      specific_impulse: f(0.003),
+      dry_mass: f(0.01),
+      aerodynamic_force: f(0.1),
+      crossflow_drag: f(0.2),
+      propellant: f(0.02),
+      ..StartDispersions::none()
+    }
+  }
 
   /// Gains of the attitude loop for the fall and the landing burn: natural
   /// frequency 0.8 rad/s, damping 0.8, low-pass at 12 rad/s with damping 0.8.
@@ -1541,7 +1596,7 @@ pub mod super_heavy
   pub const FLIP_THROTTLE: f64 = 1.0;
   /// Share of the gimbal range that the commanded turn plans to use. A
   /// choice: the rest is for slosh, air and errors. See the note, section 4.
-  pub const FLIP_GIMBAL_SHARE: f64 = 0.25;
+  pub const FLIP_GIMBAL_SHARE: f64 = 0.15;
   /// rad/s. A choice.
   pub const FLIP_RATE: f64 = 0.2;
   /// rad and rad/s: at rest in the new attitude. Choices.
@@ -1590,6 +1645,7 @@ pub mod super_heavy
   pub const SIDEWAYS_SPEED_TOLERANCE: f64 = 0.5;
   pub const TILT_TOLERANCE: f64 = 0.035;
   pub const RATE_TOLERANCE: f64 = 0.0175;
+  pub const HEIGHT_TOLERANCE: f64 = 3.0;
   /// s and steps: 0.02 s is below 2.8 over the 88 rad/s of the drained
   /// booster.
   pub const CONTROL_PERIOD: f64 = 0.02;
@@ -1598,6 +1654,9 @@ pub mod super_heavy
   /// anything the segments ask for.
   pub const LARGEST_ANGULAR_VELOCITY: f64 = 1.0;
   pub const LARGEST_ANGULAR_ACCELERATION: f64 = 1.0;
+  /// The seed of the campaign of the worked example: the date on which it was
+  /// first flown. Not chosen by its outcome.
+  pub const SEED: u64 = 2026_12_26;
   /// m/s and m: the air in which the drag areas of the landing law are taken,
   /// near the ignition of the burn.
   pub const DRAG_REFERENCE_SPEED: f64 = 300.0;
@@ -1741,14 +1800,902 @@ pub fn super_heavy_return<T: RealField, const N: usize>(
       sideways_speed: f(SIDEWAYS_SPEED_TOLERANCE),
       tilt: f(TILT_TOLERANCE),
       angular_rate: f(RATE_TOLERANCE),
+      height: f(HEIGHT_TOLERANCE),
     },
   };
   Ok(BoosterReturnConfiguration
   {
     flip,
     landing,
-    flip_dispersions: StartDispersions::none(),
-    landing_dispersions: StartDispersions::none(),
-    seed: 0,
+    flip_dispersions: flip_dispersions(),
+    landing_dispersions: landing_dispersions(),
+    seed: SEED,
   })
+}
+
+#[cfg(test)]
+mod tests
+{
+  use std::sync::OnceLock;
+
+  use cosmos_atmosphere::earth::us_standard_atmosphere_1976;
+  use cosmos_atmosphere::planet::{gravitational_acceleration, Planet};
+  use cosmos_atmosphere::wind::{kennedy_launch_wind, WindPercentile};
+  use cosmos_dynamics::flexible_body::{angular_momentum, linear_momentum};
+  use cosmos_numerical::linear_algebra::fixed_size::add_scaled;
+  use cosmos_propulsion::liquid_engine::flight_engine::engine_output;
+
+  use super::*;
+  use crate::simulation::{FlightSample, NoRecorder, TimeHistory};
+  use crate::starship::data::RaptorData;
+  use crate::starship::vehicle::{
+    ShapedVehicle, Starship, STAGE_COORDINATES,
+  };
+
+  const N: usize = STAGE_COORDINATES;
+  type Sample = FlightSample<f64, N>;
+  type Mission = BoosterReturn<'static, f64, N>;
+
+  /// Standard gravity, m/s^2, for limits given in g.
+  const G: f64 = 9.80665;
+
+  fn starship() -> &'static (Starship<f64>, ShapedVehicle<f64, N>)
+  {
+    static DATA: OnceLock<(Starship<f64>, ShapedVehicle<f64, N>)> =
+      OnceLock::new();
+    DATA.get_or_init(|| {
+      let data = Starship::version_3().unwrap();
+      let booster = data.booster_alone().unwrap();
+      (data, booster)
+    })
+  }
+
+  fn configuration() -> BoosterReturnConfiguration<f64>
+  {
+    let (data, booster) = starship();
+    let air = us_standard_atmosphere_1976::<f64>()
+      .state_at_altitude(super_heavy::DRAG_REFERENCE_ALTITUDE);
+    super_heavy_return(
+      &booster.vehicle, data.return_propellant(),
+      data.booster.residual_masses, RaptorData::<f64>::sea_level()
+        .mixture_ratio, data.booster.radius, &air,
+      ControlData::booster_alone(), super_heavy::landing_gains()).unwrap()
+  }
+
+  fn calm() -> FlightEnvironment<f64>
+  {
+    FlightEnvironment::calm(Planet::earth(), us_standard_atmosphere_1976())
+  }
+
+  fn mission_of(configuration: BoosterReturnConfiguration<f64>) -> Mission
+  {
+    BoosterReturn::new(&starship().1.vehicle, calm(), configuration).unwrap()
+  }
+
+  fn mission() -> Mission { mission_of(configuration()) }
+
+  struct Flown<Flight, Result>
+  {
+    flight: Flight,
+    result: Result,
+    samples: Vec<Sample>,
+  }
+
+  type FlownFlip = Flown<FlipFlight<f64, N>, FlipResult<f64>>;
+  type FlownLanding = Flown<LandingFlight<f64, N>, LandingResult<f64>>;
+
+  fn fly_flip_of(
+    mission: &Mission,
+    mut flight: FlipFlight<f64, N>) -> FlownFlip
+  {
+    let mut history = TimeHistory::new(1);
+    mission.fly_flip(&mut flight, &mut history, usize::MAX);
+    let result = mission.flip_result(&flight);
+    Flown { flight, result, samples: history.samples }
+  }
+
+  fn fly_landing_of(
+    mission: &Mission,
+    mut flight: LandingFlight<f64, N>) -> FlownLanding
+  {
+    let mut history = TimeHistory::new(1);
+    mission.fly_landing(&mut flight, &mut history, usize::MAX);
+    let result = mission.landing_result(&flight);
+    Flown { flight, result, samples: history.samples }
+  }
+
+  fn nominal_flip() -> &'static FlownFlip
+  {
+    static FLOWN: OnceLock<FlownFlip> = OnceLock::new();
+    FLOWN.get_or_init(|| {
+      let mission = mission();
+      fly_flip_of(&mission, mission.start_flip(None))
+    })
+  }
+
+  fn nominal_landing() -> &'static FlownLanding
+  {
+    static FLOWN: OnceLock<FlownLanding> = OnceLock::new();
+    FLOWN.get_or_init(|| {
+      let mission = mission();
+      fly_landing_of(&mission, mission.start_landing(None))
+    })
+  }
+
+  fn close(a: f64, b: f64, tolerance: f64)
+  {
+    assert!((a - b).abs() <= tolerance * b.abs(), "{a} against {b}");
+  }
+
+  /// The trapezoid sum of `value` over the samples and the state at the end.
+  fn integral(
+    samples: &[Sample],
+    end_time: f64,
+    end_value: Vector3<f64>,
+    value: impl Fn(&Sample) -> Vector3<f64>) -> Vector3<f64>
+  {
+    let mut total = [0.0; 3];
+    for (k, sample) in samples.iter().enumerate()
+    {
+      let (next_time, next) = match samples.get(k + 1)
+      {
+        Some(next) => (next.state.time, value(next)),
+        None => (end_time, end_value),
+      };
+      let step = 0.5 * (next_time - sample.state.time);
+      total = add_scaled(&total, step, &add(&value(sample), &next));
+    }
+    total
+  }
+
+  /// The largest slosh displacement that the linear model allows for the
+  /// propellant of a state, m: a quarter over the largest `Lambda`.
+  fn slosh_limit(propellant: &[f64; TANK_CAPACITY]) -> f64
+  {
+    let mass = mass_properties(&starship().1.vehicle, 1.0, propellant);
+    let largest = mass.slosh.iter().flatten()
+      .map(|slosh| slosh.stiffness_per_acceleration / slosh.mass)
+      .fold(0.0, f64::max);
+    LARGEST_SLOSH_SLOPE / largest
+  }
+
+  /// The flip ends at rest in the new attitude, far inside its tolerances, at
+  /// the time that the slew and the settling of the loop give.
+  #[test]
+  fn the_nominal_flip_ends_at_rest_in_the_new_attitude()
+  {
+    let flown = nominal_flip();
+    let result = &flown.result;
+    let flip = configuration().flip;
+    assert!(result.success, "{result:?}");
+    assert_eq!(result.status, PhaseStatus::Ended);
+    // A tenth of the tolerances of one degree and half a degree per second.
+    assert!(result.attitude_error < 0.1 * flip.attitude_tolerance);
+    assert!(result.angular_rate < 0.1 * flip.rate_tolerance);
+    // Equation (10.2) of the ascent note: theta / W + W / A.
+    let slew = flip.turn_angle / flip.largest_rate
+      + flip.largest_rate / flip.largest_angular_acceleration;
+    close(flown.flight.slew.duration, slew, 1.0e-12);
+    assert!((result.duration - slew - flip.settling_time).abs()
+      <= flip.control.control_period);
+    // The commanded rate is reached and not exceeded by more than the loop
+    // overshoots: 0.2 rad/s.
+    assert!(result.monitor.angular_rate > flip.largest_rate
+      && result.monitor.angular_rate < 1.05 * flip.largest_rate);
+  }
+
+  /// Geometry in closed form, which the code does not use: after the turn by
+  /// pi minus the flight-path angle about the pitch axis, the nose is level
+  /// and points against the ground track.
+  #[test]
+  fn the_nose_ends_level_and_against_the_ground_track()
+  {
+    let flown = nominal_flip();
+    let flip = configuration().flip;
+    let state = &flown.flight.state;
+    let rotation = rotation_matrix(&state.motion.quaternion);
+    let nose = [rotation[0][0], rotation[1][0], rotation[2][0]];
+    // The local axes where the vehicle is now, turned with the planet.
+    let planet = Planet::<f64>::earth();
+    let geodetic = cosmos_atmosphere::planet::geodetic_position(
+      &planet, &state.motion.position);
+    let [east, north, up] = east_north_up(&geodetic);
+    let elevation = dot(&nose, &up).asin();
+    let azimuth = dot(&nose, &east).atan2(dot(&nose, &north));
+    // The local vertical turns by the distance flown over the radius, 4 km
+    // of 6400, and the planet by 0.1 degree in 33 s.
+    assert!(elevation.abs() < 0.004, "{elevation}");
+    let back = flip.azimuth - core::f64::consts::PI;
+    assert!((azimuth - back).abs() < 0.004, "{azimuth} {back}");
+  }
+
+  /// How slosh, bending and the gimbals answer the flip, and what is left.
+  #[test]
+  fn the_flip_stays_inside_gimbals_and_the_linear_range_of_slosh()
+  {
+    let flown = nominal_flip();
+    let result = &flown.result;
+    let flip = configuration().flip;
+    // Planned: 15 % of the range. Used: less than a third, slosh included.
+    assert!(result.gimbal_angle_margin > 0.7, "{}", result.gimbal_angle_margin);
+    // The command jumps where the ramps begin and end, and the actuator runs
+    // at its rate limit for a moment: nothing of the rate is left.
+    assert!(result.gimbal_rate_margin.abs() < 1.0e-9);
+    // The liquid: inside the linear range, never held, and calming down.
+    let limit = slosh_limit(&flip.propellant);
+    close(limit, 0.831, 2.0e-3);
+    assert!(result.monitor.slosh_displacement < 0.7 * limit);
+    assert!(result.monitor.slosh_displacement > 0.3,
+      "the flip moves the liquid");
+    assert_eq!(result.summary.slosh_held_time, 0.0);
+    assert!(result.slosh_displacement < 0.2 * result.monitor.slosh_displacement);
+    // Bending: millimetres at the forward end of 70 m.
+    assert!(result.monitor.tip_deflection < 0.01);
+    assert!(result.monitor.tip_deflection > 1.0e-4);
+  }
+
+  /// The landing comes to rest at the height of the arms with margins to
+  /// every tolerance, on the engines that the plan names.
+  #[test]
+  fn the_nominal_landing_comes_to_rest_at_the_arms()
+  {
+    let flown = nominal_landing();
+    let result = &flown.result;
+    let tolerance = configuration().landing.tolerance;
+    assert!(result.success, "{result:?}");
+    assert!(!result.cut_off && !result.ran_dry);
+    assert!(result.position_error < 0.5 * tolerance.position);
+    assert!(result.height.abs() < 0.1 * tolerance.height);
+    assert!(result.descent_speed.abs() < 0.1 * tolerance.vertical_speed);
+    assert!(result.sideways_speed < 0.7 * tolerance.sideways_speed);
+    assert!(result.tilt < 0.3 * tolerance.tilt);
+    assert!(result.angular_rate < 0.1 * tolerance.angular_rate);
+    // More than 5 t of the 75 t are left.
+    assert!(result.propellant_left > 5.0e3, "{}", result.propellant_left);
+    assert_eq!(result.announced_miss, 0.0);
+    // The fall begins supersonic and the burn ends it: the transonic range is
+    // crossed with the engines lit.
+    let ignition = result.ignition.unwrap();
+    let switch = result.switch.unwrap();
+    assert!(flown.samples[0].navigation.mach > 1.15);
+    assert!(ignition.mach > 1.0 && ignition.mach < 1.1);
+    assert!(switch.mach < 0.2);
+    assert!(ignition.height > 2000.0 && ignition.height < 2600.0);
+    assert!(switch.height > 100.0 && switch.height < 300.0);
+    assert!((switch.descent_speed - super_heavy::SWITCH_SPEED).abs() < 3.0);
+  }
+
+  /// The fall against an independent integration: SciPy 1.18.1, DOP853,
+  /// tolerance 1e-11, one dimension, the standard atmosphere in closed form,
+  /// normal gravity of 1980 with the free-air gradient at 25.9967 degrees, a
+  /// mass of 431 t, and the drag area of the model as a table over the Mach
+  /// number (108.181 m^2 at 1.0698 to 111.944 m^2 at 1.1716). It falls from
+  /// 4060 m and 380 m/s to 2363.94 m in 4.6199 s and arrives with 354.217
+  /// m/s; after 2 s it is at 3311.08 m with 368.880 m/s.
+  #[test]
+  fn the_fall_agrees_with_an_independent_integration()
+  {
+    let flown = nominal_landing();
+    let ignition = flown.result.ignition.unwrap();
+    close(ignition.time, 4.62, 1.0e-12);
+    close(ignition.height, 2303.94, 1.0e-5);
+    // The fins trim the vehicle and the oracle has none: 0.02 m/s.
+    close(ignition.descent_speed, 354.217, 1.0e-4);
+    let sample = &flown.samples[100];
+    close(sample.state.time, 2.0, 1.0e-12);
+    close(sample.navigation.altitude, 3311.08, 2.0e-5);
+    close(norm(&sample.navigation.air_relative_velocity), 368.880, 5.0e-5);
+  }
+
+  /// Peaks against limits. Each limit is sourced or an estimate, and says so.
+  #[test]
+  fn the_peaks_stay_inside_their_limits()
+  {
+    let (data, booster) = starship();
+    let actuator = booster.vehicle.engines[0].actuator.unwrap();
+    let fin_stop = 45.0_f64.to_radians();
+    // ESTIMATE of the bending moment that takes the wall of a pressurized
+    // tank out of tension: (p pi R^2 - F) R / 2 with 6 bar in the tanks and
+    // the greatest axial force of the flight.
+    let radius = data.booster.radius;
+    let bending_limit = |axial: f64, mass: f64| {
+      (6.0e5 * core::f64::consts::PI * radius * radius - axial * mass)
+        * radius / 2.0
+    };
+    // ESTIMATE: what a wall at the hottest skin temperature of the vehicle
+    // data, 1200 K, radiates as a black body, sigma T^4.
+    let heat_limit = 5.670_374e-8 * 1200.0_f64.powi(4);
+    for (name, summary, monitor, mass, propellant) in [
+      ("flip", &nominal_flip().result.summary, &nominal_flip().result.monitor,
+        685.0e3, configuration().flip.propellant),
+      ("landing", &nominal_landing().result.summary,
+        &nominal_landing().result.monitor, 431.0e3,
+        configuration().landing.propellant)]
+    {
+      // Webcast, Flight 12: the booster came down through 196 kPa. An
+      // estimate from speed and altitude in the standard atmosphere.
+      assert!(summary.dynamic_pressure.value < 196.4e3, "{name}");
+      // 6 g along the axis and 2 g across: the design load factors of the
+      // payload guide of 2020. For the booster an ESTIMATE.
+      assert!(summary.axial_specific_force.value < 6.0 * G, "{name}");
+      assert!(summary.lateral_specific_force.value < 2.0 * G, "{name}");
+      let limit =
+        bending_limit(summary.axial_specific_force.value, mass);
+      assert!(limit > 2.0e7);
+      assert!(summary.bending_moment.value < 0.25 * limit, "{name}");
+      assert!(monitor.heat_flux < 0.1 * heat_limit, "{name}");
+      // ESTIMATES of the vehicle data: 15 degrees, 20 degrees per second on
+      // each axis, fins to 45 degrees.
+      assert!(monitor.gimbal_angle < 0.3 * actuator.angle_limit(), "{name}");
+      assert!(monitor.gimbal_rate
+        <= 2.0_f64.sqrt() * actuator.rate_limit() * (1.0 + 1.0e-9), "{name}");
+      assert!(monitor.fin_deflection < 0.1 * fin_stop, "{name}");
+      assert!(monitor.slosh_displacement < 0.7 * slosh_limit(&propellant),
+        "{name}");
+      assert_eq!(summary.slosh_held_time, 0.0, "{name}");
+      assert_eq!(summary.extrapolated_atmosphere_time, 0.0, "{name}");
+    }
+    // What the numbers are, so that a change shows.
+    let flip = &nominal_flip().result;
+    let landing = &nominal_landing().result;
+    close(flip.summary.dynamic_pressure.value, 635.0, 0.02);
+    close(landing.summary.dynamic_pressure.value, 60.9e3, 0.01);
+    close(landing.summary.axial_specific_force.value, 43.4, 0.01);
+    close(landing.summary.bending_moment.value, 4.0e6, 0.05);
+    close(flip.summary.bending_moment.value, 2.8e6, 0.05);
+  }
+
+  /// The propellant that the summary counts is what left the tanks, and it is
+  /// the integral of the recorded flow.
+  #[test]
+  fn the_propellant_used_is_the_integral_of_the_flow()
+  {
+    let config = configuration();
+    for (name, samples, state, used, start) in [
+      ("flip", &nominal_flip().samples, &nominal_flip().flight.state,
+        nominal_flip().result.propellant_used, config.flip.propellant),
+      ("landing", &nominal_landing().samples, &nominal_landing().flight.state,
+        nominal_landing().result.propellant_used, config.landing.propellant)]
+    {
+      let left: f64 = state.propellant.iter().sum();
+      let loaded: f64 = start.iter().sum();
+      close(used, loaded - left, 1.0e-12);
+      // The flow at the end is that of the last sample: the engines hold
+      // their throttle there.
+      let last = samples.last().unwrap().mass_flow;
+      let flow = integral(
+        samples, state.time, [last, 0.0, 0.0],
+        |sample| [sample.mass_flow, 0.0, 0.0])[0];
+      // The trapezoid rule on a flow that changes with a lag of 0.2 s.
+      close(flow, used, if name == "flip" { 1.0e-9 } else { 2.0e-4 });
+    }
+  }
+
+  /// What the engines and the air did to the centre of mass, from the record
+  /// alone: the change of its velocity is the integral of the specific force
+  /// and of gravity, and the change of its kinetic energy per mass is their
+  /// work. Section 7 of the note has the term that the exhaust of a turning
+  /// vehicle adds.
+  #[test]
+  fn the_velocity_and_energy_budgets_close()
+  {
+    let planet = Planet::<f64>::earth();
+    let vehicle = &starship().1.vehicle;
+    for (name, samples, velocity_tolerance, energy_tolerance) in [
+      ("flip", &nominal_flip().samples, 2.0e-5, 2.0e-5),
+      ("landing", &nominal_landing().samples, 2.0e-4, 2.0e-4)]
+    {
+      let acceleration = |sample: &Sample| {
+        let state = &sample.state;
+        let rotation = rotation_matrix(&state.motion.quaternion);
+        let mass = mass_properties(vehicle, 1.0, &state.propellant);
+        let center = scale(
+          &mass.integrals.first_moment, 1.0 / mass.integrals.mass);
+        // Equation (7.3): mass that leaves through the exits of a turning
+        // vehicle, and comes from where the tanks drain.
+        let mut exits = [0.0; 3];
+        let mut flow = 0.0;
+        for (i, installed) in vehicle.engines.iter().enumerate()
+        {
+          let rate = engine_output(
+            &installed.engine, state.chamber_pressure[i],
+            sample.navigation.ambient_pressure).mass_flow;
+          let section = &vehicle.engine_sections[installed.section];
+          let exit = [section.section.station - installed.exit_distance,
+            installed.lateral_position[0], installed.lateral_position[1]];
+          exits = add_scaled(&exits, rate, &exit);
+          flow += rate;
+        }
+        let lever = if flow > 0.0
+        {
+          subtract(&scale(&exits, 1.0 / flow), &center)
+        }
+        else
+        {
+          [0.0; 3]
+        };
+        let carried = scale(
+          &cross(&state.motion.angular_velocity, &lever),
+          -flow / sample.mass);
+        add(
+          &matrix_vector_product(
+            &rotation, &add(&sample.specific_force, &carried)),
+          &gravitational_acceleration(&planet, &sample.position))
+      };
+      let first = &samples[0];
+      let last = samples.last().unwrap();
+      let gained = integral(
+        &samples[..samples.len() - 1], last.state.time, acceleration(last),
+        acceleration);
+      let change = subtract(&last.velocity, &first.velocity);
+      let size = norm(&change);
+      let miss = norm(&subtract(&gained, &change));
+      assert!(miss < velocity_tolerance * size, "{name}: {miss} of {size}");
+      let work = integral(
+        &samples[..samples.len() - 1], last.state.time,
+        [dot(&last.velocity, &acceleration(last)), 0.0, 0.0],
+        |sample| [dot(&sample.velocity, &acceleration(sample)), 0.0, 0.0])[0];
+      let energy = 0.5 * (dot(&last.velocity, &last.velocity)
+        - dot(&first.velocity, &first.velocity));
+      assert!((work - energy).abs() < energy_tolerance * energy.abs(),
+        "{name}: {work} against {energy}");
+    }
+  }
+
+  /// The angular momentum of the vehicle about its centre of mass, with slosh
+  /// and bending, changes by the torque of the engines and by what the
+  /// exhaust carries away: equation (7.5) of the note. Flown without air, so
+  /// that the engines are the only load that turns.
+  #[cfg_attr(debug_assertions, ignore = "a whole flight: run in release")]
+  #[test]
+  fn the_angular_momentum_budget_of_the_flip_closes_without_air()
+  {
+    let mission = mission();
+    let vehicle = mission.vehicle;
+    let mut flight = mission.start_flip(None);
+    flight.dispersions.density = 0.0;
+    let flown = fly_flip_of(&mission, flight);
+    assert!(flown.result.success);
+    // About the centre of mass, inertial components: it does not depend on
+    // where the vehicle is or how fast it flies.
+    let about_center = |sample: &Sample| {
+      let state = &sample.state;
+      let mut motion = state.motion;
+      motion.position = [0.0; 3];
+      motion.velocity = [0.0; 3];
+      let mass = mass_properties(vehicle, 1.0, &state.propellant);
+      let rotation = rotation_matrix(&motion.quaternion);
+      let center = center_of_mass(&mass, &motion, &rotation);
+      (subtract(
+        &angular_momentum(&mass.integrals, &motion),
+        &cross(&center.position, &linear_momentum(&mass.integrals, &motion))),
+        center.offset)
+    };
+    let torque = |sample: &Sample| {
+      let state = &sample.state;
+      let (_, center) = about_center(sample);
+      let omega = &state.motion.angular_velocity;
+      let mut total = [0.0; 3];
+      for (i, installed) in vehicle.engines.iter().enumerate()
+      {
+        let output = engine_output(
+          &installed.engine, state.chamber_pressure[i], 0.0);
+        let section = &vehicle.engine_sections[installed.section];
+        let point = [section.section.station, installed.lateral_position[0],
+          installed.lateral_position[1]];
+        let (pitch, yaw) = (state.gimbal[i].pitch, state.gimbal[i].yaw);
+        let direction =
+          [pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), -pitch.sin()];
+        total = add_scaled(
+          &total, output.thrust,
+          &cross(&subtract(&point, &center), &direction));
+        let exit = subtract(
+          &[point[0] - installed.exit_distance, point[1], point[2]], &center);
+        total = add_scaled(
+          &total, -output.mass_flow, &cross(&exit, &cross(omega, &exit)));
+      }
+      matrix_vector_product(
+        &rotation_matrix(&state.motion.quaternion), &total)
+    };
+    let samples = &flown.samples;
+    let last = samples.last().unwrap();
+    let given = integral(
+      &samples[..samples.len() - 1], last.state.time, torque(last), torque);
+    let change =
+      subtract(&about_center(last).0, &about_center(&samples[0]).0);
+    let greatest = samples.iter()
+      .map(|sample| norm(&about_center(sample).0)).fold(0.0, f64::max);
+    // 2.85e8 kg m^2 at 0.2 rad/s.
+    close(greatest, 5.6e7, 0.05);
+    let miss = norm(&subtract(&given, &change));
+    assert!(miss < 2.0e-3 * greatest, "{miss} of {greatest}");
+    // Without the exhaust term the budget is off by what it carries away.
+    let engines_only = |sample: &Sample| {
+      let mut still = *sample;
+      still.state.motion.angular_velocity = [0.0; 3];
+      torque(&still)
+    };
+    let given = integral(
+      &samples[..samples.len() - 1], last.state.time, engines_only(last),
+      engines_only);
+    let miss = norm(&subtract(&given, &change));
+    assert!(miss > 1.0e-2 * greatest, "{miss} of {greatest}");
+  }
+
+  fn bits_of(state: &VehicleState<f64, N>) -> Vec<u64>
+  {
+    let motion = &state.motion;
+    motion.position.iter().chain(&motion.velocity).chain(&motion.quaternion)
+      .chain(&motion.angular_velocity).chain(&motion.generalized_displacement)
+      .chain(&motion.generalized_velocity).chain(&state.propellant)
+      .chain(&state.chamber_pressure).chain(&state.deflection)
+      .chain(&[state.time]).map(|x| x.to_bits()).collect()
+  }
+
+  /// A landing flown in pieces of 37 control periods is the landing flown in
+  /// one piece, bit for bit, through the change of phase.
+  #[test]
+  fn a_paused_landing_goes_on_with_the_same_bits()
+  {
+    let mission = mission();
+    let mut flight = mission.start_landing(None);
+    let mut calls = 0;
+    loop
+    {
+      let status = mission.fly_landing(&mut flight, &mut NoRecorder, 37);
+      calls += 1;
+      if status != PhaseStatus::Paused
+      {
+        assert_eq!(status, PhaseStatus::Ended);
+        break;
+      }
+      assert!(calls < 1000);
+    }
+    let whole = nominal_landing();
+    assert!(calls > 30, "{calls}");
+    assert_eq!(bits_of(&flight.state), bits_of(&whole.flight.state));
+    assert_eq!(flight.memory, whole.flight.memory);
+    assert_eq!(flight.summary, whole.flight.summary);
+    assert_eq!(mission.landing_result(&flight), whole.result);
+    // Flown on after the end, nothing changes.
+    let before = flight;
+    assert_eq!(
+      mission.fly_landing(&mut flight, &mut NoRecorder, 5),
+      PhaseStatus::Ended);
+    assert_eq!(flight, before);
+  }
+
+  /// The same for the flip, with a pause of zero periods in between.
+  #[cfg_attr(debug_assertions, ignore = "a whole flight: run in release")]
+  #[test]
+  fn a_paused_flip_goes_on_with_the_same_bits()
+  {
+    let mission = mission();
+    let mut flight = mission.start_flip(None);
+    assert_eq!(
+      mission.fly_flip(&mut flight, &mut NoRecorder, 0), PhaseStatus::Paused);
+    while mission.fly_flip(&mut flight, &mut NoRecorder, 211)
+      == PhaseStatus::Paused
+    {}
+    let whole = nominal_flip();
+    assert_eq!(bits_of(&flight.state), bits_of(&whole.flight.state));
+    assert_eq!(flight.monitor, whole.flight.monitor);
+    assert_eq!(mission.flip_result(&flight), whole.result);
+  }
+
+  /// With the control period held and the step halved twice, the state at the
+  /// end changes by the order of the method: between two, which the mass
+  /// frozen at the middle of a step leaves, and four.
+  #[cfg_attr(debug_assertions, ignore = "six whole flights: run in release")]
+  #[test]
+  fn halving_the_step_changes_the_result_by_the_order_of_the_method()
+  {
+    let with_steps = |steps: usize| {
+      let mut config = configuration();
+      config.flip.control.steps_per_period = steps;
+      config.landing.control.steps_per_period = steps;
+      let mission = mission_of(config);
+      let flip = fly_flip_of(&mission, mission.start_flip(None));
+      let landing = fly_landing_of(&mission, mission.start_landing(None));
+      assert!(flip.result.success && landing.result.success);
+      (flip.flight.state, landing.flight.state, landing.result)
+    };
+    let [one, two, four] = [1, 2, 4].map(with_steps);
+    let distance = |a: &VehicleState<f64, N>, b: &VehicleState<f64, N>| {
+      (norm(&subtract(&a.motion.position, &b.motion.position)),
+        norm(&subtract(&a.motion.velocity, &b.motion.velocity)),
+        angle_between(&a.motion.quaternion, &b.motion.quaternion))
+    };
+    // The flip: no event depends on the state, so the differences are those
+    // of the integration alone.
+    let coarse = distance(&one.0, &two.0);
+    let fine = distance(&two.0, &four.0);
+    for (name, coarse, fine, bound) in [
+      ("position", coarse.0, fine.0, 0.05),
+      ("velocity", coarse.1, fine.1, 5.0e-3),
+      ("attitude", coarse.2, fine.2, 1.0e-4)]
+    {
+      let ratio = coarse / fine;
+      assert!(coarse < bound, "{name} {coarse}");
+      assert!(ratio > 3.0 && ratio < 40.0, "{name} {coarse} {fine} {ratio}");
+    }
+    // The landing: ignition and the change of engines fall on the same
+    // control periods, and the end moves by less than the catch notices.
+    assert_eq!(one.2.ignition.unwrap().time, four.2.ignition.unwrap().time);
+    assert_eq!(one.2.switch.unwrap().time, four.2.switch.unwrap().time);
+    assert_eq!(one.2.duration, four.2.duration);
+    let coarse = distance(&one.1, &two.1);
+    let fine = distance(&two.1, &four.1);
+    assert!(coarse.0 < 0.02 && coarse.1 < 0.01 && coarse.2 < 1.0e-3,
+      "{coarse:?}");
+    assert!(fine.0 < coarse.0 && fine.1 < coarse.1, "{coarse:?} {fine:?}");
+  }
+
+  /// Twenty dispersed flips with the seed of the worked example. Success is
+  /// what `FlipResult::success` says, stated before any was flown: at rest
+  /// within one degree and half a degree per second after the settling time,
+  /// with every phase ended.
+  #[cfg_attr(debug_assertions, ignore = "twenty flights: run in release")]
+  #[test]
+  fn twenty_dispersed_flips()
+  {
+    let mission = mission();
+    let limit = slosh_limit(&mission.configuration.flip.propellant);
+    let mut beyond_linear_slosh = 0;
+    for trajectory in 0..20
+    {
+      let mut flight = mission.start_flip(Some(trajectory));
+      let status = mission.fly_flip(&mut flight, &mut NoRecorder, usize::MAX);
+      let result = mission.flip_result(&flight);
+      // A runaway counts as a failure, never as missing.
+      assert_eq!(status, PhaseStatus::Ended, "{trajectory}");
+      assert!(result.success, "{trajectory}: {result:?}");
+      assert!(result.gimbal_angle_margin > 0.3, "{trajectory}");
+      beyond_linear_slosh +=
+        u32::from(result.monitor.slosh_displacement > limit);
+      assert_eq!(result.summary.slosh_held_time, 0.0);
+    }
+    // With a liquid that starts a tenth of a metre aside, some copies pass
+    // the range in which the slosh model is linear.
+    assert!(beyond_linear_slosh <= 4, "{beyond_linear_slosh}");
+  }
+
+  /// Twenty dispersed landings with the same seed. Success is what
+  /// `LandingResult::success` says: at the height of the arms or at rest no
+  /// more than 3 m above, within 3 m, 1.5 m/s vertical, 0.5 m/s sideways, 2
+  /// degrees and 1 degree per second, engines burning, no tank dry. Two of
+  /// the twenty fail, and both for the sideways speed alone, 0.52 and 0.53
+  /// m/s: the horizontal loop is still closing when the vehicle arrives.
+  #[cfg_attr(debug_assertions, ignore = "twenty flights: run in release")]
+  #[test]
+  fn twenty_dispersed_landings()
+  {
+    let mission = mission();
+    let tolerance = mission.configuration.landing.tolerance;
+    let mut failed = Vec::new();
+    for trajectory in 0..20
+    {
+      let mut flight = mission.start_landing(Some(trajectory));
+      let status =
+        mission.fly_landing(&mut flight, &mut NoRecorder, usize::MAX);
+      let result = mission.landing_result(&flight);
+      assert_eq!(status, PhaseStatus::Ended, "{trajectory}");
+      assert!(!result.cut_off && !result.ran_dry, "{trajectory}");
+      // Everything but the sideways speed holds in every copy.
+      assert!(result.position_error < tolerance.position, "{trajectory}");
+      assert!(result.descent_speed.abs() < tolerance.vertical_speed);
+      assert!(result.tilt < 0.5 * tolerance.tilt, "{trajectory}");
+      assert!(result.angular_rate < 0.2 * tolerance.angular_rate);
+      assert!(result.height < 0.1 * tolerance.height, "{trajectory}");
+      assert!(result.sideways_speed < 1.1 * tolerance.sideways_speed);
+      assert!(result.propellant_left > 3.0e3, "{trajectory}");
+      if !result.success
+      {
+        failed.push(trajectory);
+      }
+    }
+    assert_eq!(failed, [11, 17]);
+  }
+
+  /// What the landing law cannot do. From 600 m/s at 6 km, where the webcasts
+  /// put the booster, this vehicle has three times the drag that balances its
+  /// weight; the law lights at once and the tanks run dry.
+  #[cfg_attr(debug_assertions, ignore = "a whole flight: run in release")]
+  #[test]
+  fn a_fall_far_above_the_terminal_speed_runs_the_tanks_dry()
+  {
+    let mut config = configuration();
+    config.landing.start_position[2] = 6000.0;
+    config.landing.start_velocity[2] = -600.0;
+    let mission = mission_of(config);
+    let flown = fly_landing_of(&mission, mission.start_landing(None));
+    let result = &flown.result;
+    assert_eq!(result.status, PhaseStatus::Ended);
+    assert!(!result.success && result.ran_dry);
+    let ignition = result.ignition.unwrap();
+    assert!(ignition.height > 4000.0 && ignition.descent_speed > 500.0);
+    assert!(result.descent_speed > 50.0, "{}", result.descent_speed);
+  }
+
+  /// And what the horizontal loop cannot do. In the median wind of Kennedy
+  /// Space Center from the west, the nearest that the library has to the
+  /// coast of Texas, the vehicle arrives upright and at rest in the vertical,
+  /// but more than 10 m from the arms.
+  #[cfg_attr(debug_assertions, ignore = "a whole flight: run in release")]
+  #[test]
+  fn a_median_wind_carries_the_landing_off_the_arms()
+  {
+    let mut environment = calm();
+    environment.wind = Some(kennedy_launch_wind(
+      WindPercentile::Fifty, 270.0_f64.to_radians(), 0.0).unwrap());
+    let mission = BoosterReturn::new(
+      &starship().1.vehicle, environment, configuration()).unwrap();
+    let flown = fly_landing_of(&mission, mission.start_landing(None));
+    let result = &flown.result;
+    assert_eq!(result.status, PhaseStatus::Ended);
+    assert!(!result.success && !result.ran_dry && !result.cut_off);
+    assert!(result.position_error > 10.0 && result.position_error < 20.0,
+      "{}", result.position_error);
+    assert!(result.descent_speed.abs() < 0.2);
+    assert!(result.tilt < 0.02, "{}", result.tilt);
+  }
+
+  /// Same seed and trajectory, same draw; another trajectory, another draw;
+  /// no standard deviation, the nominal start; nothing beyond three standard
+  /// deviations; and the two segments of one copy draw different numbers.
+  #[test]
+  fn the_draw_is_repeatable_and_bounded()
+  {
+    let dispersions = super_heavy::landing_dispersions::<f64>();
+    let draw = |trajectory: u32| {
+      StartDraw::sample(&dispersions, super_heavy::SEED, trajectory)
+    };
+    assert_eq!(draw(3), draw(3));
+    assert_ne!(draw(3), draw(4));
+    assert_ne!(draw(3), draw(3 + LANDING_TRAJECTORY_OFFSET));
+    assert_eq!(
+      StartDraw::sample(&StartDispersions::<f64>::none(), 7, 3),
+      StartDraw::nominal());
+    let mut greatest: f64 = 0.0;
+    for trajectory in 0..2000
+    {
+      let draw = draw(trajectory);
+      for i in 0..3
+      {
+        greatest = greatest
+          .max((draw.position[i] / dispersions.position[i]).abs())
+          .max((draw.velocity[i] / dispersions.velocity[i]).abs())
+          .max((draw.attitude[i] / dispersions.attitude).abs());
+      }
+      greatest = greatest
+        .max(((draw.flight.thrust - 1.0) / dispersions.thrust).abs())
+        .max(((draw.propellant - 1.0) / dispersions.propellant).abs());
+      assert!(draw.flight.is_valid(33));
+    }
+    // 22000 numbers: some reach the bound of three, none passes it.
+    assert_eq!(greatest, LARGEST_DEVIATION);
+    // A dispersed start is where its draw puts it.
+    let mission = mission();
+    let (nominal, moved) =
+      (mission.start_landing(None), mission.start_landing(Some(5)));
+    let shift = norm(&subtract(
+      &moved.state.motion.position, &nominal.state.motion.position));
+    let drawn = draw(5 + LANDING_TRAJECTORY_OFFSET);
+    assert!((shift - norm(&drawn.position)).abs() < 0.5, "{shift}");
+    assert!(moved.state.propellant[0] != nominal.state.propellant[0]);
+  }
+
+  /// The start is given for the centre of mass, whatever the liquid does.
+  #[test]
+  fn the_start_is_that_of_the_centre_of_mass()
+  {
+    let mission = mission();
+    let flight = mission.start_landing(None);
+    let landing = &mission.configuration.landing;
+    let truth = NavigationState
+    {
+      time: 0.0,
+      position: flight.state.motion.position,
+      velocity: flight.state.motion.velocity,
+      air_relative_velocity: [0.0; 3],
+      quaternion: flight.state.motion.quaternion,
+      angular_velocity: [0.0; 3],
+      mass: 0.0, altitude: 0.0, ambient_pressure: 0.0, dynamic_pressure: 0.0,
+      mach: 0.0,
+    };
+    // O is below the centre of mass by its station, 21.2 m, nose up.
+    let origin = relative_state(
+      &mission.environment.planet, mission.landing_site(), &truth);
+    close(landing.start_position[2] - origin.height, 21.2, 0.01);
+    let sample = &nominal_landing().samples[0];
+    let relative = relative_state(
+      &mission.environment.planet, mission.landing_site(),
+      &sample.navigation);
+    close(relative.height, landing.start_position[2], 1.0e-9);
+    close(-dot(&relative.velocity, &relative.up),
+      -landing.start_velocity[2], 1.0e-12);
+    close(sample.mass, 431.0e3, 1.0e-9);
+    // The flip starts with the nose along the velocity over the ground.
+    let sample = &nominal_flip().samples[0];
+    close(sample.mass, 685.0e3 + 1.0e3, 1.0e-9);
+    close(norm(&sample.navigation.air_relative_velocity),
+      super_heavy::STAGING_SPEED, 1.0e-9);
+    assert!(sample.aerodynamic_angles.total_angle_of_attack.abs() < 1.0e-9);
+  }
+
+  /// What cannot fly is refused, with the name of what is wrong.
+  #[test]
+  fn configurations_that_cannot_fly_are_refused()
+  {
+    use BoosterReturnError::*;
+    let vehicle = &starship().1.vehicle;
+    let refused = |change: &dyn Fn(&mut BoosterReturnConfiguration<f64>)| {
+      let mut config = configuration();
+      change(&mut config);
+      BoosterReturn::new(vehicle, calm(), config).err()
+    };
+    assert_eq!(refused(&|_| {}), None);
+    assert_eq!(refused(&|c| c.flip.speed = 0.0), Some(NotPositive("flip.speed")));
+    assert_eq!(refused(&|c| c.flip.speed = f64::NAN),
+      Some(NotPositive("flip.speed")));
+    assert_eq!(refused(&|c| c.flip.turn_angle = 0.0),
+      Some(OutOfRange("flip.turn_angle")));
+    assert_eq!(refused(&|c| c.flip.turn_angle = 7.0),
+      Some(OutOfRange("flip.turn_angle")));
+    assert_eq!(refused(&|c| c.flip.turn_axis = [0.0; 3]),
+      Some(OutOfRange("flip.turn_axis")));
+    assert_eq!(refused(&|c| c.flip.start.altitude = f64::INFINITY),
+      Some(OutOfRange("flip.start")));
+    assert_eq!(refused(&|c| c.flip.engine_count = 0), Some(Engines));
+    // The outer twenty engines do not turn.
+    assert_eq!(refused(&|c| c.flip.engine_count = 14), Some(Engines));
+    assert_eq!(refused(&|c| c.landing.first_engine_count = 34), Some(Engines));
+    assert_eq!(refused(&|c| c.landing.second_engine_count = 14), Some(Engines));
+    assert_eq!(refused(&|c| c.flip.throttle = 0.3),
+      Some(OutOfRange("flip.throttle")));
+    assert_eq!(refused(&|c| c.flip.propellant[0] = 1.0), Some(Propellant));
+    assert_eq!(refused(&|c| c.landing.propellant[2] = 1.0e9), Some(Propellant));
+    assert_eq!(refused(&|c| c.landing.start_position[2] = -1.0),
+      Some(NotPositive("landing.start_position")));
+    assert_eq!(refused(&|c| c.landing.first_throttle = 0.2),
+      Some(LandingLaw("burn")));
+    assert_eq!(refused(&|c| c.landing.arrival_speed = 0.0),
+      Some(LandingLaw("burn")));
+    assert_eq!(refused(&|c| c.landing.greatest_tilt = 2.0),
+      Some(LandingLaw("guidance")));
+    assert_eq!(refused(&|c| c.landing.least_sideways_time = 1.0),
+      Some(LandingLaw("guidance")));
+    assert_eq!(refused(&|c| c.landing.control.steps_per_period = 0),
+      Some(NotPositive("steps_per_period")));
+    assert_eq!(refused(&|c| c.flip.control.control_period = -0.02),
+      Some(NotPositive("control_period")));
+    assert_eq!(refused(&|c| c.landing.tolerance.tilt = 0.0),
+      Some(NotPositive("tolerance.tilt")));
+    assert_eq!(refused(&|c| c.landing_dispersions.dry_mass = 0.4),
+      Some(OutOfRange("dispersions")));
+    assert_eq!(refused(&|c| c.flip_dispersions.attitude = -1.0),
+      Some(OutOfRange("dispersions")));
+  }
+
+  /// The drag areas that the landing law is given are those of the vehicle
+  /// model: with the engines off, the force of the fall over the dynamic
+  /// pressure; with them on, a third of it, because the jets fill the base.
+  #[test]
+  fn the_drag_areas_are_those_of_the_model()
+  {
+    let landing = configuration().landing;
+    let sample = &nominal_landing().samples[0];
+    let model = sample.specific_force[0] * sample.mass
+      / sample.navigation.dynamic_pressure;
+    let air = us_standard_atmosphere_1976::<f64>().state_at_altitude(4060.0);
+    close(
+      tail_first_drag_area(&starship().1.vehicle, &air, 380.0, 0.0, 0.0)
+        .unwrap(), model, 1.0e-6);
+    close(landing.falling_drag_area, 92.0, 5.0e-3);
+    close(landing.burning_drag_area, 33.9, 5.0e-3);
+    close(landing.broadside_drag_area, 972.0, 5.0e-3);
+    assert_eq!(
+      tail_first_drag_area(&starship().1.vehicle, &air, 380.0, -1.0, 1.0),
+      None);
+  }
 }

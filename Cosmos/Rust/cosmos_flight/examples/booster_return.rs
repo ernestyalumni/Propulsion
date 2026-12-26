@@ -10,13 +10,12 @@ use cosmos_atmosphere::planet::Planet;
 use cosmos_flight::guidance::descent::landing_site::relative_state;
 use cosmos_flight::scenarios::booster_return::{
   angle_between, super_heavy, super_heavy_return, BoosterReturn,
-  StartDispersions,
 };
 use cosmos_numerical::linear_algebra::fixed_size::{
   add_scaled, cross, dot, matrix_vector_product, norm, rotation_matrix,
 };
 use cosmos_flight::simulation::{
-  FlightEnvironment, FlightSample, NoRecorder, PhaseStatus, TimeHistory,
+  FlightEnvironment, FlightSample, NoRecorder, TimeHistory,
 };
 use cosmos_flight::starship::data::{ControlData, RaptorData};
 use cosmos_flight::starship::vehicle::{Starship, STAGE_COORDINATES};
@@ -87,44 +86,11 @@ fn main()
   let atmosphere = us_standard_atmosphere_1976::<f64>();
   let reference_air =
     atmosphere.state_at_altitude(super_heavy::DRAG_REFERENCE_ALTITUDE);
-  let mut configuration = super_heavy_return(
+  let configuration = super_heavy_return(
     vehicle, data.return_propellant(), data.booster.residual_masses,
     RaptorData::<f64>::sea_level().mixture_ratio, data.booster.radius,
     &reference_air, ControlData::booster_alone(),
     super_heavy::landing_gains()).unwrap();
-  configuration.seed = 20261225;
-  let env = |name: &str, value: f64| std::env::var(name).ok()
-    .map_or(value, |text| text.parse().unwrap());
-  {
-    let l = &mut configuration.landing;
-    l.least_time_to_go = env("TM", l.least_time_to_go);
-    l.control.gains.natural_frequency = env("WN", l.control.gains.natural_frequency);
-    l.control.gains.damping_ratio = env("ZETA", l.control.gains.damping_ratio);
-    l.control.gains.low_pass_frequency = env("CF", l.control.gains.low_pass_frequency);
-    l.control.gains.low_pass_damping = env("CZ", l.control.gains.low_pass_damping);
-    l.switch_speed = env("VS", l.switch_speed);
-    l.first_throttle = env("X1", l.first_throttle);
-    l.second_throttle = env("X2", l.second_throttle);
-    l.tilt_rate = env("TR", l.tilt_rate);
-    l.greatest_tilt = env("GT", l.greatest_tilt);
-    l.arrival_speed = env("WT", l.arrival_speed);
-    l.arrival_tilt = env("AT", l.arrival_tilt);
-    l.least_sideways_time = env("TH", l.least_sideways_time);
-    l.ignition_margin = env("HM", l.ignition_margin);
-    l.start_velocity[2] = -env("V0", -l.start_velocity[2]);
-    l.start_position[2] = env("H0", l.start_position[2]);
-    l.burning_drag_area = env("AB", l.burning_drag_area);
-    let extra = env("MP", 0.0);
-    l.propellant[0] += extra * 3.6 / 4.6;
-    l.propellant[2] += extra / 4.6;
-    let f = &mut configuration.flip;
-    f.largest_rate = env("FW", f.largest_rate);
-    f.largest_angular_acceleration *= env("FA", 1.0);
-    f.engine_count = env("FE", 3.0) as usize;
-    f.throttle = env("FX", f.throttle);
-  }
-  configuration.flip_dispersions = flip_dispersions();
-  configuration.landing_dispersions = landing_dispersions();
   let environment = FlightEnvironment::calm(Planet::earth(), atmosphere);
   let mission =
     BoosterReturn::new(vehicle, environment, configuration).unwrap();
@@ -257,48 +223,7 @@ fn main()
         result.descent_speed, result.sideways_speed, result.tilt.to_degrees(),
         result.angular_rate.to_degrees(), result.propellant_left,
         result.cut_off, result.ran_dry, result.duration);
-      let _ = PhaseStatus::Ended;
     }
     println!("  {successes} of {dispersed} succeeded");
-  }
-}
-
-fn flip_dispersions() -> StartDispersions<f64>
-{
-  StartDispersions
-  {
-    position: [0.0, 0.0, 1000.0],
-    velocity: [20.0, 20.0, 20.0],
-    attitude: 0.035,
-    angular_velocity: 0.0087,
-    slosh_displacement: 0.1,
-    density: 0.1,
-    thrust: 0.02,
-    specific_impulse: 0.005,
-    dry_mass: 0.03,
-    aerodynamic_force: 0.1,
-    crossflow_drag: 0.2,
-    propellant: 0.05,
-    ..StartDispersions::none()
-  }
-}
-
-fn landing_dispersions() -> StartDispersions<f64>
-{
-  StartDispersions
-  {
-    position: [10.0, 10.0, 100.0],
-    velocity: [1.0, 1.0, 20.0],
-    attitude: 0.0175,
-    angular_velocity: 0.0087,
-    slosh_displacement: 0.05,
-    density: 0.03,
-    thrust: 0.02,
-    specific_impulse: 0.005,
-    dry_mass: 0.03,
-    aerodynamic_force: 0.1,
-    crossflow_drag: 0.2,
-    propellant: 0.05,
-    ..StartDispersions::none()
   }
 }
