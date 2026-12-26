@@ -20,11 +20,11 @@
 #include "Dynamics/Gimbal/ClampSymmetric.h"
 #include "Dynamics/Gimbal/ThrustWrench.h"
 #include "Utilities/HostDevice.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
 #include <cstddef>
-#include <limits>
 #include <numbers>
 #include <span>
 #include <stdexcept>
@@ -41,12 +41,6 @@ inline constexpr int ENGINE_CAPACITY {40};
 /// The largest number of corrections of the small-angle solution against the
 /// exact torque, (7.11).
 inline constexpr int CORRECTION_SWEEPS {4};
-
-/// The spacing of the numbers of a type at one. A constant and not a call:
-/// device code may read a constexpr scalar, but std::numeric_limits is a host
-/// function to nvcc.
-template <std::floating_point Field>
-inline constexpr Field MACHINE_EPSILON {std::numeric_limits<Field>::epsilon()};
 
 /// Where an engine is mounted and how it can turn.
 template <std::floating_point Field = double>
@@ -382,7 +376,7 @@ struct EngineCluster
     }
     // A cluster whose arms are, in the mean, below sqrt(epsilon) of their
     // distance from the centre of mass has round-off there, not leverage.
-    const Field smallest {MACHINE_EPSILON<Field> * size};
+    const Field smallest {Utilities::MACHINE_EPSILON<Field> * size};
     if (!(lever.lateral > smallest))
     {
       lever.lateral = zero;
@@ -464,7 +458,7 @@ struct EngineCluster
         const Field arm {sign * lever.roll_arms[i][k]};
         // An engine whose own arm is round-off sets no limit; the clamp below
         // is enough for it.
-        const Field smallest {MACHINE_EPSILON<Field> *
+        const Field smallest {Utilities::MACHINE_EPSILON<Field> *
           Algebra::FixedSize::norm_squared(lever.arms[i])};
         if (lever.steers[i] && arm * arm > smallest)
         {

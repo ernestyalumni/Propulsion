@@ -24,6 +24,7 @@
 #include "Dynamics/FlexibleBody/State.h"
 #include "Numerical/LinearAlgebra/CholeskyFactorization.h"
 #include "Numerical/ODE/StateVector.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
@@ -48,7 +49,7 @@ template <std::floating_point Field, int N>
 COSMOS_HOST_DEVICE Field rounding_tolerance()
 {
   return static_cast<Field>(ROUNDING_SAFETY_FACTOR) *
-    static_cast<Field>(N + RIGID) * MACHINE_EPSILON<Field>;
+    static_cast<Field>(N + RIGID) * Utilities::MACHINE_EPSILON<Field>;
 }
 
 /// The unknowns of the equations of motion, in body components.

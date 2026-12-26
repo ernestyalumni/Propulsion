@@ -21,6 +21,7 @@
 #include "Dynamics/FlexibleBody/Particle.h"
 #include "Dynamics/FlexibleBody/ShapeIntegrals.h"
 #include "Dynamics/FlexibleBody/State.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
@@ -144,7 +145,8 @@ template <std::floating_point Field, int N, int M>
     parent_rotation, scale(offset, static_cast<Field>(1) / integrals.mass));
 
   const Field tolerance {
-    static_cast<Field>(FIT_TOLERANCE_IN_EPSILONS) * MACHINE_EPSILON<Field>};
+    static_cast<Field>(FIT_TOLERANCE_IN_EPSILONS) *
+    Utilities::MACHINE_EPSILON<Field>};
   bool is_fitted {false};
   for (int iteration {0};
     iteration < MAXIMUM_FIT_ITERATIONS && !is_fitted;

@@ -13,7 +13,6 @@
 
 #include <cmath>
 #include <concepts>
-#include <limits>
 #include <type_traits>
 
 namespace Dynamics
@@ -24,13 +23,6 @@ namespace FlexibleBody
 using Algebra::FixedSize::Matrix3;
 using Algebra::FixedSize::Quaternion;
 using Algebra::FixedSize::Vector3;
-
-/// The distance from 1 to the next larger number. A kernel may read this
-/// constant, but it may not call std::numeric_limits<Field>::epsilon(), a host
-/// function (CUDA C++ Programming Guide 13.0.2, sections 18.5.22.4 and
-/// 18.5.22.5).
-template <std::floating_point Field>
-inline constexpr Field MACHINE_EPSILON {std::numeric_limits<Field>::epsilon()};
 
 /// True when every entry is a number: neither NaN nor infinite.
 template <std::floating_point Field>

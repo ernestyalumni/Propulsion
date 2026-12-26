@@ -15,6 +15,7 @@
 #include "Dynamics/FlexibleBody/FlexibleBodyError.h"
 #include "Dynamics/FlexibleBody/GeneralizedForce.h"
 #include "Dynamics/FlexibleBody/State.h"
+#include "Utilities/MachineEpsilon.h"
 
 #include <cmath>
 #include <concepts>
@@ -174,7 +175,7 @@ struct StructuralModel
   {
     const Field tolerance {
       static_cast<Field>(SYMMETRY_TOLERANCE_IN_EPSILONS) *
-        MACHINE_EPSILON<Field>};
+        Utilities::MACHINE_EPSILON<Field>};
     for (int i {0}; i < N; ++i)
     {
       for (int j {0}; j < i; ++j)
