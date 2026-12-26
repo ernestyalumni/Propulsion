@@ -10,7 +10,7 @@ use super::super::combustion_stability::chug::neutral_stiffness_ratio;
 use super::gas::{gas_state, inert_content, INERT_SHARE};
 use super::network::{
   Accumulator, EngineModel, Flags, Instant, Openings, Side};
-use super::stiff::rosenbrock_step;
+use super::stiff::{difference_jacobian, rosenbrock_step_with};
 use super::valve::ValveSchedule;
 use super::{not_negative, positive, DynamicsError};
 
@@ -24,6 +24,10 @@ pub const MOST_HALVINGS: usize = 12;
 /// Distance to the full dome, over its capacity, that counts as full. Chosen:
 /// a pressure step of a millionth of the bulk modulus, below 3 kPa.
 pub const PRIMING_TOLERANCE: f64 = 1.0e-6;
+
+/// Least flow of a line, over its design flow, at which the matrix of the
+/// integrator is taken. Chosen; the method is of second order for any matrix.
+pub const MOVING_FLOW_SHARE: f64 = 1.0e-2;
 
 /// Pieces a step may be cut into where domes fill.
 const MOST_PIECES: usize = 200;
@@ -482,21 +486,32 @@ impl<T: RealField> Simulation<T>
       self.model.rates(&self.flags, &openings(time), state)
         .unwrap_or_else(|_|
           vec![T::from_f64(f64::NAN); self.model.state_count()]);
-    let new = rosenbrock_step(
-      &rate, self.time, &self.state, step, &self.scales,
-      self.model.proper_state_count())?;
+    // The matrix belongs to the end of the step and to lines that move. A
+    // quadratic loss has no slope at rest, and that of a valve just off its
+    // seat is huge: without this the first flow would overshoot.
+    // A line that its check valve holds stays as it is.
+    let end = rate(self.time + step, &self.state);
+    let mut moving = self.state.clone();
+    let first_line = self.model.flow_index(0);
+    for k in first_line..first_line + self.model.lines.len()
+    {
+      if moving[k] > T::zero() || end[k] > T::zero()
+      {
+        moving[k] =
+          moving[k].maximum(T::from_f64(MOVING_FLOW_SHARE) * self.scales[k]);
+      }
+    }
+    let matrix = difference_jacobian(
+      &rate, self.time + step, &moving, &self.scales,
+      self.model.proper_state_count());
+    let new = rosenbrock_step_with(
+      &matrix, &rate, self.time, &self.state, step)?;
     let failed = Err(DynamicsError::StepFailed { time: self.time });
     if !new.iter().all(|value| value.is_finite())
     {
       return failed;
     }
     let lowest = -T::from_f64(NEGLIGIBLE_MASS);
-    let first_dome = self.model.dome_index(0);
-    if (0..self.model.lines.len())
-      .any(|k| new[first_dome + k] < lowest * self.scales[first_dome + k])
-    {
-      return failed;
-    }
     for (k, volume) in self.model.volumes.iter().enumerate()
     {
       let content = self.model.content(k, &new);
