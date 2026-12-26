@@ -80,6 +80,74 @@ impl<T: RealField> BellyFlopGuidance<T>
   }
 }
 
+/// How the air pushes on a falling body, and what its surfaces can hold:
+/// section 6.5 of the note. Sections 6.3 and 6.4 are the case of a force
+/// normal to the axis, a tilt of either sign and a fall straight down:
+/// [`FallingBody::with_normal_force`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FallingBody<T: RealField>
+{
+  /// rad, by which the force of the air leans from the normal of the axis
+  /// toward the nose, `epsilon` of (6.10). Suction on a tapered nose makes it
+  /// positive below the speed of sound.
+  pub force_lean: T,
+  /// rad, the least tilt of the force against the wind,
+  /// `delta = 90 degrees - alpha + epsilon`, that the body can hold.
+  pub least_tilt: T,
+  /// rad, the greatest such tilt.
+  pub greatest_tilt: T,
+  /// rad, the tilt of the steady glide from which the miss is counted. A body
+  /// that cannot hold `delta = 0` cannot fall straight down.
+  pub reference_tilt: T,
+}
+
+impl<T: RealField> FallingBody<T>
+{
+  /// Angles in rad, all inside a right angle, with
+  /// `least_tilt <= reference_tilt <= greatest_tilt` and the least below the
+  /// greatest.
+  pub fn new(
+    force_lean: T,
+    least_tilt: T,
+    greatest_tilt: T,
+    reference_tilt: T) -> Result<Self, DescentError<T>>
+  {
+    let right_angle = T::pi() / T::from_f64(2.0);
+    let inside = |angle: T| angle > -right_angle && angle < right_angle;
+    if !inside(force_lean)
+    {
+      return Err(DescentError::OutOfRange("force_lean"));
+    }
+    if !inside(least_tilt)
+    {
+      return Err(DescentError::OutOfRange("least_tilt"));
+    }
+    if !(inside(greatest_tilt) && greatest_tilt > least_tilt)
+    {
+      return Err(DescentError::OutOfRange("greatest_tilt"));
+    }
+    Ok(Self {
+      force_lean,
+      least_tilt,
+      greatest_tilt,
+      reference_tilt: within(
+        reference_tilt, least_tilt, greatest_tilt, "reference_tilt")?,
+    })
+  }
+
+  /// The body of sections 6.3 and 6.4: no lean, a tilt of up to
+  /// `greatest_tilt` rad to either side, and the straight fall as reference.
+  pub fn with_normal_force(greatest_tilt: T) -> Self
+  {
+    Self {
+      force_lean: T::zero(),
+      least_tilt: -greatest_tilt,
+      greatest_tilt,
+      reference_tilt: T::zero(),
+    }
+  }
+}
+
 /// What the law remembers between calls.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BellyFlopMemory<T: RealField>
@@ -154,10 +222,92 @@ pub fn straight_fall_miss<T: RealField>(
   scale(&horizontal(&end), -T::one())
 }
 
+/// The horizontal unit vector from the vehicle toward the site, along which
+/// the reference glide of section 6.5 goes; the heading of the vehicle when it
+/// is over the site, where that direction does not exist.
+fn glide_direction<T: RealField>(
+  relative: &RelativeState<T>,
+  navigation: &NavigationState<T>) -> Vector3<T>
+{
+  let up = &relative.up;
+  let to_site = add_scaled(
+    &scale(&relative.position, -T::one()), dot(&relative.position, up), up);
+  if norm(&to_site) > T::zero()
+  {
+    closest_perpendicular(up, &to_site)
+  }
+  else
+  {
+    closest_perpendicular(up, &nose_of(&navigation.quaternion))
+  }
+}
+
+/// m, horizontal, inertial components: from the point where the vehicle would
+/// come down if it glided on from here toward the site at the reference tilt of
+/// `body`, with turn and landing burn at the end, to the site: equation
+/// (6.12). The horizontal speed of that glide takes the place of the one that
+/// the vehicle has, because the law removes the difference. With a reference
+/// tilt of zero this is [`straight_fall_miss`].
+pub fn glide_fall_miss<T: RealField>(
+  burn: &LandingBurn<T>,
+  body: &FallingBody<T>,
+  planet: &Planet<T>,
+  atmosphere: &PlanetaryAtmosphere<T>,
+  site: &LandingSite<T>,
+  navigation: &NavigationState<T>) -> Vector3<T>
+{
+  let zero = T::zero();
+  let relative = relative_state(planet, site, navigation);
+  let up = &relative.up;
+  let horizontal = |vector: &Vector3<T>|
+    add_scaled(vector, -dot(vector, up), up);
+  let toward = glide_direction(&relative, navigation);
+  let descent_speed = (-dot(&relative.velocity, up)).maximum(zero);
+  let slope = body.reference_tilt.tangent();
+  let gliding = NavigationState {
+    velocity: add_scaled(
+      &subtract(&navigation.velocity, &horizontal(&relative.velocity)),
+      descent_speed * slope, &toward),
+    ..*navigation
+  };
+  let prediction =
+    predict_landing_burn(burn, planet, atmosphere, site, &gliding);
+  let end = if prediction.stops
+  {
+    // The burn begins when the height at which it stops has come down to the
+    // ground: that much is left to glide through.
+    add_scaled(
+      &add(&relative.position, &prediction.displacement),
+      prediction.stop_height.maximum(zero) * slope, &toward)
+  }
+  else
+  {
+    relative.position
+  };
+  scale(&horizontal(&end), -T::one())
+}
+
 /// The attitude that brings the vehicle down on the site. `miss` in m is that
 /// of [`straight_fall_miss`]; only its horizontal part counts.
 pub fn belly_flop_guidance<T: RealField>(
   guidance: &BellyFlopGuidance<T>,
+  relative: &RelativeState<T>,
+  navigation: &NavigationState<T>,
+  miss: &Vector3<T>,
+  memory: &BellyFlopMemory<T>) -> (BellyFlopCommand<T>, BellyFlopMemory<T>)
+{
+  falling_body_guidance(
+    guidance, &FallingBody::with_normal_force(guidance.greatest_tilt),
+    relative, navigation, miss, memory)
+}
+
+/// The attitude that brings a body with a leaning force and a range of tilt
+/// down on the site: section 6.5. `miss` in m is that of [`glide_fall_miss`]
+/// for the same `body`; only its horizontal part counts. The tilts of `body`
+/// take the place of the greatest tilt of `guidance`.
+pub fn falling_body_guidance<T: RealField>(
+  guidance: &BellyFlopGuidance<T>,
+  body: &FallingBody<T>,
   relative: &RelativeState<T>,
   navigation: &NavigationState<T>,
   miss: &Vector3<T>,
@@ -170,11 +320,17 @@ pub fn belly_flop_guidance<T: RealField>(
   let gravity = -dot(&relative.gravity, up);
   let descent_speed = (-dot(&relative.velocity, up)).maximum(zero);
 
-  // Equations (6.6), (6.7).
+  // Equations (6.6), (6.7), and (6.11) for a reference that glides.
   let time = guidance.response_time;
-  let greatest_speed = descent_speed * guidance.greatest_tilt.tangent();
+  let greatest_speed = descent_speed * body.greatest_tilt.tangent();
   let mut wanted =
     scale(&horizontal(miss), one / (T::from_f64(4.0) * time));
+  if body.reference_tilt != zero
+  {
+    wanted = add_scaled(
+      &wanted, descent_speed * body.reference_tilt.tangent(),
+      &glide_direction(relative, navigation));
+  }
   let size = norm(&wanted);
   if size > greatest_speed
   {
@@ -199,10 +355,27 @@ pub fn belly_flop_guidance<T: RealField>(
   };
   let heading_now =
     closest_perpendicular(up, &nose_of(&navigation.quaternion));
+  // A body that cannot tilt its force backward cannot use the other sign of
+  // (6.4b), and no heading gives it a force away from the site. The part of
+  // the demand toward the site is raised to the least force it has: it turns
+  // toward what is asked of it sideways, and never around. Equation (6.13).
+  let turns_back = body.least_tilt < zero;
+  let lift = if turns_back
+  {
+    lift
+  }
+  else
+  {
+    let toward = glide_direction(relative, navigation);
+    let least = gravity * body.least_tilt.tangent();
+    let along = dot(&lift, &toward);
+    add_scaled(&lift, along.maximum(least) - along, &toward)
+  };
   let size = norm(&lift);
   let heading = if size > gravity * guidance.heading_threshold.tangent()
   {
-    let sign = if dot(&lift, &heading_now) < zero { -one } else { one };
+    let sign = if turns_back && dot(&lift, &heading_now) < zero { -one }
+      else { one };
     closest_perpendicular(up, &scale(&lift, sign / size))
   }
   else
@@ -221,17 +394,16 @@ pub fn belly_flop_guidance<T: RealField>(
     zero
   };
   let tilt = (along / gravity).arctangent() + wind_tilt;
-  let held = tilt
-    .maximum(-guidance.greatest_tilt)
-    .minimum(guidance.greatest_tilt);
-  let lowered = held - wind_tilt;
+  let held = tilt.maximum(body.least_tilt).minimum(body.greatest_tilt);
+  // Equation (6.10): the axis lies behind the force by the lean.
+  let lowered = held - wind_tilt - body.force_lean;
   let nose =
     add_scaled(&scale(&heading, lowered.cosine()), -lowered.sine(), up);
   let shield = if air_speed > zero { *air } else { scale(up, -one) };
   (
     BellyFlopCommand {
       quaternion: attitude_from_nose(&nose, &shield),
-      angle_of_attack: T::pi() / T::from_f64(2.0) - held,
+      angle_of_attack: T::pi() / T::from_f64(2.0) + body.force_lean - held,
       acceleration,
       at_greatest_tilt: held != tilt,
     },
@@ -652,6 +824,243 @@ mod tests
         (0..4).map(|i| there.quaternion[i] * expected[i]).sum();
       assert!(overlap.abs() > 1.0 - 1e-12);
       assert!(close(there.angle_of_attack, here.angle_of_attack, 1e-12));
+    }
+  }
+
+  /// N, of the air on a body with its nose along `nose`: the crossflow force,
+  /// and a suction along the axis that is `lean.tan()` times as large, so that
+  /// the resultant leans toward the nose by `lean` rad.
+  fn leaning_force(
+    density: f64, lean: f64, nose: &Vector3<f64>,
+    air_velocity: &Vector3<f64>) -> Vector3<f64>
+  {
+    let across = CrossflowDrag::new(AREA, 0.0).unwrap()
+      .force(density, nose, air_velocity);
+    add_scaled(&across, lean.tan() * norm(&across), nose)
+  }
+
+  #[test]
+  fn a_body_with_a_normal_force_is_the_body_of_the_straight_fall()
+  {
+    let guidance = guidance();
+    let body = FallingBody::with_normal_force(guidance.greatest_tilt);
+    assert_eq!(body, FallingBody::new(0.0, -0.3, 0.3, 0.0).unwrap());
+    let mut dice = Dice(31);
+    for _ in 0..200
+    {
+      let velocity = [20.0 * dice.roll(), 20.0 * dice.roll(), -70.0];
+      let wind = [10.0 * dice.roll(), 10.0 * dice.roll(), 0.0];
+      let (relative, navigation) = state(velocity, wind, 3.0 * dice.roll());
+      let miss = [600.0 * dice.roll(), 600.0 * dice.roll(), 0.0];
+      let memory = BellyFlopMemory::new(&navigation, &UP);
+      assert_eq!(
+        falling_body_guidance(
+          &guidance, &body, &relative, &navigation, &miss, &memory),
+        belly_flop_guidance(&guidance, &relative, &navigation, &miss, &memory));
+    }
+    // And the miss of its glide is that of the straight fall.
+    let world = World::earth();
+    let site = world.site(0.45, -1.7);
+    let engines = |count: f64| EngineCapability::new(
+      2.4e6 * count, 1.3 * count, 700.0 * count, 0.4, 1.0).unwrap();
+    let burn = LandingBurn::new(
+      engines(3.0), engines(1.0), 15.0, 0.55, 0.75, 4.0, 0.0,
+      CrossflowDrag::new(550.0, 60.0).unwrap(), 0.0, 1.5).unwrap();
+    let motion = site_motion(&world.planet, &site, 0.0);
+    let position = add_scaled(&motion.position, 4000.0, &motion.up);
+    let east = cross(&[0.0, 0.0, 1.0], &motion.up);
+    let falling = Body {
+      time: 0.0,
+      position,
+      velocity: add_scaled(
+        &add_scaled(
+          &surface_frame_velocity(&world.planet, &position), -90.0, &motion.up),
+        12.0, &east),
+      mass: MASS,
+      quaternion: attitude_from_nose(&east, &scale(&motion.up, -1.0)),
+    };
+    let navigation = falling.navigation(&world);
+    let straight = straight_fall_miss(
+      &burn, &world.planet, &world.atmosphere, &site, &navigation);
+    let glide = glide_fall_miss(
+      &burn, &body, &world.planet, &world.atmosphere, &site, &navigation);
+    assert!(norm(&straight) > 1.0);
+    assert!(norm(&subtract(&glide, &straight)) < 1e-9 * norm(&straight));
+  }
+
+  #[test]
+  fn a_leaning_force_is_met_by_a_nose_that_is_raised_by_the_lean()
+  {
+    // Equation (6.10). What the law wants is what the air gives: the force on
+    // the commanded attitude has the horizontal part that was asked for, in a
+    // glide of 0.4 rad and in a fall with no speed over the ground.
+    let guidance = guidance();
+    for (lean, forward, miss, reference) in [
+      (0.28, 70.0 * 0.4_f64.tan(), 0.0, 0.4), (0.28, 0.0, 30.0, 0.0),
+      (-0.05, 5.0, -40.0, 0.0), (0.0, 5.0, 12.0, 0.1)]
+    {
+      let body = FallingBody::new(lean, -0.6, 0.8, reference).unwrap();
+      let (relative, navigation) =
+        state([forward, 0.0, -70.0], [0.0; 3], 0.0);
+      let memory = BellyFlopMemory::new(&navigation, &UP);
+      let (command, _) = falling_body_guidance(
+        &guidance, &body, &relative, &navigation, &[miss, 0.0, 0.0], &memory);
+      assert!(!command.at_greatest_tilt);
+      let nose = nose_of(&command.quaternion);
+      let force = leaning_force(
+        DENSITY, lean, &nose, &navigation.air_relative_velocity);
+      // The force carries the weight; its horizontal part over its vertical
+      // part is the acceleration over gravity, drag of the glide included.
+      let wanted = command.acceleration[0] / GRAVITY;
+      assert!((force[0] / force[2] - wanted).abs() < 1e-12,
+        "{lean} {} {wanted}", force[0] / force[2]);
+      // The angle of attack is that of the nose in the wind.
+      let air = navigation.air_relative_velocity;
+      let angle = (dot(&nose, &air) / norm(&air)).acos();
+      assert!(close(command.angle_of_attack, angle, 1e-12));
+    }
+  }
+
+  #[test]
+  fn a_leaning_body_glides_along_the_tilt_of_its_force()
+  {
+    // The steady glide of 6.3 with (6.10): the path is tilted by delta, the
+    // body by delta less the lean. Integrated with the angle of attack held.
+    let last = terminal_speed(MASS, GRAVITY, DENSITY, AREA);
+    for (lean, tilt) in [(0.28_f64, 0.45_f64), (0.28, 0.2), (-0.05, 0.1)]
+    {
+      let fly = |_time: f64, y: &[f64; 2]| {
+        let velocity = [y[0], 0.0, -y[1]];
+        // The nose below the horizontal: the tilt of the force against the
+        // wind, less the lean, less the angle from which the wind comes.
+        let lowered = tilt - lean - (y[0] / y[1]).atan();
+        let nose = [lowered.cos(), 0.0, -lowered.sin()];
+        let force = leaning_force(DENSITY, lean, &nose, &velocity);
+        [force[0] / MASS, GRAVITY - force[2] / MASS]
+      };
+      let mut y = [0.0, last];
+      for _ in 0..4000
+      {
+        y = runge_kutta_4_step_state(&fly, 0.0, &y, 0.05);
+      }
+      assert!((y[0] / y[1] - tilt.tan()).abs() < 1e-9, "{lean} {tilt}");
+    }
+  }
+
+  #[test]
+  fn a_body_that_cannot_fall_straight_meets_the_site_in_a_glide()
+  {
+    // The force leans forward by 0.28 rad and the flaps hold a tilt of 0.2 to
+    // 0.7 rad: the body always moves toward its nose. From 9 km it is brought
+    // to the point from which turn and burn end on the site, for sites up to
+    // 1.5 km before and beyond the reach of the reference glide and 1 km
+    // beside its first heading. The body turns no faster than 0.3 rad/s, and
+    // never turns around: the nose keeps a part toward the site.
+    let lean = 0.28;
+    let body = FallingBody::new(lean, 0.2, 0.7, 0.45).unwrap();
+    let guidance = BellyFlopGuidance::new(0.7, 3.0, 0.02).unwrap();
+    let world = World::earth();
+    let site = world.site(0.45, -1.7);
+    let engines = |count: f64| EngineCapability::new(
+      2.4e6 * count, 1.3 * count, 700.0 * count, 0.4, 1.0).unwrap();
+    let burn = LandingBurn::new(
+      engines(3.0), engines(1.0), 15.0, 0.55, 0.75, 4.0, 0.0,
+      CrossflowDrag::new(AREA, 0.0).unwrap(), 0.0, 1.5).unwrap();
+    let motion = site_motion(&world.planet, &site, 0.0);
+    let east = cross(&[0.0, 0.0, 1.0], &motion.up);
+    let east = scale(&east, 1.0 / norm(&east));
+    let north = cross(&motion.up, &east);
+    let start = |offset: [f64; 2]| {
+      let position = add_scaled(
+        &add_scaled(
+          &add_scaled(&motion.position, 9000.0, &motion.up), offset[0], &east),
+        offset[1], &north);
+      Body {
+        time: 0.0,
+        position,
+        velocity: add_scaled(
+          &add_scaled(
+            &surface_frame_velocity(&world.planet, &position), -100.0,
+            &motion.up),
+          100.0 * 0.45_f64.tan(), &east),
+        mass: MASS,
+        quaternion: attitude_from_nose(&east, &scale(&motion.up, -1.0)),
+      }
+    };
+    // How far the reference glide carries it, turn and burn included: from
+    // 10 km before the site the miss is what is left of that distance.
+    let reach = 1.0e4 - dot(
+      &glide_fall_miss(
+        &burn, &body, &world.planet, &world.atmosphere, &site,
+        &start([-1.0e4, 0.0]).navigation(&world)),
+      &east);
+    assert!(reach > 3000.0 && reach < 5500.0, "{reach}");
+    for site_from_reach in [
+      [0.0, 0.0], [1500.0, 0.0], [-1500.0, 0.0], [0.0, 1000.0],
+      [1000.0, -1000.0], [-1000.0, 600.0]]
+    {
+      let mut flying =
+        start([-reach - site_from_reach[0], -site_from_reach[1]]);
+      let mut memory: Option<BellyFlopMemory<f64>> = None;
+      let mut least_angle = f64::INFINITY;
+      let mut landed_at = None;
+      for _ in 0..4000
+      {
+        let navigation = flying.navigation(&world);
+        let relative = relative_state(&world.planet, &site, &navigation);
+        let prediction = predict_landing_burn(
+          &burn, &world.planet, &world.atmosphere, &site, &navigation);
+        if prediction.stops && prediction.stop_height <= 10.0
+        {
+          landed_at = Some(add(&relative.position, &prediction.displacement));
+          break;
+        }
+        let miss = glide_fall_miss(
+          &burn, &body, &world.planet, &world.atmosphere, &site, &navigation);
+        let known = memory.unwrap_or(
+          BellyFlopMemory::new(&navigation, &relative.up));
+        let (command, next) = falling_body_guidance(
+          &guidance, &body, &relative, &navigation, &miss, &known);
+        memory = Some(next);
+        least_angle = least_angle.min(command.angle_of_attack);
+        let to_site = add_scaled(
+          &scale(&relative.position, -1.0),
+          dot(&relative.position, &relative.up), &relative.up);
+        assert!(dot(&nose_of(&command.quaternion), &to_site) > 0.0);
+        // No angle of attack beyond what the tilts allow.
+        assert!(command.angle_of_attack
+          <= core::f64::consts::FRAC_PI_2 + lean - 0.2 + 1e-12);
+        flying.turn_toward(&command.quaternion, 0.3, 0.05);
+        let nose = flying.nose();
+        flying.advance(
+          &world, 0.05, 0.0,
+          &|density, _pressure, _sound, _position, air|
+            leaning_force(density, lean, &nose, air));
+      }
+      let end = landed_at.expect("the burn never came due");
+      let across = add_scaled(&end, -dot(&end, &motion.up), &motion.up);
+      // Observed: 0.2 to 1.0 m.
+      assert!(norm(&across) < 3.0, "{site_from_reach:?} {}", norm(&across));
+      assert!(least_angle
+        >= core::f64::consts::FRAC_PI_2 + lean - 0.7 - 1e-12);
+    }
+  }
+
+  #[test]
+  fn a_falling_body_needs_tilts_in_order()
+  {
+    let build = FallingBody::<f64>::new;
+    assert!(build(0.28, 0.2, 0.7, 0.45).is_ok());
+    assert!(build(0.0, -0.3, 0.3, 0.0).is_ok());
+    assert!(build(0.28, 0.2, 0.7, 0.2).is_ok());
+    for wrong in [
+      [1.6, 0.2, 0.7, 0.45], [f64::NAN, 0.2, 0.7, 0.45],
+      [0.28, -1.6, 0.7, 0.45], [0.28, 0.2, 1.6, 0.45], [0.28, 0.7, 0.2, 0.45],
+      [0.28, 0.2, 0.2, 0.2], [0.28, 0.2, 0.7, 0.1], [0.28, 0.2, 0.7, 0.8],
+      [0.28, 0.2, 0.7, f64::NAN]]
+    {
+      assert!(build(wrong[0], wrong[1], wrong[2], wrong[3]).is_err(),
+        "{wrong:?}");
     }
   }
 
