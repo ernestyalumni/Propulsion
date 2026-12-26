@@ -1,0 +1,6 @@
+# source: Cosmos/Source/Numerical/Quadrature/GaussLegendre.h
+integrand	lower	upper	count	value
+cubic	-1	3	2	16.000000000000004
+cubic	-1	3	1	0
+reciprocal	1	2	5	0.69314715785304015
+exponential	1	-2	9	-2.5829465452224341
