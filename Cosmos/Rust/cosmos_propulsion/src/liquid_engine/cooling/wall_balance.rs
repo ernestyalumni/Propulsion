@@ -16,6 +16,11 @@ use super::{not_negative, positive, CoolingError};
 /// bisection alone needs.
 pub(super) const MAXIMUM_ROOT_ITERATIONS: usize = 200;
 
+/// Relative difference between the two heat fluxes at the balance. Rounding
+/// stays far below it. Chosen: a jump of the coolant side that is smaller than
+/// this does not matter beside the error of any correlation.
+const LARGEST_IMBALANCE: f64 = 1.0e-3;
+
 /// Doublings of the upper end of the search. Chosen: a factor of a million.
 const MAXIMUM_DOUBLINGS: usize = 20;
 
@@ -57,7 +62,8 @@ where
 /// gas-side surface in K, and falls with it. `coolant_heat_flux` gives the
 /// flux that the coolant takes, W/m^2 of the *gas-side* surface, from the
 /// temperature of the channel floor in K; it is zero at the bulk temperature
-/// and rises. `thickness` in m may be zero.
+/// and rises. If it jumps over the balance there is none, and that is an error.
+/// `thickness` in m may be zero.
 pub fn solve_wall_balance<T, G, C>(
   gas_heat_flux: G,
   adiabatic_wall_temperature: T,
@@ -104,13 +110,20 @@ where
     return Err(error);
   }
   let floor = root.map_err(|_| CoolingError::DidNotConverge)?;
-  let surface = conductivity.hot_side_temperature(
-    floor, coolant_heat_flux(floor)? * thickness);
+  let taken = coolant_heat_flux(floor)?;
+  let surface = conductivity.hot_side_temperature(floor, taken * thickness);
   conductivity.check_temperature(floor)?;
   conductivity.check_temperature(surface)?;
+  let heat_flux = gas_heat_flux(surface);
+  // A search that halves its interval also ends where the function jumps.
+  if !((heat_flux - taken).absolute_value()
+    <= T::from_f64(LARGEST_IMBALANCE) * heat_flux.absolute_value())
+  {
+    return Err(CoolingError::HeatFluxJumps { wall_temperature: floor });
+  }
   Ok(WallBalance
   {
-    heat_flux: gas_heat_flux(surface),
+    heat_flux,
     gas_side_temperature: surface,
     coolant_side_temperature: floor,
   })
@@ -198,6 +211,39 @@ mod tests
       1.0e-3, |floor| Ok(400.0 * (floor - 300.0)), 300.0).unwrap();
     // 100 (1000 - T) + 1e6 = 400 (T - 300) with a thin wall: T = 2440 K.
     assert_close(found.coolant_side_temperature, 2440.0, 1.0e-3);
+  }
+
+  /// A coolant whose heat flux jumps at 350 K, as at a boiling point. If the
+  /// gas gives something between the two values, nothing balances, and a search
+  /// that only halves its interval ends at the jump. On either side there is
+  /// an ordinary balance.
+  #[test]
+  fn a_jump_is_not_a_balance()
+  {
+    let solve = |gas_flux: f64| solve_wall_balance(
+      |surface| gas_flux * (1000.0 - surface) / 650.0, 1000.0, &metal(300.0),
+      0.0,
+      |floor| Ok(if floor < 350.0 { 1.0e5 } else { 3.0e5 } * (floor - 300.0)),
+      300.0);
+    let Err(CoolingError::HeatFluxJumps { wall_temperature }) = solve(1.0e7)
+    else { panic!("{:?}", solve(1.0e7)) };
+    assert_close(wall_temperature, 350.0, 1.0e-12);
+    assert!(solve(4.9e6).unwrap().coolant_side_temperature < 350.0);
+    assert!(solve(1.6e7).unwrap().coolant_side_temperature > 350.0);
+  }
+
+  /// The wall has to be inside its data on both faces: hydrogen of 40 K keeps
+  /// the cold face of this one at 62 K while the hot one is at 136 K.
+  #[test]
+  fn both_faces_are_checked_against_the_data()
+  {
+    let copper = super::super::wall_conduction::grcop_84::<f64>();
+    let error = solve_wall_balance(
+      |surface| 6.0e3 * (3800.0 - surface), 3800.0, &copper, 1.0e-3,
+      |floor| Ok(1.0e6 * (floor - 40.0)), 40.0).unwrap_err();
+    let CoolingError::WallTemperatureOutsideData { temperature, .. } = error
+    else { panic!("{error:?}") };
+    assert!(temperature > 60.0 && temperature < 64.0, "{temperature}");
   }
 
   #[test]

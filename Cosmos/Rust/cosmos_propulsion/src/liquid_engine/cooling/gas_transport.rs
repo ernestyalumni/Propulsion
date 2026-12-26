@@ -213,6 +213,43 @@ mod tests
       1.0e-4);
   }
 
+  /// Two gases of very different mass, against the rule worked out for a pair:
+  /// mu = mu_1 / (1 + R phi_12) + mu_2 / (1 + phi_21 / R) with R = x_2 / x_1,
+  /// and the same for the conductivity with psi. Wilke's phi also has to obey
+  /// phi_21 mu_1 M_2 = phi_12 mu_2 M_1.
+  #[test]
+  fn a_pair_of_gases_by_hand()
+  {
+    let (x_1, x_2) = (0.35, 0.65);
+    let temperature = 1500.0;
+    let pure = |species| gas_transport_properties(
+      temperature, &mixture(&[(species, 1.0)])).unwrap();
+    let (one, two) = (pure(Species::Hydrogen), pure(Species::Water));
+    let (m_1, m_2) = (2.01588, 18.01528);
+    let phi = |mu_i: f64, mu_j: f64, m_i: f64, m_j: f64|
+      (1.0 + (mu_i / mu_j).sqrt() * (m_j / m_i).powf(0.25)).powi(2)
+        / (8.0 * (1.0 + m_i / m_j)).sqrt();
+    let (mu_1, mu_2) = (one.dynamic_viscosity, two.dynamic_viscosity);
+    let phi_12 = phi(mu_1, mu_2, m_1, m_2);
+    let phi_21 = phi(mu_2, mu_1, m_2, m_1);
+    assert_close(phi_21 * mu_1 * m_2, phi_12 * mu_2 * m_1, 1.0e-13);
+    let psi = |phi: f64, m_i: f64, m_j: f64| phi * (1.0
+      + 2.41 * (m_i - m_j) * (m_i - 0.142 * m_j) / (m_i + m_j).powi(2));
+    let ratio = x_2 / x_1;
+    let found = gas_transport_properties(
+      temperature,
+      &mixture(&[(Species::Hydrogen, x_1), (Species::Water, x_2)])).unwrap();
+    assert_close(
+      found.dynamic_viscosity,
+      mu_1 / (1.0 + ratio * phi_12) + mu_2 / (1.0 + phi_21 / ratio), 1.0e-6);
+    assert_close(
+      found.frozen_thermal_conductivity,
+      one.frozen_thermal_conductivity / (1.0 + ratio * psi(phi_12, m_1, m_2))
+        + two.frozen_thermal_conductivity
+          / (1.0 + psi(phi_21, m_2, m_1) / ratio),
+      1.0e-6);
+  }
+
   /// Hydrogen burnt in air at 3000 K: viscosity in millipoise and frozen
   /// conductivity in millicalorie/(cm s K) of example 2 of NASA's CEA2
   /// (`test/main_interface/reference_output/example2.out`, commit 7640d8fc),

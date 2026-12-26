@@ -171,6 +171,12 @@ impl<T: RealField> BartzCorrelation<T>
 mod tests
 {
   use super::*;
+  use crate::liquid_engine::thermochemistry::equilibrium::CarbonPhase;
+  use crate::liquid_engine::thermochemistry::reactants::PropellantStream;
+  use crate::liquid_engine::thermochemistry::rocket_performance::{
+    rocket_performance, ExpansionChemistry, NozzleExit};
+  use crate::liquid_engine::thermochemistry::species::ThermodynamicTable;
+  use crate::liquid_engine::thermochemistry::SolutionStatus;
 
   fn gas() -> NozzleGas<f64>
   {
@@ -185,6 +191,46 @@ mod tests
       prandtl_number: 0.63,
       viscosity_exponent: 0.66,
     }
+  }
+
+  /// From burnt oxygen and methane: the power law of the viscosity goes through
+  /// the values at T_0 and at 0.6 T_0, and is within 0.3 percent of the
+  /// mixture rule between them. All properties are those of the gas at rest,
+  /// with its composition frozen.
+  #[test]
+  fn gas_of_a_combustion_chamber()
+  {
+    let propellants = PropellantStream::mixed(
+      &PropellantStream::liquid_oxygen(), &PropellantStream::liquid_methane(),
+      3.2).unwrap();
+    let chamber = rocket_performance(
+      &ThermodynamicTable::<f64>::new(), &propellants, 1.0e7,
+      NozzleExit::AreaRatio(20.0), ExpansionChemistry::Shifting,
+      CarbonPhase::GasOnly).chamber;
+    let gas = NozzleGas::from_chamber_state(&chamber, 1800.0, 1.15).unwrap();
+    let transport = |temperature: f64| gas_transport_properties(
+      temperature, &chamber.composition.mole_fractions).unwrap();
+    let hot = transport(chamber.temperature);
+    assert_eq!(gas.stagnation_temperature, chamber.temperature);
+    assert_eq!(gas.stagnation_pressure, 1.0e7);
+    assert_eq!(gas.characteristic_velocity, 1800.0);
+    assert_eq!(gas.dynamic_viscosity, hot.dynamic_viscosity);
+    assert_eq!(gas.frozen_heat_capacity, chamber.frozen_heat_capacity);
+    assert!(chamber.heat_capacity > 1.5 * chamber.frozen_heat_capacity);
+    let diffusivity_ratio = hot.dynamic_viscosity
+      * chamber.frozen_heat_capacity / hot.frozen_thermal_conductivity;
+    assert!((gas.prandtl_number / diffusivity_ratio - 1.0).abs() < 1.0e-14);
+    for (share, tolerance) in [(1.0, 1.0e-14), (0.6, 1.0e-13), (0.8, 3.0e-3)]
+    {
+      let power_law =
+        gas.dynamic_viscosity * f64::powf(share, gas.viscosity_exponent);
+      let found = transport(share * chamber.temperature).dynamic_viscosity;
+      assert!((power_law / found - 1.0).abs() < tolerance, "{share}");
+    }
+    let stuck = GasState { status: SolutionStatus::NotConverged, ..chamber };
+    assert_eq!(
+      NozzleGas::from_chamber_state(&stuck, 1800.0, 1.15),
+      Err(CoolingError::GasStateNotConverged));
   }
 
   /// The closed form has to be the film-temperature pipe law it was derived

@@ -30,7 +30,8 @@ impl<T: RealField> WallProfile<T>
   /// At least two points of axial position, zero at the throat and increasing
   /// downstream, and radius, in m. Corners of the wall have to be points:
   /// between points the march is accurate to second order only where the wall
-  /// is smooth.
+  /// is smooth. The throat should be a point too: a march reports nothing
+  /// between points, and the hottest wall is there.
   pub fn new(points: &[[T; 2]]) -> Result<Self, CoolingError<T>>
   {
     if points.len() < 2

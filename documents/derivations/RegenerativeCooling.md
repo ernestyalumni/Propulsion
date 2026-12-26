@@ -362,6 +362,11 @@ P̄r uses the mean heat capacity (h(T_wc) − h(T_b))/(T_wc − T_b) at the bulk
 [W10], which is what the layer between wall and bulk has to be heated by; [W8] prints the
 bulk Prandtl number there. For T_wc → T_b both are the same.
 
+The driving temperature is that of the floor less the static temperature of the bulk. The
+kinetic energy of the coolant is left out of it: by section 3 the floor of an unheated channel
+would be r u²/(2 c_p) warmer than the bulk, about 4 K for methane at 180 m/s. That makes the floor
+too cold by as much, which is not on the safe side.
+
 The printed forms of the last two have an entrance factor in D/x. It is left out (x → ∞):
 it raises h_c of Bishop's form by 2.4 D/x, so the first centimeters come out too hot.
 
@@ -419,7 +424,8 @@ f = 8 [ (8/Re)^12 + (P + Q)^(-3/2) ]^(1/12),
 P = [2.457 ln( 1/((7/Re)^0.9 + 0.27 e/D) )]^16,   Q = (37530/Re)^16.   (8.3)
 ```
 
-It returns 64/Re for laminar flow and Colebrook's implicit equation within 3 percent for
+All properties in it are those of the bulk; no correction for the hot layer at the wall was
+sourced. It returns 64/Re for laminar flow and Colebrook's implicit equation within 3 percent for
 turbulent flow (tested to 3.5 percent up to e/D = 0.05).
 
 Momentum of the coolant in a section of varying area A(s), wall shear τ = f ρu²/8 on the
@@ -457,11 +463,19 @@ R(T_wc)    = h_g(T_wg)(T_aw - T_wg) + q_rad - q_c = 0.                 (9.1)
 
 **One root.** At T_wc = T_b, q_c = 0 and T_wg = T_b, so R = h_g(T_aw − T_b) + q_rad > 0 for
 a wall that is heated at all (otherwise `WallNotHeated`). As T_wc grows, T_wg grows; the gas
-side falls (shown below). The coolant side grows for constant h_c, for Dittus–Boelter, and for Taylor, where T_wc^(−0.57)(T_wc −
-T_b) increases. So R falls through zero once. For Bishop's form Q ∝ (Δh)^0.66 (ΔT)^0.34
-ρ_w^0.43, and near the critical point the falling density can win: then there may be three
-roots. The bracket starts at the cold end and Brent's method finds one of them; this is a
-limit of the form and not a prediction of deterioration.
+side falls (shown below). The coolant side grows for constant h_c, for Dittus–Boelter, and for
+Taylor, where T_wc^(−0.57)(T_wc − T_b) increases. So R falls through zero once. For Bishop's
+form Q ∝ (Δh)^0.66 (ΔT)^0.34 ρ_w^0.43, and near the critical point the falling density can
+win: then there may be three roots. The bracket starts at the cold end and Brent's method finds
+one of them; this is a limit of the form and not a prediction of deterioration.
+
+**No root.** Below the critical pressure Δh and ρ_w of Bishop's form jump at the boiling point,
+and Q with them. Methane at 20 bar in a channel of 2 mm with G = 13 333 kg/(m² s) and a bulk
+of 150 K takes 1.85 MW/m² just below 165.87 K and 2.26 MW/m² just above; with a bulk of 130 K
+the flux falls there instead, from 3.58 to 2.99 MW/m². If the gas gives a flux inside an upward
+jump, nothing balances. A search that halves its interval ends at the jump all the same, so the
+two fluxes are compared afterwards: if they differ by more than 10⁻³ the answer is
+`HeatFluxJumps`.
 
 *The gas side falls.* With b = 0.8 − ω/5 < 1 and Y = (1 + Θ T_wg/T₀)/2, h_g ∝ Y^(−b), and
 
@@ -509,9 +523,18 @@ G(u_j − u_i), which is the exact integral.
 repeat: state from (h₀,j − u_j²/2, p_j); transport properties; §9; then (10.1) to (10.3). The
 map contracts, because Δs F′/(2ṁ) is the share of the temperature difference that one step
 takes up, and u²/2 changes with ρ by βu²/c_p ≪ 1. Stop when T and p change by less than
-10⁻¹⁰ (relative; 256 machine epsilons if that is more, as in `f32`); more than 100
-repetitions are an error. Near the speed of sound the map contracts by the square of the
-coolant's Mach number only.
+10⁻¹⁰ (relative; 256 machine epsilons if that is more, as in `f32`); more than 1000
+repetitions are an error. Near the speed of sound each repetition leaves about M² of the
+error, M the coolant's Mach number, and friction adds to it: with M² + small terms = 0.98,
+1000 repetitions gain eight digits.
+
+**Steps that are too long.** Two things then go wrong, and both have a name. Where the heat
+flux falls steeply with the bulk temperature, Δs F′/(2ṁ) may exceed one: the temperature swings
+between two values and the march ends with `DidNotConverge`. And an iterate, not only the
+solution, may choke, boil or lose its pressure, which ends the march with that name. A finer
+profile tells whether the reason is real. In a sweep of 4800 marches with 5 to 30 steps, methane
+of 47 to 80 bar, nine ended with `DidNotConverge`. On the finest mesh one of the nine had a
+solution; in the others the coolant choked or left its data.
 
 **Exact energy.** The h₀,j that is kept comes from (10.1) with the very F_j that is reported.
 So the sum of the trapezoids equals ṁ(h₀,out − h₀,in) to round-off, whatever the mesh, the
@@ -523,8 +546,8 @@ Kinks of the contour (end of the cylinder, end of an arc) must therefore be stat
 also of second order.
 
 **Named ends.** The march stops with the station and the reason: pressure exhausted (p ≤ 0),
-coolant at the speed of sound, not turbulent, wall outside its data, wall not heated, coolant
-boils in the bulk, solid, too near its critical point, or outside its range.
+coolant at the speed of sound, not turbulent, wall outside its data, wall not heated, wall at a
+boiling point where the flux jumps, coolant boils in the bulk, solid, too near its critical point, or outside its range.
 
 **Inlet.** Static temperature and pressure at the first section of the channel. A manifold that
 feeds it from rest must supply ½ρu²(1 + loss coefficient) more.
@@ -629,7 +652,8 @@ radiation_cooling: RadiatingWall::new(e, F, T_e),
 ```
 
 **Chosen numbers of the method**, none of which changes a result beyond the digits it names: step
-tolerance 10⁻¹⁰, at most 100 repetitions; at most 200 calls of Brent's method, 20 doublings;
+tolerance 10⁻¹⁰, at most 1000 repetitions; at most 200 calls of Brent's method, 20 doublings;
+10⁻³ between the two heat fluxes of a balance, far above rounding and far below any correlation;
 P̄r from the bulk c_p when |T_wc − T_b| ≤ 10⁻⁶ T_b, where the quotient would lose its digits; η = 1
 when (mH)² is below the machine epsilon; 10⁻⁹ for radii and angles that have to agree; species
 without data up to 1 percent.
@@ -670,14 +694,14 @@ do not describe the engine.
 
 | Property | Test |
 |---|---|
-| Mixture rule | a pure gas is its fit (by hand); N₂ with CO, which share their fits, stays as it is; NASA's CEA2 reference output 3 percent (μ) and 3.6 percent (λ); Cantera 3.2.0 for burnt O₂/CH₄ at 2200 and 3700 K, 5 and 8 percent |
+| Mixture rule | a pure gas is its fit (by hand); hydrogen with steam as a pair by hand; N₂ with CO, which share their fits, stays as it is; NASA's CEA2 reference output 3 percent (μ) and 3.6 percent (λ); Cantera 3.2.0 for burnt O₂/CH₄ at 2200 and 3700 K, 5 and 8 percent |
 | (3.2) | definition turned around; limits M = 0, M → ∞, r = 1 |
-| (4.3), (4.4) | against (4.1) evaluated at T_am with local density, velocity and diameter; against the form in inches, pounds and Btu; exponents 0.68 and 0.12 at ω = 0.6; powers 0.8, −0.2, 0.9 of pressure, size and area; the excess of the printed 8-22 |
+| (4.3), (4.4) | against (4.1) evaluated at T_am with local density, velocity and diameter; against the form in inches, pounds and Btu; exponents 0.68 and 0.12 at ω = 0.6; powers 0.8, −0.2, 0.9 of pressure, size and area; the excess of the printed 8-22; the gas of an O₂/CH₄ chamber, whose viscosity law meets the mixture rule at T₀ and 0.6 T₀ |
 | (5.1), (5.2) | constants at 100 K and 1 bar m, bound, a large chamber by hand |
 | (6.1), (6.2) | integral against the mean value; inverse over all intervals and beyond both ends; the second fit of the report |
 | (7.2) | the fin equation integrated by Runge–Kutta from the tip; series for a short rib, constant heat of a deep one |
-| (8.1)–(8.3) | Poiseuille, Colebrook; Ψ(1) = 1 and 1 < Ψ < ξ; bounds of the curvature factor; the three forms by hand for constant properties |
-| (9.1) | closed form for constant coefficients; no wall: T_wg = T_wc; h_c → ∞: T_wc = T_b and q t = K(T_wg) − K(T_b); equal fluxes for variable coefficients; radiation above T_aw |
+| (8.1)–(8.3) | Poiseuille, Colebrook, two values between laminar and turbulent flow in 30 digits; Ψ(1) = 1 and 1 < Ψ < ξ; bounds of the curvature factor; the three forms by hand for constant properties |
+| (9.1) | closed form for constant coefficients; no wall: T_wg = T_wc; h_c → ∞: T_wc = T_b and q t = K(T_wg) − K(T_b); equal fluxes for variable coefficients; radiation above T_aw; a jump of the coolant's flux at a boiling point is refused, on either side of it there is a balance |
 | Energy | ṁ(h₀,out − h₀,in) = Σ of the trapezoids to 10⁻¹², three correlations, two directions, two meshes; to 10⁻⁵ in `f32` |
 | March, closed form | constant properties and coefficients: T′ = α(T_aw − T) + β, α = 2πrU/(ṁc), β = f G²/(2ρ²Dc) (friction heat), so T = T\* − (T\* − T_in) e^(−αs), T\* = T_aw + β/α; error ratio 4 for half the step; exact pressure |
 | Momentum | Bernoulli's law in a narrowing channel on any mesh |
@@ -688,7 +712,7 @@ do not describe the engine.
 | (13.1) | fourth root without convection; limits h → 0 and h → ∞ |
 | Humble p. 135 | 1.4·10⁷ W/m² through steel: 1496 °C |
 | Sutton Example 8–1 | all rows of Table 8–4 but one, to 1.1 K (liquid side), 4.2 K (gas side) and 0.7 percent (heat), with 20 590 W/(m² K) and 0.73 mm |
-| Ends of the march | solid, boiling in the bulk, pressure used up, laminar, molten wall, wall beyond the coolant's data, gas colder than the coolant |
+| Ends of the march | choked at one place on every mesh, solid, boiling in the bulk, pressure used up, laminar, molten wall, floor colder than the wall's data, wall beyond the coolant's data, gas colder than the coolant |
 
 ## 17. What is not modeled
 

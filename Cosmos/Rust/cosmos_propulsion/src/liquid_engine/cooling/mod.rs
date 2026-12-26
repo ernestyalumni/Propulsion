@@ -62,6 +62,10 @@ pub enum CoolingError<T>
   /// The conductivity of the wall is not known at its own temperature, for
   /// example because the wall would melt.
   WallTemperatureOutsideData { temperature: T, lowest: T, highest: T },
+  /// No wall temperature balances the heat fluxes: the coolant takes less than
+  /// the gas gives just below this one and more just above it. This is the
+  /// boiling point, where the properties of the coolant at the wall jump.
+  HeatFluxJumps { wall_temperature: T },
   /// Below `channel_flow::LOWEST_TURBULENT_REYNOLDS_NUMBER`.
   CoolantNotTurbulent { reynolds_number: T },
   /// Friction and acceleration have used up the pressure.
@@ -71,7 +75,8 @@ pub enum CoolingError<T>
   /// The state of the coolant does not exist in one phase, or is outside the
   /// data of the propellant.
   Propellant(PropellantError<T>),
-  /// The iterations ran out.
+  /// The iterations ran out. In a march this means steps so long that the
+  /// temperature of the coolant swings: more stations help.
   DidNotConverge,
 }
 

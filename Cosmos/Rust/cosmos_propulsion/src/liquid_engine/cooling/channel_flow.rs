@@ -285,6 +285,17 @@ mod tests
     }
   }
 
+  /// Between laminar and turbulent flow, where both limits are wrong, by hand
+  /// from the equation in 30 digits.
+  #[test]
+  fn friction_in_the_transition()
+  {
+    assert_close(
+      churchill_friction_factor(2300.0, 0.0), 0.030_840_098_400_410_9, 1.0e-12);
+    assert_close(
+      churchill_friction_factor(3000.0, 0.0), 0.042_974_656_317_745_8, 1.0e-12);
+  }
+
   /// The sublayer of a fluid with Pr = 1 carries (1 + c (xi - 1)) / xi of the
   /// friction ratio; a smooth channel gains nothing.
   #[test]

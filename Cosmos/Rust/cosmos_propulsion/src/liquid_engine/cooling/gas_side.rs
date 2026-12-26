@@ -156,7 +156,9 @@ impl<T: RealField> BartzGasSide<T>
   /// Lays a film on the wall from a slot at station `slot_station` onward: the
   /// adiabatic wall temperature moves toward that of the film. The heat that
   /// the film has taken up is counted with the coefficient of a wall at the
-  /// temperature of the film, and with the local circumference.
+  /// temperature of the film, and with the local circumference. A second slot
+  /// farther on takes the wall temperature under the first film as its own
+  /// surroundings.
   pub fn with_film(
     mut self,
     profile: &WallProfile<T>,
@@ -164,6 +166,7 @@ impl<T: RealField> BartzGasSide<T>
     slot_station: usize) -> Result<Self, CoolingError<T>>
   {
     profile.check_count(self.stations.len())?;
+    let slot = slot.validated()?;
     let radii = profile.radii();
     let arc_lengths = profile.arc_lengths();
     if slot_station >= radii.len()
@@ -427,6 +430,36 @@ mod tests
       film.adiabatic_wall_temperature(20),
       slot.adiabatic_wall_temperature(
         bare.adiabatic_wall_temperature(20), integral), 1.0e-9);
+  }
+
+  /// A film that flows backward, or weighs nothing, is not a film. Before the
+  /// check it cooled the wall perfectly or gave NaN.
+  #[test]
+  fn refuses_a_film_that_cannot_be()
+  {
+    let profile = profile();
+    let side = BartzGasSide::new(&profile, correlation()).unwrap();
+    let slot = FilmSlot
+    {
+      mass_flow_per_width: 8.0,
+      height: 2.0e-3,
+      temperature: 500.0,
+      heat_capacity: 3500.0,
+      density: 40.0,
+      thermal_diffusivity: 1.0e-6,
+      gas_velocity: 250.0,
+    };
+    assert!(refused(
+      side.clone().with_film(
+        &profile, &FilmSlot { mass_flow_per_width: -8.0, ..slot }, 0),
+      "film mass flow per width"));
+    assert!(refused(
+      side.clone().with_film(
+        &profile, &FilmSlot { density: -40.0, ..slot }, 0), "film density"));
+    assert_eq!(
+      side.with_film(&profile, &slot, profile.len()).err(),
+      Some(CoolingError::StationCountMismatch {
+        expected: profile.len(), found: profile.len() }));
   }
 
   #[test]

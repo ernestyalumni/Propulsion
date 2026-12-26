@@ -25,9 +25,9 @@ const STEP_TOLERANCE: f64 = 1.0e-10;
 /// The same in rounding errors, for types with fewer digits than `f64`.
 const STEP_TOLERANCE_IN_ROUNDING_ERRORS: f64 = 256.0;
 
-/// Repetitions of a step. Chosen: enough for a coolant at Mach 0.9, where each
-/// removes a fifth of the error.
-const MAXIMUM_STEP_ITERATIONS: usize = 100;
+/// Repetitions of a step. Chosen: enough for a coolant at Mach 0.98, where each
+/// removes 4 percent of the error.
+const MAXIMUM_STEP_ITERATIONS: usize = 1000;
 
 /// One rectangular channel and the wall under it at one station.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -757,6 +757,110 @@ mod tests
         .unwrap_err(),
       JacketError { station: None, cause: CoolingError::StationCountMismatch {
         expected: 11, found: 16 } });
+  }
+
+  /// Methane of 47 bar, just above its critical pressure, expands in the hot
+  /// jacket until it flows at the speed of sound. That happens at one place,
+  /// whatever the mesh, and has that name: with too few repetitions of a step
+  /// it used to end as `DidNotConverge` on some meshes.
+  #[test]
+  fn coolant_chokes_at_one_place_on_every_mesh()
+  {
+    let methane = methane::<f64>().unwrap();
+    for (panels, tolerance) in [(3, 0.013), (12, 0.004), (24, 0.002)]
+    {
+      let (jacket, gas, supply) = methane_case(panels);
+      let jacket = CoolingJacket {
+        conductivity: metal(), correlation: CoolantCorrelation::DittusBoelter,
+        ..jacket };
+      let supply = CoolantSupply {
+        mass_flow: 2.0, temperature: 160.0, pressure: 4.7e6, ..supply };
+      let error = jacket
+        .solve(&gas, &methane, supply, FlowDirection::CoFlow).unwrap_err();
+      let CoolingError::CoolantChoked { mach_number } = error.cause
+      else { panic!("{panels}: {error:?}") };
+      assert!(mach_number >= 1.0 && mach_number < 1.2, "{mach_number}");
+      let position =
+        jacket.profile().axial_positions()[error.station.unwrap()];
+      assert!((position + 0.037).abs() < tolerance, "{panels}: {position}");
+    }
+  }
+
+  /// Near the speed of sound a step has to be repeated often: more than 100
+  /// times in the longer of these, where the coolant reaches Mach 0.86.
+  #[test]
+  fn long_steps_settle()
+  {
+    let methane = methane::<f64>().unwrap();
+    let loads = [3, 12].map(|panels|
+    {
+      let (jacket, gas, supply) = methane_case(panels);
+      let jacket = CoolingJacket { conductivity: metal(), ..jacket };
+      let supply = CoolantSupply {
+        mass_flow: 2.0, temperature: 195.0, pressure: 8.0e6, ..supply };
+      let solution = jacket
+        .solve(&gas, &methane, supply, FlowDirection::Counterflow).unwrap();
+      let rise = solution.outlet().total_enthalpy
+        - solution.inlet().total_enthalpy;
+      assert_close(2.0 * rise, solution.heat_load, 1.0e-12);
+      assert!(solution.outlet().coolant_mach_number() < 1.0);
+      solution.heat_load
+    });
+    assert_close(loads[0], loads[1], 3.0e-3);
+  }
+
+  /// Bishop's form at 20 bar: at the boiling point density and enthalpy of the
+  /// coolant at the wall jump, and with them its heat flux. Stronger and
+  /// stronger gas either has a balance, in which the coolant takes what the gas
+  /// gives, or is refused by the name of the jump, at the boiling point.
+  #[test]
+  fn boiling_point_at_the_wall_is_no_balance()
+  {
+    let methane = methane::<f64>().unwrap();
+    let jacket = CoolingJacket::new(
+      WallProfile::new(&[[-0.2, 0.06], [-0.199, 0.06]]).unwrap(),
+      vec![section(1.5e-3, 3.0e-3); 2], 100, 5.0e-6, metal(),
+      CoolantCorrelation::Bishop).unwrap();
+    let supply = CoolantSupply {
+      mass_flow: 6.0, temperature: 150.0, pressure: 2.0e6 };
+    let (mut balances, mut jumps) = (0, 0);
+    for step in 0..40
+    {
+      let gas = PrescribedGasStation {
+        coefficient: 100.0 * f64::from(step + 1),
+        adiabatic_wall_temperature: 3300.0,
+        radiative_heat_flux: 0.0, static_pressure: 8.0e6 };
+      let gas = PrescribedGasSide::new(vec![gas; 2]).unwrap();
+      match jacket.solve(&gas, &methane, supply, FlowDirection::CoFlow)
+      {
+        Ok(solution) =>
+        {
+          balances += 1;
+          let section = section(1.5e-3, 3.0e-3);
+          for station in &solution.stations
+          {
+            let taken = station.coolant_side_coefficient
+              * (section.width + 2.0 * station.fin_efficiency * section.depth)
+              * (station.coolant_side_wall_temperature
+                - station.coolant.bulk.temperature)
+              * 100.0 / (2.0 * std::f64::consts::PI * 0.06);
+            assert_close(taken, station.heat_flux, 1.0e-10);
+          }
+        }
+        Err(JacketError {
+          station: Some(station),
+          cause: CoolingError::HeatFluxJumps { wall_temperature } }) =>
+        {
+          jumps += 1;
+          // The pressure falls a little to the second station.
+          assert_close(
+            methane.vapor_pressure(wall_temperature).unwrap(), 2.0e6,
+            if station == 0 { 1.0e-9 } else { 1.0e-2 });
+        }
+        Err(other) => panic!("{step}: {other:?}"),
+      }
+    }
+    assert!(balances > 20 && jumps > 0, "{balances} {jumps}");
   }
 
   /// Bishop's form needs the coolant at the temperature of the wall. A wall
