@@ -736,7 +736,9 @@ note and is tested by other routes:
 flow in a channel to 1.1·10⁻¹⁵, five marches with methane, hydrogen and RP-1 to 1.8·10⁻¹⁴ (one
 machine, one mathematical library). The tolerances are 10⁻¹³, 10⁻¹⁰ and 10⁻⁸: with another
 library a step may end one repetition earlier, which is worth up to the step tolerance of
-10⁻¹⁰, carried on from station to station.
+10⁻¹⁰, carried on from station to station. Beside the tables, 1500 marches with random
+coolant, channel, metal, film and supply were run once through both twins: 231 had a solution, the
+same to 1.4·10⁻¹⁴; the others ended at the same station with the same error.
 
 ## 17. What is not modeled
 
