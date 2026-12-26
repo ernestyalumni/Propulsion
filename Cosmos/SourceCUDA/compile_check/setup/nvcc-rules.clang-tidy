@@ -1,0 +1,167 @@
+# Constructs that clang compiles for the device and nvcc's documentation
+# forbids. Section numbers: CUDA C++ Programming Guide 13.0.2,
+# https://docs.nvidia.com/cuda/archive/13.0.2/cuda-c-programming-guide/
+Checks: '-*,custom-*'
+WarningsAsErrors: 'custom-*'
+HeaderFilterRegex: '.*'
+SystemHeaders: false
+CustomChecks:
+  # 18.5.14 and 18.5.22.5. Without a memory space specifier, a const or
+  # constexpr variable at namespace scope, or a static data member, is a host
+  # variable. Device code may use the value of a scalar one, also as a template
+  # argument. It may not index an array, touch a class object, bind a reference
+  # to the variable or take its address. clang puts an implicit __constant__ on
+  # such data and accepts all of it; an explicit __constant__ is fine.
+  # Template code is judged where it is instantiated: before that, clang does
+  # not yet say whether a use is a read.
+  # Not covered: an array read by a constexpr device function that is only ever
+  # called in constant expressions. nvcc allows it, this rule does not.
+  - Name: nvcc-host-variable
+    Query: |
+      match declRefExpr(
+        to(varDecl(
+          hasGlobalStorage(),
+          unless(isStaticLocal()),
+          unless(hasAttr("attr::CUDADevice")),
+          unless(hasAttr("attr::CUDAShared")),
+          unless(hasAttr("attr::HIPManaged")),
+          anyOf(
+            unless(hasAttr("attr::CUDAConstant")),
+            has(attr(isImplicit())))
+        ).bind("variable")),
+        hasAncestor(functionDecl(anyOf(
+          hasAttr("attr::CUDADevice"),
+          hasAttr("attr::CUDAGlobal")))),
+        anyOf(
+          isInTemplateInstantiation(),
+          unless(hasAncestor(decl(anyOf(
+            functionTemplateDecl(),
+            classTemplateDecl(),
+            classTemplatePartialSpecializationDecl()))))),
+        anyOf(
+          allOf(
+            to(varDecl(hasType(hasUnqualifiedDesugaredType(
+              anyOf(arrayType(), recordType()))))),
+            unless(hasParent(declRefExpr()))),
+          hasParent(varDecl(hasType(referenceType()))),
+          hasParent(cxxConstructorDecl()),
+          hasParent(returnStmt()),
+          hasParent(expr(anyOf(
+            unaryOperator(hasOperatorName("&")),
+            callExpr(),
+            cxxConstructExpr(),
+            initListExpr())))),
+        unless(hasAncestor(unaryExprOrTypeTraitExpr())),
+        unless(hasAncestor(staticAssertDecl())),
+        unless(isExpansionInSystemHeader())
+      ).bind("use")
+    Diagnostic:
+      - BindName: use
+        Message: nvcc error, device code uses a host variable other than by reading a scalar's value (guide 18.5.14, 18.5.22.5); make it a static constexpr array inside the function, or pass it in
+        Level: Warning
+      - BindName: variable
+        Message: the host variable
+        Level: Note
+
+  # 18.5.10.3.
+  - Name: nvcc-kernel-reference-parameter
+    Query: |
+      match parmVarDecl(
+        hasType(referenceType()),
+        hasDeclContext(functionDecl(hasAttr("attr::CUDAGlobal")))
+      ).bind("parameter")
+    Diagnostic:
+      - BindName: parameter
+        Message: nvcc error, a __global__ function cannot take a parameter by reference (guide 18.5.10.3)
+        Level: Warning
+
+  # 18.5.11.2 and 18.5.22.8.
+  - Name: nvcc-kernel-declaration
+    Query: |
+      match functionDecl(
+        hasAttr("attr::CUDAGlobal"),
+        anyOf(isConstexpr(), cxxMethodDecl())
+      ).bind("kernel")
+    Diagnostic:
+      - BindName: kernel
+        Message: nvcc error, a __global__ function can be neither a member function (guide 18.5.11.2) nor constexpr (guide 18.5.22.8)
+        Level: Warning
+
+  # 18.5.12 and 18.5.22.8. Neither a type declared inside a host function,
+  # closure types included, nor a private, protected or unnamed type can be a
+  # template argument of a kernel. The closure of an extended __device__ lambda
+  # can, under nvcc --extended-lambda (18.7). Not covered: types built from such
+  # types.
+  - Name: nvcc-kernel-template-argument
+    Query: |
+      match functionDecl(
+        hasAttr("attr::CUDAGlobal"),
+        isTemplateInstantiation(),
+        hasAnyTemplateArgument(refersToType(hasDeclaration(
+          tagDecl(anyOf(
+            hasAncestor(functionDecl()),
+            isPrivate(),
+            isProtected(),
+            matchesName("\((anonymous|unnamed)( (enum|struct|class|union)[^)]*)?\)$"))
+          ).bind("type"))))
+      ).bind("kernel")
+    Diagnostic:
+      - BindName: kernel
+        Message: nvcc error, a template argument of this kernel is a type declared inside a host function, a private, a protected or an unnamed type (guide 18.5.12); of these only an extended lambda is allowed, with --extended-lambda (guide 18.7)
+        Level: Warning
+      - BindName: type
+        Message: the type
+        Level: Note
+
+  # 18.5.15.
+  - Name: nvcc-long-double
+    Query: |
+      match expr(
+        anyOf(floatLiteral(), declRefExpr()),
+        hasType(hasCanonicalType(asString("long double"))),
+        hasAncestor(functionDecl(anyOf(
+          hasAttr("attr::CUDADevice"),
+          hasAttr("attr::CUDAGlobal")))),
+        unless(isExpansionInSystemHeader())
+      ).bind("use")
+    Diagnostic:
+      - BindName: use
+        Message: nvcc does not support long double in device code (guide 18.5.15)
+        Level: Warning
+
+  # include/crt/math_functions.h of CUDA 13.0 with libstdc++ 13 declares no
+  # integer overloads and none of the classification functions below. clang's
+  # own __clang_cuda_cmath.h does.
+  - Name: nvcc-math-function
+    Query: |
+      match callExpr(
+        callee(functionDecl(
+          isExpansionInFileMatching("__clang_cuda_"),
+          unless(hasName("pow")),
+          anyOf(
+            isTemplateInstantiation(),
+            hasAnyName("fpclassify", "isnormal", "isgreater", "isgreaterequal",
+              "isless", "islessequal", "islessgreater", "isunordered")))),
+        hasAncestor(functionDecl(anyOf(
+          hasAttr("attr::CUDADevice"),
+          hasAttr("attr::CUDAGlobal")))),
+        unless(isExpansionInSystemHeader())
+      ).bind("call")
+    Diagnostic:
+      - BindName: call
+        Message: nvcc has no device overload of this function for these arguments; convert integers to the floating-point type first
+        Level: Warning
+
+  # 18.5.11.3.
+  - Name: nvcc-polymorphic-kernel-parameter
+    Query: |
+      match parmVarDecl(
+        hasDeclContext(functionDecl(hasAttr("attr::CUDAGlobal"))),
+        hasType(cxxRecordDecl(anyOf(
+          hasMethod(isVirtual()),
+          hasAnyBase(hasType(cxxRecordDecl(hasMethod(isVirtual())))))))
+      ).bind("parameter")
+    Diagnostic:
+      - BindName: parameter
+        Message: nvcc forbids passing an object of a class with virtual functions to a __global__ function (guide 18.5.11.3)
+        Level: Warning
