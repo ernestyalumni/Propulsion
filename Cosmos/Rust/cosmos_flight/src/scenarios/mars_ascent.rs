@@ -36,9 +36,9 @@ use cosmos_dynamics::flexible_body::{
 use cosmos_dynamics::gimbal::GimbalState;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  add_scaled, conjugate, cross, dot, hamilton_product, matrix_vector_product,
-  norm, norm_squared, rotation_matrix, scale, subtract,
-  transpose_vector_product, zero_vector, Quaternion, Vector3,
+  conjugate, cross, dot, hamilton_product, matrix_vector_product,
+  norm, norm_squared, rotation_matrix, scale, subtract, zero_vector,
+  Quaternion, Vector3,
 };
 use cosmos_numerical::random::RandomStream;
 use cosmos_propulsion::liquid_engine::flight_engine::{
@@ -51,8 +51,10 @@ use crate::guidance::ascent::{
   InsertionMemory, InsertionPhase, InsertionSettings, InsertionTarget,
   LoadLimits, PitchProgram,
 };
-use crate::guidance::attitude_reference::attitude_from_nose;
 use crate::guidance::navigation_state::NavigationState;
+use crate::scenarios::mission::{
+  ground_state, orbital_elements, OrbitalElements,
+};
 use crate::simulation::effectors::{chamber_pressure_after, effectors_now};
 use crate::simulation::loads::{
   center_of_mass, vehicle_loads, NoLoadItems, StepConditions,
@@ -193,81 +195,6 @@ pub fn payload_for_velocity_change<T: RealField>(
   propellant
     / ((velocity_change / exhaust_velocity).exponential() - T::one())
     - inert_mass
-}
-
-/// The orbit that a position and a velocity belong to, without J2.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OrbitReached<T: RealField>
-{
-  /// m, from the centre.
-  pub radius: T,
-  /// m/s, inertial.
-  pub speed: T,
-  /// rad, of the velocity above the horizontal.
-  pub flight_path_angle: T,
-  /// rad.
-  pub inclination: T,
-  /// J/kg, `v^2/2 - mu/r`.
-  pub specific_energy: T,
-  /// m. Negative on a hyperbola.
-  pub semi_major_axis: T,
-  pub eccentricity: T,
-  /// m.
-  pub periapsis_radius: T,
-  /// m. Infinite when the orbit is not closed.
-  pub apoapsis_radius: T,
-  /// m/s, at the periapsis.
-  pub periapsis_speed: T,
-  /// Direction of the angular momentum, a unit vector.
-  pub normal: Vector3<T>,
-}
-
-/// The osculating orbit of a state. A private helper: it moves to
-/// `scenarios::mission` when that file exists. Wie Eqs. (3.8), (3.13), (3.18)
-/// and (3.39).
-fn orbit_from_state<T: RealField>(
-  gravitational_parameter: T,
-  position: &Vector3<T>,
-  velocity: &Vector3<T>) -> OrbitReached<T>
-{
-  let one = T::one();
-  let two = T::from_f64(2.0);
-  let mu = gravitational_parameter;
-  let radius = norm(position);
-  let speed = norm(velocity);
-  let momentum = cross(position, velocity);
-  let momentum_size = norm(&momentum);
-  let specific_energy = speed * speed / two - mu / radius;
-  let vector = subtract(
-    &scale(&cross(velocity, &momentum), one / mu),
-    &scale(position, one / radius));
-  let eccentricity = norm(&vector);
-  let semi_major_axis = -mu / (two * specific_energy);
-  let parameter = momentum_size * momentum_size / mu;
-  let periapsis_radius = parameter / (one + eccentricity);
-  let apoapsis_radius = if eccentricity < one
-  {
-    parameter / (one - eccentricity)
-  }
-  else
-  {
-    T::from_f64(f64::INFINITY)
-  };
-  OrbitReached
-  {
-    radius,
-    speed,
-    flight_path_angle:
-      (dot(position, velocity) / (radius * speed)).arcsine(),
-    inclination: (momentum[2] / momentum_size).arccosine(),
-    specific_energy,
-    semi_major_axis,
-    eccentricity,
-    periapsis_radius,
-    apoapsis_radius,
-    periapsis_speed: momentum_size / periapsis_radius,
-    normal: scale(&momentum, one / momentum_size),
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -464,23 +391,15 @@ fn pad_position<T: RealField>(
 }
 
 /// The motion of the ship standing on the pad at a time in s: at rest on the
-/// ground, nose up, heat shield toward `downrange`.
+/// ground, nose up, heat shield toward `downrange_azimuth` in rad from north.
 fn pad_motion<T: RealField, const N: usize>(
   configuration: &MarsAscentConfiguration<T>,
   time: T,
   downrange_azimuth: T) -> FlexibleState<T, N>
 {
-  let planet = &configuration.environment.planet;
-  let (geodetic, position) = pad_position(configuration, time);
-  let [east, north, up] = east_north_up(&geodetic);
-  let downrange = add_scaled(
-    &scale(&north, downrange_azimuth.cosine()), downrange_azimuth.sine(),
-    &east);
-  let quaternion = attitude_from_nose(&up, &downrange);
-  let spin = [T::zero(), T::zero(), planet.rotation_rate];
-  FlexibleState::rigid(
-    position, surface_frame_velocity(planet, &position), quaternion,
-    transpose_vector_product(&rotation_matrix(&quaternion), &spin))
+  let (geodetic, _) = pad_position(configuration, T::zero());
+  ground_state(
+    &configuration.environment.planet, &geodetic, time, downrange_azimuth)
 }
 
 /// Thrust less weight in N at a time in s after the engines were started, all
@@ -1635,8 +1554,14 @@ where
 pub struct MarsAscentResult<T: RealField>
 {
   pub status: MarsAscentStatus,
-  /// The orbit of the true centre of mass at the end.
-  pub orbit: OrbitReached<T>,
+  /// m from the centre, of the true centre of mass at the end.
+  pub radius: T,
+  /// m/s, inertial.
+  pub speed: T,
+  /// rad, of the velocity above the horizontal.
+  pub flight_path_angle: T,
+  /// The orbit through that state, without J2. None if it is not an ellipse.
+  pub orbit: Option<OrbitalElements<T>>,
   /// Reached minus wanted: m, m/s, rad.
   pub radius_error: T,
   pub speed_error: T,
@@ -1654,7 +1579,8 @@ pub struct MarsAscentResult<T: RealField>
   /// m/s that the usable propellant gives: Sutton Eq. (4-6).
   pub velocity_left: T,
   /// m/s at the periapsis of the orbit for the excess speed of the
-  /// configuration: equation (10.3).
+  /// configuration: equation (10.3). Without an orbit, at the place where the
+  /// ship is.
   pub injection_velocity: T,
   /// m/s, left less needed.
   pub velocity_margin: T,
@@ -1679,8 +1605,13 @@ pub fn mars_ascent_result<T: RealField, const N: usize>(
   let planet = &configuration.environment.planet;
   let state = &flight.vehicle;
   let truth = truth(vehicle, mission, state);
-  let orbit = orbit_from_state(
-    planet.gravitational_parameter, &truth.position, &truth.velocity);
+  let gravitational_parameter = planet.gravitational_parameter;
+  let radius = norm(&truth.position);
+  let speed = norm(&truth.velocity);
+  let flight_path_angle =
+    (dot(&truth.position, &truth.velocity) / (radius * speed)).arcsine();
+  let orbit = orbital_elements(
+    gravitational_parameter, &truth.position, &truth.velocity);
   let target = &mission.target;
 
   // Propellant of the main feed above the first knots, and the share of
@@ -1733,30 +1664,41 @@ pub fn mars_ascent_result<T: RealField, const N: usize>(
     };
   let velocity_left =
     ideal_velocity_change(exhaust_velocity, truth.mass, usable_propellant);
+  let momentum = cross(&truth.position, &truth.velocity);
+  let momentum_size = norm(&momentum);
+  let (injection_radius, injection_speed) = match &orbit
+  {
+    Some(orbit) =>
+      (orbit.periapsis_radius, momentum_size / orbit.periapsis_radius),
+    None => (radius, speed),
+  };
   let injection_velocity = injection_velocity_change(
-    planet.gravitational_parameter, orbit.periapsis_radius,
-    orbit.periapsis_speed, configuration.excess_speed);
+    gravitational_parameter, injection_radius, injection_speed,
+    configuration.excess_speed);
   let velocity_margin = velocity_left - injection_velocity;
 
-  let radius_error = orbit.radius - target.radius;
-  let speed_error = orbit.speed - target.speed;
-  let flight_path_error = orbit.flight_path_angle - target.flight_path_angle;
-  let plane_error = norm(&cross(&orbit.normal, &target.plane_normal))
-    .arctangent_2(dot(&orbit.normal, &target.plane_normal));
+  let radius_error = radius - target.radius;
+  let speed_error = speed - target.speed;
+  let flight_path_error = flight_path_angle - target.flight_path_angle;
+  let plane_error = norm(&cross(&momentum, &target.plane_normal))
+    .arctangent_2(dot(&momentum, &target.plane_normal));
   let criteria = &configuration.criteria;
   let reached_orbit = flight.status == MarsAscentStatus::EnginesOut
     && radius_error.absolute_value() <= criteria.radius_tolerance
     && speed_error.absolute_value() <= criteria.speed_tolerance
     && flight_path_error.absolute_value() <= criteria.flight_path_tolerance
     && plane_error <= criteria.plane_tolerance
-    && orbit.periapsis_radius
-      >= planet.equatorial_radius + criteria.least_periapsis_altitude;
+    && orbit.is_some_and(|orbit| orbit.periapsis_radius
+      >= planet.equatorial_radius + criteria.least_periapsis_altitude);
   let loaded = configuration.propellant.iter()
     .fold(zero, |sum, &mass| sum + mass);
   let held = state.propellant.iter().fold(zero, |sum, &mass| sum + mass);
   MarsAscentResult
   {
     status: flight.status,
+    radius,
+    speed,
+    flight_path_angle,
     orbit,
     radius_error,
     speed_error,
@@ -1929,47 +1871,6 @@ pub fn dispersed_configuration<T: RealField, const N: usize>(
     configuration.environment.wind = insight_design_wind(east, north).ok();
   }
   configuration
-}
-
-/// Mean and standard deviation of a sample, Zipfel Eq. (10.127), with its
-/// extremes. A private helper: it moves to `scenarios::mission` when that
-/// file exists.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SampleStatistics
-{
-  pub count: usize,
-  pub mean: f64,
-  /// With `count - 1` in the denominator; zero for fewer than two values.
-  pub standard_deviation: f64,
-  pub least: f64,
-  pub greatest: f64,
-}
-
-/// The statistics of some values. None for no value.
-pub fn sample_statistics(values: &[f64]) -> Option<SampleStatistics>
-{
-  if values.is_empty()
-  {
-    return None;
-  }
-  let count = values.len();
-  let mean = values.iter().sum::<f64>() / count as f64;
-  let squares: f64 = values.iter().map(|x| (x - mean) * (x - mean)).sum();
-  Some(SampleStatistics
-  {
-    count,
-    mean,
-    standard_deviation: if count > 1
-    {
-      (squares / (count - 1) as f64).sqrt()
-    }
-    else
-    {
-      0.0
-    },
-    least: values.iter().copied().fold(f64::INFINITY, f64::min),
-    greatest: values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-  })
 }
 
 // ---------------------------------------------------------------------------

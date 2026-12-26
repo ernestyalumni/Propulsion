@@ -20,9 +20,10 @@ use cosmos_atmosphere::planet::surface_frame_velocity;
 use cosmos_flight::scenarios::mars_ascent::{
   dispersed_configuration, fly_mars_ascent, mars_ascent_on_the_pad,
   mars_ascent_result, mars_ascent_ship, nominal_configuration,
-  plan_mars_ascent, sample_statistics, EventMark, MarsAscentFlight,
+  plan_mars_ascent, EventMark, MarsAscentFlight,
   MarsAscentResult, MarsAscentUncertainty, DISPERSION_CHANNEL,
 };
+use cosmos_flight::scenarios::mission::SampleStatistics;
 use cosmos_flight::simulation::{NoRecorder, TimeHistory};
 use cosmos_flight::starship::data::STANDARD_GRAVITY;
 use cosmos_flight::starship::vehicle::STAGE_COORDINATES;
@@ -133,15 +134,17 @@ fn print_flight(
   println!("  steering loss               {:>10.1}", budget.steering_loss);
   println!("  drag loss                   {:>10.1}", budget.drag_loss);
   println!("  ground speed at the end     {:>10.1}", result.ground_speed);
-  println!("  inertial speed at the end   {:>10.1}", result.orbit.speed);
+  println!("  inertial speed at the end   {:>10.1}", result.speed);
 
-  let orbit = &result.orbit;
   println!("\nOrbit (osculating, without J2)");
-  println!("  periapsis x apoapsis, km    {:>10.2} x {:.2}",
-    1.0e-3 * (orbit.periapsis_radius - equatorial_radius),
-    1.0e-3 * (orbit.apoapsis_radius - equatorial_radius));
-  println!("  inclination, deg            {:>10.4}",
-    orbit.inclination.to_degrees());
+  if let Some(orbit) = &result.orbit
+  {
+    println!("  periapsis x apoapsis, km    {:>10.2} x {:.2}",
+      1.0e-3 * (orbit.periapsis_radius - equatorial_radius),
+      1.0e-3 * (orbit.apoapsis_radius - equatorial_radius));
+    println!("  inclination, deg            {:>10.4}",
+      orbit.inclination.to_degrees());
+  }
   println!("  radius error, m             {:>10.2}", result.radius_error);
   println!("  speed error, m/s            {:>10.4}", result.speed_error);
   println!("  flight-path error, deg      {:>10.5}",
@@ -276,8 +279,9 @@ fn main() -> Result<(), String>
               format!("{:?}", result.status), result.radius_error,
               result.speed_error, result.flight_path_error.to_degrees(),
               result.plane_error.to_degrees(),
-              1.0e-3 * (result.orbit.periapsis_radius
-                - planet.equatorial_radius),
+              result.orbit.map_or(f64::NAN, |orbit| {
+                1.0e-3 * (orbit.periapsis_radius - planet.equatorial_radius)
+              }),
               result.velocity_margin, flight.summary.dynamic_pressure.value,
               flight.record.gimbal_angle.value.to_degrees(), failures,
               result.reached_orbit);
@@ -297,18 +301,16 @@ fn main() -> Result<(), String>
     {
       println!("{line}");
     }
-    let margins: Vec<f64> =
-      lines.iter().filter_map(|(_, _, margin, _)| *margin).collect();
+    let mut margins = SampleStatistics::new();
+    lines.iter().filter_map(|(_, _, margin, _)| *margin)
+      .for_each(|margin| margins.add(margin));
     let successes = lines.iter().filter(|(_, _, _, can)| *can).count();
     println!("  {successes} of {} can inject.", arguments.dispersed);
-    if let Some(statistics) = sample_statistics(&margins)
-    {
-      println!(
-        "  margin of those in orbit: mean {:.1}, deviation {:.1}, least \
-         {:.1}, greatest {:.1} m/s",
-        statistics.mean, statistics.standard_deviation, statistics.least,
-        statistics.greatest);
-    }
+    println!(
+      "  margin of those in orbit: mean {:.1}, deviation {:.1}, least \
+       {:.1}, greatest {:.1} m/s",
+      margins.mean(), margins.standard_deviation(), margins.least,
+      margins.greatest);
   }
   Ok(())
 }
