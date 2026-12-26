@@ -12,6 +12,7 @@
 
 #include "Propulsion/LiquidRocketEngine/FeedSystem/FeedSystemError.h"
 #include "Propulsion/LiquidRocketEngine/Propellants/FluidState.h"
+#include "Propulsion/LiquidRocketEngine/Turbopump/Suction.h"
 
 #include <algorithm>
 #include <cmath>
@@ -24,9 +25,6 @@ namespace LiquidRocketEngine
 {
 namespace FeedSystem
 {
-
-/// m/s^2, by definition; turns a pressure into a suction head.
-inline constexpr double standard_gravity {9.80665};
 
 /// Darcy's friction factor in every regime, Churchill's expression (5.2). The
 /// powers are taken of ratios, so that single precision can hold them.
@@ -262,8 +260,10 @@ class FeedLine
         total - static_cast<Field>(1.0 / 2.0) * liquid.density() * velocity *
           velocity,
         velocity,
-        (total - liquid.vapor_pressure()) /
-          (liquid.density() * static_cast<Field>(standard_gravity))};
+        Turbopump::net_positive_suction_head(
+          total,
+          liquid.vapor_pressure(),
+          liquid.density())};
     }
 
     /// The pressure in the tank that gives the pump a total pressure, Pa. Zero

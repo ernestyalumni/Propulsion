@@ -29,6 +29,9 @@ pub mod stored_gas;
 pub mod tank_shape;
 pub mod ullage_gas;
 
+#[cfg(test)]
+mod golden_tests;
+
 /// Why there is no answer. SI units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FeedSystemError<T>
