@@ -115,7 +115,7 @@ fn profile(name: &str) -> WindProfile<f64>
     "invented" => WindProfile::new(
       &[-400.0, 1000.0, 2500.0, 4000.0, 7000.0, 9000.0],
       &[4.0, 9.0, 0.0, 30.0, 25.0, 8.0],
-      &[6.1, 0.2, -3.0, 3.2, -6.2, 6.28]).unwrap(),
+      &[6.1, 0.2, -3.0, 3.2, -6.2, 6.25]).unwrap(),
     other => panic!("unknown profile {other}"),
   }
 }

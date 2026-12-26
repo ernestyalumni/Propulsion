@@ -99,7 +99,7 @@ std::vector<NamedProfile> profiles()
     {"invented", WindProfile<double>::create(
       std::vector<double> {-400.0, 1000.0, 2500.0, 4000.0, 7000.0, 9000.0},
       std::vector<double> {4.0, 9.0, 0.0, 30.0, 25.0, 8.0},
-      std::vector<double> {6.1, 0.2, -3.0, 3.2, -6.2, 6.28})}};
+      std::vector<double> {6.1, 0.2, -3.0, 3.2, -6.2, 6.25})}};
 }
 
 void emit_profiles()
