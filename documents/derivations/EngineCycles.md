@@ -289,9 +289,12 @@ method may try then is. A state that a part refuses (gas too hot, no expansion,
 solid propellant) returns NaN, which the solver takes as a wall and shortens its step;
 the last refusal is kept as the reason if there is no solution.
 
-**Start by hand.** For complete combustion of 1 kg of fuel, which releases q and takes
-s kg of oxygen, with products that need Δ_P and excess gas that needs Δ per kilogram
-to reach T, and h̃ the enthalpy of a liquid below the datum:
+**Start by hand.** One kilogram of fuel takes s kg of oxygen to burn to carbon dioxide and
+water vapor and releases q = Δ_f h(fuel) − Σ m Δ_f h(product) at 298.15 K. The products need
+Δ_P (J per kg of fuel) from there to T, and a kilogram of excess oxygen or fuel gas needs
+Δ_o or Δ_f. The liquid in the tank has h̃ = h(tank) − h(298.15 K), which is negative, and
+q_jacket is the heat a kilogram of fuel has taken up (zero for a gas generator). The heat
+balances with all fuel or all oxygen burnt are linear in r:
 
 ```
 oxidizer-rich:  r = (q + h̃_f − Δ_P + sΔ_o)/(Δ_o − h̃_o),
@@ -299,10 +302,12 @@ fuel-rich:      r = (Δ_f − h̃_f − q_jacket)/((q − Δ_P + Δ_f)/s + h̃_o
 ```
 
 The pressure ratio starts from the closed form of §7 with the ideal c_p and R of the
-main component and incompressible pumps; if that has no root, from its limit. The
-flow of a gas generator starts from φ = Σw_p/w_t. For methane these are within 10 % of
+main component and incompressible pumps; if that has no root, from its limit. For the
+expander the gas is the heated fuel at a pressure ratio of 1.6. The flow of a gas generator starts from φ = Σw_p/w_t. For methane these are within 10 % of
 the solution up to 200 bar, and Newton's method needs three Jacobians. The iteration ends
 when all residuals are below 10⁻¹⁰, or after a step below 10⁻⁷.
+That needs double precision: with 32-bit numbers the residuals stop near 5·10⁻⁵ and the
+answer is a named error of the solver.
 
 If this fails, or lands on the other of the two solutions of §7, the solution is
 followed from a low chamber pressure. That also tells why there is none.

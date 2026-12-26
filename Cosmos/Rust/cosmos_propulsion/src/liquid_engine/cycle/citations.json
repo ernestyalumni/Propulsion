@@ -1,0 +1,170 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::cycle",
+  "derivation": "documents/derivations/EngineCycles.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/006-6-liquid-propellant-rocket-engine-fundamentals.md",
+      "printed_pages": "section 6.6, Table 6-6, Fig. 6-9a",
+      "supports": "the cycles, their typical turbine flows and pressures (mod, engine); tests: chamber and engine of the RS-68"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": ["8-22"],
+      "printed_pages": "section 8.5",
+      "supports": "components: heat flux with the power 0.8 of the chamber pressure (Bartz), from which the exponent of the jacket heat follows"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "equations": ["10-1", "10-2", "10-3", "10-7", "10-16"],
+      "printed_pages": "376-387",
+      "supports": "power balance of a shaft and pressure balance from chamber to pump (design_balance, components); pump efficiency (propellant_feed)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/010-10-turbopumps-and-their-gas-supplies.md",
+      "equations": ["10-17", "10–18", "10-19"],
+      "printed_pages": "387-390",
+      "supports": "turbine power and efficiency (turbine_gas); the usual turbine inlet temperatures of section 10.6, 900 K of which raptor_class assumes"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "equations": ["11-1", "11-2", "11-3", "11–4", "11-5"],
+      "printed_pages": "section 11.2",
+      "supports": "thrust, flow, specific impulse and mixture ratio of an engine with a gas generator (engine); Problem 10-5 worked by hand in the note"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "equations": ["11-6", "11-7", "11-8", "11-9"],
+      "printed_pages": "section 11.5",
+      "supports": "pressure balance of a feed system and the change of a pressure loss with flow and density (components, fixed_hardware)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "printed_pages": "Tables 11-2 and 11-3",
+      "supports": "tests: RD-170, RD-120 and RS-68; raptor_class: efficiencies and gas temperature of the RD-170 as assumptions"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0229.md",
+      "equations": ["5.18", "5.19", "5.20"],
+      "printed_pages": "209",
+      "supports": "pressure losses of lines, jacket and injectors, which raptor_class assumes"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0231.md",
+      "equations": ["5.24", "5.25"],
+      "printed_pages": "211",
+      "supports": "tank pressure of a pressure-fed engine (design_balance), turbine pressure ratio"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0232.md",
+      "equations": ["5.26"],
+      "printed_pages": "212",
+      "supports": "power balance; loss of a gas generator engine; its turbine pressure ratio in a test"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0233.md",
+      "printed_pages": "213",
+      "supports": "pressure ratios at the power limit, compared with the closed form of shaft_limit"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0303.md",
+      "printed_pages": "283",
+      "supports": "test, the pressure-fed stage of section 5.5: frozen flow, nozzle efficiency 0.98"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0305.md",
+      "printed_pages": "285",
+      "supports": "test, the pressure-fed stage of section 5.5: tank pressures"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0306.md",
+      "printed_pages": "286",
+      "supports": "test, the pressure-fed stage of section 5.5: flow, characteristic velocity and throat"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0311.md",
+      "printed_pages": "291",
+      "supports": "test, the pressure-fed stage of section 5.5: summary, Table 5.18"
+    },
+    {
+      "url": "https://www.spacex.com/updates#starship-v3",
+      "title": "Introducing Starship V3 (SpaceX)",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: thrust and exit diameter of the sea-level and the vacuum engine"
+    },
+    {
+      "url": "https://x.com/SpaceX/status/1819772716339339664",
+      "title": "Raptor 3 (sea level variant), SpaceX, 2024",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: specific impulse"
+    },
+    {
+      "url": "https://x.com/elonmusk/status/1657249739925258240",
+      "title": "Raptor test at 350 bar and 269 tons, 2023",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: chamber pressure of Raptor 3, scaled with thrust"
+    },
+    {
+      "url": "https://x.com/elonmusk/status/1008385171744174080",
+      "title": "About 800 atmosphere, hot, oxygen-rich turbopump, 2018",
+      "accessed": "2026-12-25",
+      "supports": "test: pressure behind the oxygen pump"
+    },
+    {
+      "url": "https://x.com/elonmusk/status/1295553672454311941",
+      "title": "Raptor from 225 to 90 tons of thrust, 2020",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: lowest thrust fraction"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/2022-06/PEA_for_SpaceX_Starship_Super_Heavy_at_Boca_Chica_FINAL.pdf",
+      "title": "Final Programmatic Environmental Assessment, Starship/Super Heavy at Boca Chica (FAA, 2022)",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: mixture ratio 3.6"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/2022-06/AppendixG_ExhaustPlumeCalculations.pdf",
+      "title": "Appendix G, Exhaust Plume Calculations (FAA, 2022)",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: exit diameter of Raptor 2"
+    },
+    {
+      "url": "https://netspublic.grc.nasa.gov/main/20190919_Final_EA_SpaceX_Starship.pdf",
+      "title": "Final Environmental Assessment for the SpaceX Starship and Super Heavy Launch Vehicle at KSC (NASA, 2019)",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class: characteristic velocity efficiency 0.986"
+    },
+    {
+      "url": "https://www.faa.gov/space/stakeholder_engagement/spacex_starship_ksc/SpaceX-SSH-LC-39A-Final-EIS-Volume-II-AppC2-Air-Quality-Info-Part1.pdf",
+      "title": "Final Environmental Impact Statement, LC-39A, Appendix C.2 (FAA, 2026)",
+      "accessed": "2026-12-25",
+      "supports": "test: carbon dioxide rate of an engine, compared with its mass flow"
+    },
+    {
+      "url": "https://elib.dlr.de/214509/1/s12567-025-00625-8.pdf",
+      "title": "Comparison of SpaceX's Starship with winged heavy-lift launcher options for Europe (CEAS Space Journal, 2025)",
+      "accessed": "2026-12-25",
+      "supports": "test: discharge pressures of 1000 bar or more at 350 bar"
+    },
+    {
+      "url": "https://commons.wikimedia.org/wiki/File:Raptor_2_Full_Flow_Staged_Combustion_Cycle_Estimate.svg",
+      "title": "Raptor 2 Full Flow Staged Combustion Cycle Estimate (amateur diagram)",
+      "accessed": "2026-12-25",
+      "supports": "comparison in the note only"
+    }
+  ]
+}

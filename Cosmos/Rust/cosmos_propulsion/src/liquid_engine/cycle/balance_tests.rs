@@ -1,0 +1,603 @@
+//! The balance as a whole: conservation, limits, trends and refusals.
+//!
+//! The numbers of the tests are those of `test_support`; the list of
+//! properties is section 11 of `documents/derivations/EngineCycles.md`.
+
+use super::super::propellants::substances::parahydrogen;
+use super::super::propellants::PropellantError;
+use super::super::thermochemistry::equilibrium::CarbonPhase;
+use super::super::thermochemistry::reactants::PropellantStream;
+use super::super::thermochemistry::rocket_performance::{
+  rocket_performance, ExpansionChemistry, NozzleExit};
+use super::super::thermochemistry::species::Species;
+use super::components::{Efficiencies, JacketHeat, PressureLosses};
+use super::design_balance::{
+  design_balance, required_tank_pressures, sized_for_thrust, DesignEquations};
+use super::engine::{
+  Cycle, Engine, EngineSpecification, EngineState, MainNozzle};
+use super::highest_pressure::{highest_chamber_pressure, Bound};
+use super::network::{network, ComponentName, StationName};
+use super::propellant_feed::PropellantFeed;
+use super::shaft_limit::ClosedShaft;
+use super::test_support::{
+  engine, expander, full_flow, gas_generator, pumped_cycles, Materials};
+use super::{CycleError, Drive};
+
+/// Every pumped cycle with a jacket heat that suits it: an expander lives on
+/// it.
+fn specifications(materials: &Materials) -> Vec<EngineSpecification<'_, f64>>
+{
+  pumped_cycles().into_iter().map(|cycle|
+  {
+    let mut specification = materials.methane_engine(cycle);
+    if matches!(cycle, Cycle::Expander { .. })
+    {
+      specification.jacket_heat.per_propellant = 2.6e5;
+    }
+    specification
+  }).collect()
+}
+
+fn is_closed(engine: &Engine<'_, f64>) -> bool
+{
+  !matches!(engine.specification().cycle, Cycle::GasGenerator { .. })
+}
+
+/// Enthalpy of a kilogram of both propellants in their tanks.
+fn tank_enthalpy(engine: &Engine<'_, f64>) -> f64
+{
+  let given = engine.specification();
+  let ratio = given.mixture_ratio;
+  (ratio * given.oxidizer.tank_enthalpy() + given.fuel.tank_enthalpy())
+    / (1.0 + ratio)
+}
+
+fn near(a: f64, b: f64, tolerance: f64)
+{
+  assert!((a - b).abs() <= tolerance * b.abs(), "{a} is not {b}");
+}
+
+#[test]
+fn mass_energy_and_oxidizer_are_conserved_in_every_component()
+{
+  let materials = Materials::new();
+  for specification in specifications(&materials)
+  {
+    let engine = engine(specification);
+    let state = design_balance(&engine, 9.0e6).unwrap();
+    let parts = network(&engine, &state);
+    let station = |name| *parts.station(name).unwrap();
+    // the size of the terms: all power on the shafts of 1 kg/s
+    let scale = state.pump_power() + state.jacket_heat_flow;
+    for part in &parts.components
+    {
+      let outlet = station(part.outlet);
+      let (mut mass, mut energy, mut oxidizer) =
+        (0.0, part.shaft_power + part.heat_flow, 0.0);
+      for &(from, flow) in &part.inflows
+      {
+        let from = station(from);
+        assert!(flow > 0.0 && flow <= from.mass_flow * (1.0 + 1.0e-14));
+        mass += flow;
+        energy += flow * from.specific_enthalpy;
+        oxidizer += flow * from.oxidizer_fraction;
+        // only pumps raise the pressure; the main chamber is a stagnation
+        // pressure, 1.0 of that at the face here
+        let is_pump = matches!(part.name, ComponentName::OxidizerPump
+          | ComponentName::FuelPump | ComponentName::KickPump);
+        assert!(is_pump || from.pressure > outlet.pressure, "{part:?}");
+      }
+      let out = outlet.mass_flow * outlet.specific_enthalpy;
+      assert!((mass - outlet.mass_flow).abs() < 1.0e-14, "{part:?}");
+      assert!((energy - out).abs() < 1.0e-9 * scale, "{part:?}");
+      let out = outlet.mass_flow * outlet.oxidizer_fraction;
+      assert!((oxidizer - out).abs() < 1.0e-14, "{part:?}");
+    }
+    // the shafts: powers of all components add to nothing
+    let shafts: f64 =
+      parts.components.iter().map(|part| part.shaft_power).sum();
+    assert!(shafts.abs() < 1.0e-9 * scale, "{shafts}");
+    // what leaves the tanks leaves through nozzles, and with its energy
+    let exhaust = parts.station(StationName::TurbineOutlet(
+      Drive::GasGenerator)).map_or((0.0, 0.0), |exhaust|
+        (exhaust.mass_flow, exhaust.mass_flow * exhaust.specific_enthalpy));
+    let chamber = station(StationName::ThrustChamber);
+    near(chamber.mass_flow + exhaust.0, 1.0, 1.0e-14);
+    near(
+      chamber.mass_flow * chamber.specific_enthalpy + exhaust.1,
+      tank_enthalpy(&engine), 1.0e-10);
+  }
+}
+
+#[test]
+fn turbine_temperatures_are_met_and_every_shaft_is_in_balance()
+{
+  let materials = Materials::new();
+  for specification in specifications(&materials)
+  {
+    let engine = engine(specification);
+    let state = design_balance(&engine, 9.0e6).unwrap();
+    for turbine in state.turbines()
+    {
+      assert!(turbine.surplus().abs() < 1.0e-9, "{turbine:?}");
+      let expected = match (engine.specification().cycle, turbine.drive)
+      {
+        (Cycle::Expander { .. }, _) => turbine.inlet.temperature,
+        (Cycle::GasGenerator { .. }, _) => 900.0,
+        (_, Drive::OxidizerRich) => 750.0,
+        _ => 850.0,
+      };
+      near(turbine.inlet.temperature, expected, 1.0e-9);
+      assert!(turbine.outlet.specific_entropy
+        > turbine.inlet.specific_entropy);
+    }
+  }
+}
+
+#[test]
+fn a_closed_cycle_has_the_specific_impulse_of_its_chamber_alone()
+{
+  // Pump work and jacket heat go around inside the engine, so the nozzle sees
+  // the enthalpy of the tanks, whatever the cycle.
+  let materials = Materials::new();
+  let mut impulses = Vec::new();
+  for specification in specifications(&materials)
+  {
+    let engine = engine(specification);
+    if !is_closed(&engine)
+    {
+      continue;
+    }
+    let state = design_balance(&engine, 9.0e6).unwrap();
+    let performance = engine.performance(&state).unwrap();
+    impulses.push(performance.specific_impulse(0.0));
+    near(
+      performance.specific_impulse(0.0),
+      performance.chamber_vacuum_specific_impulse(), 1.0e-14);
+  }
+  // The chamber alone, from tank liquids, calculated without the engine.
+  let given = materials.methane_engine(full_flow());
+  let mixture = PropellantStream::mixed(
+    &given.oxidizer.stream_at(given.oxidizer.tank_enthalpy()),
+    &given.fuel.stream_at(given.fuel.tank_enthalpy()), 3.6).unwrap();
+  let alone = rocket_performance(
+    &materials.table, &mixture, 9.0e6, NozzleExit::AreaRatio(40.0),
+    ExpansionChemistry::Shifting, CarbonPhase::GasOnly);
+  let expected = alone.vacuum_specific_impulse() * 0.98 * 0.98;
+  assert_eq!(impulses.len(), 4);
+  for impulse in impulses
+  {
+    near(impulse, expected, 1.0e-9);
+  }
+}
+
+#[test]
+fn a_gas_generator_loses_what_its_exhaust_does_not_give()
+{
+  let materials = Materials::new();
+  let engine = engine(materials.methane_engine(gas_generator()));
+  let mut last = 0.0;
+  for pressure in [5.0e6, 1.0e7, 2.0e7]
+  {
+    let state = design_balance(&engine, pressure).unwrap();
+    let performance = engine.performance(&state).unwrap();
+    let exhaust = performance.turbine_exhaust.unwrap();
+    let share = state.point.generator_fraction;
+    let chamber = performance.chamber_vacuum_exhaust_velocity;
+    // mean over the two streams
+    let mean =
+      (1.0 - share) * chamber + share * exhaust.vacuum_exhaust_velocity;
+    near(performance.vacuum_thrust / performance.mass_flow, mean, 1.0e-13);
+
+    // The share by hand: incompressible pumps, constant heat capacity.
+    let turbine = state.fuel_rich.unwrap();
+    let work = |feed: &PropellantFeed<'_, f64>, to: f64, efficiency: f64|
+      (to - 4.0e5) / (feed.tank().density * efficiency);
+    let given = engine.specification();
+    let pumps = (3.6 * work(
+      &given.oxidizer, state.point.oxidizer_discharge_pressure, 0.78)
+      + work(&given.fuel, state.point.fuel_discharge_pressure, 0.76)) / 4.6;
+    let gamma = 0.5 * (turbine.inlet.isentropic_exponent
+      + turbine.outlet.isentropic_exponent);
+    let kappa = (gamma - 1.0) / gamma;
+    let constant = turbine.outlet.pressure
+      / (turbine.outlet.density * turbine.outlet.temperature);
+    let gas = 0.79 * constant / kappa * 900.0 * (1.0 - 15.0_f64.powf(-kappa));
+    near(share, pumps / gas, 0.08);
+
+    // Sutton Table 6-6 and section 6.6: 1 to 7 % of the flow, and a chamber
+    // 0.5 to 4 % above its engine. Without the jacket the chamber would have
+    // the enthalpy of the tanks; the pumps of another gas have given it more.
+    let loss = 1.0 - mean / chamber;
+    assert!(share > last && share < 0.07);
+    assert!(loss > 0.0 && loss < 0.04);
+    assert!(state.chamber.mixture_ratio > 3.6);
+    last = share;
+  }
+}
+
+#[test]
+fn a_lossless_engine_needs_the_least_pressure()
+{
+  let materials = Materials::new();
+  let real = engine(materials.methane_engine(full_flow()));
+  let mut specification = materials.methane_engine(full_flow());
+  specification.efficiencies = Efficiencies::ideal();
+  specification.pressure_losses = PressureLosses::none();
+  specification.jacket_heat = JacketHeat::none();
+  let ideal = engine(specification);
+  let state = design_balance(&ideal, 2.0e7).unwrap();
+  let (rich, lean) = (state.oxidizer_rich.unwrap(), state.fuel_rich.unwrap());
+  let highest = rich.inlet.pressure.max(lean.inlet.pressure);
+  // nothing lies between a pump and the higher of the two burners
+  near(state.point.oxidizer_discharge_pressure, highest, 1.0e-15);
+  near(state.point.fuel_discharge_pressure, highest, 1.0e-15);
+  near(rich.outlet.pressure, 2.0e7, 1.0e-15);
+  for turbine in state.turbines()
+  {
+    near(
+      turbine.outlet.specific_entropy, turbine.inlet.specific_entropy, 1.0e-9);
+  }
+  let lossy = design_balance(&real, 2.0e7).unwrap();
+  assert!(lossy.point.fuel_discharge_pressure
+    > 1.3 * state.point.fuel_discharge_pressure);
+}
+
+#[test]
+fn without_a_load_the_pressure_ratio_goes_to_one()
+{
+  // For a small chamber pressure the loading of the shaft A vanishes and with
+  // it ln(pi) = (A - b)/kappa: the full model must meet the closed form that
+  // has constant properties.
+  let materials = Materials::new();
+  let mut specification = materials.methane_engine(full_flow());
+  specification.pressure_losses = PressureLosses::none();
+  specification.jacket_heat = JacketHeat::none();
+  let engine = engine(specification);
+  let mut last = f64::INFINITY;
+  for pressure in [2.0e7, 4.0e6, 1.0e6]
+  {
+    let state = design_balance(&engine, pressure).unwrap();
+    let turbine = state.oxidizer_rich.unwrap();
+    let gas = &turbine.inlet;
+    let kappa = 1.0 - 1.0 / gas.isentropic_exponent;
+    let constant = gas.pressure / (gas.density * gas.temperature);
+    let largest = 0.8 * constant / kappa * gas.temperature;
+    // The pump works against the higher burner pressure of the other side.
+    let lift = state.point.oxidizer_discharge_pressure / gas.pressure;
+    let per_gas = state.flows.oxidizer
+      / (turbine.mass_flow * state.oxidizer_pump.mean_density() * 0.78);
+    let shaft = ClosedShaft::new(
+      kappa, per_gas * 4.0e5 / largest).unwrap();
+    let ratio = shaft
+      .pressure_ratio(per_gas * pressure * lift / largest).unwrap().unwrap();
+    let error = (ratio.ln() / turbine.pressure_ratio().ln() - 1.0).abs();
+    assert!(error < last, "{error}");
+    last = error;
+  }
+  assert!(last < 2.0e-3, "{last}");
+}
+
+#[test]
+fn flows_and_powers_are_proportional_to_thrust()
+{
+  let materials = Materials::new();
+  for cycle in [gas_generator(), full_flow()]
+  {
+    let engine = engine(materials.methane_engine(cycle));
+    let unit = design_balance(&engine, 1.0e7).unwrap();
+    let (state, performance) =
+      sized_for_thrust(&engine, &unit, 2.0e6, 1.0e5).unwrap();
+    near(performance.thrust(1.0e5), 2.0e6, 1.0e-12);
+    let factor = state.point.mass_flow;
+    near(state.pump_power(), factor * unit.pump_power(), 1.0e-12);
+    near(
+      state.chamber.specific_enthalpy, unit.chamber.specific_enthalpy, 1.0e-12);
+    // p_c A_t = m c*
+    near(
+      1.0e7 * performance.throat_area,
+      state.chamber.mass_flow * performance.characteristic_velocity, 1.0e-14);
+    assert!(sized_for_thrust(&engine, &unit, -1.0, 0.0).is_err());
+    // an ambient pressure that takes more than all thrust
+    assert!(sized_for_thrust(&engine, &unit, 2.0e6, 1.0e8).is_err());
+  }
+}
+
+#[test]
+fn the_estimate_starts_near_every_solution()
+{
+  // From a hand calculation to the balance without a detour, over a factor of
+  // ten in chamber pressure up to nine tenths of the limit of the cycle.
+  let materials = Materials::new();
+  let highest = [3.0e7, 1.1e7, 3.4e7, 2.4e7, 3.6e7];
+  for (specification, highest) in
+    specifications(&materials).into_iter().zip(highest)
+  {
+    let engine = engine(specification);
+    let equations = DesignEquations::new(&engine);
+    for share in [0.1, 0.3, 0.7, 1.0]
+    {
+      let pressure = share * highest;
+      let start = equations.start(pressure).unwrap();
+      let (solution, _) = equations.solve_at(pressure, &start).unwrap();
+      for (estimate, found) in start.iter().zip(&solution.unknowns)
+      {
+        let error = (estimate - found).abs();
+        assert!(error < 0.6, "{} {pressure}: {error}", start.len());
+      }
+      assert!(solution.iterations < 20);
+    }
+  }
+}
+
+fn balance_error(engine: &Engine<'_, f64>, pressure: f64) -> CycleError<f64>
+{
+  design_balance(engine, pressure).unwrap_err()
+}
+
+#[test]
+fn above_the_highest_chamber_pressure_the_reason_is_named()
+{
+  let materials = Materials::new();
+  let engine = engine(materials.methane_engine(
+    Cycle::FuelRichStaged { gas_temperature: 850.0 }));
+  let limit = highest_chamber_pressure(&engine, None).unwrap();
+  assert_eq!(limit.bound, Bound::TurbinePower(Drive::FuelRich));
+  let highest = limit.chamber_pressure;
+  // a little below there is a balance, with nearly the same pressure ratio
+  let below = design_balance(&engine, highest * (1.0 - 1.0e-4)).unwrap();
+  let ratio = |state: &EngineState<f64>|
+    state.fuel_rich.unwrap().pressure_ratio();
+  assert!(ratio(&below) < ratio(&limit.state));
+  assert!(ratio(&below) > 0.9 * ratio(&limit.state));
+  match balance_error(&engine, highest * 1.001)
+  {
+    CycleError::PowerLimit { highest: found, drive, .. } =>
+    {
+      near(found, highest, 1.0e-6);
+      assert_eq!(drive, Drive::FuelRich);
+    }
+    other => panic!("{other:?}"),
+  }
+}
+
+#[test]
+fn past_the_limit_more_turbine_pressure_lowers_the_chamber_pressure()
+{
+  // Independent of the search: at the state of the limit the surplus of the
+  // shaft falls with chamber pressure, and at the same chamber pressure it is
+  // stationary in the turbine inlet pressure.
+  let materials = Materials::new();
+  let engine = engine(materials.methane_engine(
+    Cycle::FuelRichStaged { gas_temperature: 850.0 }));
+  let limit = highest_chamber_pressure(&engine, None).unwrap();
+  let equations = DesignEquations::new(&engine);
+  let turbine = limit.state.fuel_rich.unwrap();
+  let surplus = |chamber: f64, inlet: f64|
+  {
+    // the mixture ratio that keeps the temperature, by secant steps
+    let mut ratio = turbine.mixture_ratio;
+    let at = |ratio: f64| engine.evaluate(&equations.point(
+      chamber, &[ratio.ln(), (turbine.inlet.pressure * inlet).ln()]))
+      .unwrap().fuel_rich.unwrap();
+    for _ in 0..6
+    {
+      let error = at(ratio).inlet.temperature - 850.0;
+      let slope = (at(ratio * 1.0001).inlet.temperature - 850.0 - error)
+        / (ratio * 0.0001);
+      ratio -= error / slope;
+    }
+    at(ratio).surplus()
+  };
+  let top = limit.chamber_pressure;
+  let center = surplus(top, 1.0);
+  assert!(center.abs() < 1.0e-8, "{center}");
+  let (less, more) = (surplus(top, 0.98), surplus(top, 1.02));
+  assert!(less < -2.0e-6 && more < -2.0e-6, "{less} {more}");
+  assert!((less - more).abs() < 0.2 * (less + more).abs());
+  assert!(surplus(1.001 * top, 1.0) < -5.0e-4);
+}
+
+#[test]
+fn full_flow_reaches_the_highest_pressure_with_the_same_pumps()
+{
+  let materials = Materials::new();
+  let highest = |cycle: Cycle<f64>|
+  {
+    let engine = engine(materials.methane_engine(cycle));
+    let limit = highest_chamber_pressure(&engine, Some(8.0e7)).unwrap();
+    assert_eq!(limit.bound, Bound::PumpDischarge);
+    let point = &limit.state.point;
+    near(
+      point.oxidizer_discharge_pressure.max(point.fuel_discharge_pressure)
+        .max(point.kick_discharge_pressure), 8.0e7, 1.0e-8);
+    limit.chamber_pressure
+  };
+  let full = highest(full_flow());
+  let hotter = highest(Cycle::FullFlow {
+    oxidizer_rich_temperature: 800.0, fuel_rich_temperature: 900.0 });
+  let oxidizer_rich =
+    highest(Cycle::OxidizerRichStaged { gas_temperature: 750.0 });
+  let fuel_rich = highest(Cycle::FuelRichStaged { gas_temperature: 850.0 });
+  assert!(hotter > full * 1.01);
+  assert!(full > oxidizer_rich * 1.02);
+  assert!(oxidizer_rich > fuel_rich * 1.2);
+}
+
+#[test]
+fn better_parts_and_hotter_gas_lower_the_pump_pressure()
+{
+  let materials = Materials::new();
+  let discharge = |change: fn(&mut EngineSpecification<'_, f64>)|
+  {
+    let mut specification = materials.methane_engine(full_flow());
+    change(&mut specification);
+    let state = design_balance(&engine(specification), 2.0e7).unwrap();
+    state.point.fuel_discharge_pressure
+  };
+  let base = discharge(|_| {});
+  let changes: [fn(&mut EngineSpecification<'_, f64>); 5] = [
+    |given| given.efficiencies.fuel_pump = 0.8,
+    |given| given.efficiencies.fuel_rich_turbine = 0.85,
+    |given| given.pressure_losses.gas_injector.fraction = 0.05,
+    |given| given.pressure_losses.jacket.fraction = 0.05,
+    |given| given.cycle = Cycle::FullFlow {
+      oxidizer_rich_temperature: 750.0, fuel_rich_temperature: 950.0 },
+  ];
+  for (k, change) in changes.into_iter().enumerate()
+  {
+    let better = discharge(change);
+    assert!(better < base * 0.998, "{k}: {better} {base}");
+  }
+}
+
+#[test]
+fn the_ideal_gas_asks_for_more_pressure_than_the_real_one()
+{
+  // At 200 bar the ideal gas gives some 6 % less turbine work.
+  let materials = Materials::new();
+  let cycle = Cycle::OxidizerRichStaged { gas_temperature: 750.0 };
+  let real = engine(materials.methane_engine(cycle));
+  let mut specification = materials.methane_engine(cycle);
+  specification.oxidizer_rich_gas.main_component = None;
+  let ideal = engine(specification);
+  let ratio = |engine: &Engine<'_, f64>| design_balance(engine, 2.0e7)
+    .unwrap().oxidizer_rich.unwrap().pressure_ratio();
+  let excess = (ratio(&ideal) - 1.0) / (ratio(&real) - 1.0) - 1.0;
+  assert!(excess > 0.08 && excess < 0.30, "{excess}");
+}
+
+#[test]
+fn a_hydrogen_expander_runs_on_its_jacket()
+{
+  let materials = Materials::new();
+  let fluid = parahydrogen::<f64>().unwrap();
+  let mut specification = materials.methane_engine(expander());
+  specification.fuel = PropellantFeed::of_species(
+    &fluid, Species::Hydrogen, 21.0, 2.0e5).unwrap();
+  specification.fuel_rich_gas = materials.gas(&fluid);
+  specification.mixture_ratio = 5.0;
+  specification.jacket_heat = JacketHeat {
+    per_propellant: 5.0e5, reference_chamber_pressure: 4.0e6 };
+  let warm = engine(specification);
+  let state = design_balance(&warm, 4.0e6).unwrap();
+  let turbine = state.fuel_rich.unwrap();
+  // Humble p. 213: the heated fuel has 225 to 650 K
+  assert!(turbine.inlet.temperature > 180.0
+    && turbine.inlet.temperature < 320.0, "{turbine:?}");
+  assert!(turbine.pressure_ratio() > 1.1 && turbine.pressure_ratio() < 2.5);
+
+  specification.cycle =
+    Cycle::Expander { highest_temperature: 150.0, bypass_fraction: 0.1 };
+  assert!(matches!(
+    balance_error(&engine(specification), 4.0e6),
+    CycleError::TurbineTemperatureLimit { limit: 150.0, .. }));
+
+  // too little heat is no engine
+  specification.cycle = expander();
+  specification.jacket_heat.per_propellant = 2.0e4;
+  let cold = engine(specification);
+  assert!(design_balance(&cold, 4.0e6).is_err());
+}
+
+#[test]
+fn a_pressure_fed_engine_needs_its_tank_pressure()
+{
+  let materials = Materials::new();
+  let mut specification = materials.methane_engine(Cycle::PressureFed);
+  let feed = |fluid, species, temperature, pressure|
+    PropellantFeed::of_species(fluid, species, temperature, pressure).unwrap();
+  let engine_at = |pressure: f64| engine(EngineSpecification {
+    oxidizer: feed(&materials.oxygen, Species::Oxygen, 90.0, pressure),
+    fuel: feed(&materials.methane, Species::Methane, 111.0, pressure),
+    ..specification
+  });
+  let (oxidizer, fuel) = required_tank_pressures(&engine_at(4.0e5), 1.0e6);
+  // face, injector, then jacket, then line: 1.2 and 1.2 * 1.12
+  near(oxidizer, 1.2e6 * 1.02 + 5.0e4, 1.0e-14);
+  near(fuel, 1.2e6 * 1.12 * 1.02 + 5.0e4, 1.0e-14);
+  assert!(matches!(
+    balance_error(&engine_at(1.3e6), 1.0e6),
+    CycleError::InvalidInput { name: "pressure in the fuel tank", .. }));
+  let engine = engine_at(1.45e6);
+  let state = design_balance(&engine, 1.0e6).unwrap();
+  assert_eq!(state.pump_power(), 0.0);
+  assert_eq!(state.turbines().count(), 0);
+  near(state.chamber.specific_enthalpy, tank_enthalpy(&engine), 1.0e-12);
+  assert!(highest_chamber_pressure(&engine, None).is_err());
+  specification.mixture_ratio = -1.0;
+  assert!(Engine::new(specification).is_err());
+}
+
+#[test]
+fn a_part_that_cannot_work_is_named()
+{
+  let materials = Materials::new();
+  // gas hotter than any turbine is calculated for
+  let hot = engine(materials.methane_engine(
+    Cycle::OxidizerRichStaged { gas_temperature: 1700.0 }));
+  assert!(matches!(
+    balance_error(&hot, 1.0e7), CycleError::TurbineGasTemperature { .. }));
+  // the oxygen data end at 80 MPa unless more is declared
+  let mut specification = materials.methane_engine(
+    Cycle::OxidizerRichStaged { gas_temperature: 750.0 });
+  specification.oxidizer = PropellantFeed::of_species(
+    &materials.oxygen, Species::Oxygen, 90.0, 4.0e5).unwrap();
+  assert!(matches!(
+    balance_error(&engine(specification), 3.5e7),
+    CycleError::Propellant {
+      error: PropellantError::PressureOutOfRange { .. }, .. }));
+  // a tank of frozen methane
+  assert!(matches!(
+    PropellantFeed::of_species(
+      &materials.methane, Species::Methane, 85.0, 4.0e5),
+    Err(CycleError::Propellant { place: "tank", .. })));
+  // less oxidizer in the engine than its own preburner needs
+  let mut specification = materials.methane_engine(
+    Cycle::FuelRichStaged { gas_temperature: 850.0 });
+  specification.mixture_ratio = 0.1;
+  assert!(design_balance(&engine(specification), 5.0e6).is_err());
+  for pressure in [0.0, -1.0, f64::NAN, f64::INFINITY]
+  {
+    assert!(matches!(
+      balance_error(&engine(specification), pressure),
+      CycleError::InvalidInput { name: "chamber pressure", .. }));
+  }
+}
+
+#[test]
+fn engines_outside_their_domain_are_refused()
+{
+  let materials = Materials::new();
+  let good = materials.methane_engine(full_flow());
+  let changes: [fn(&mut EngineSpecification<'_, f64>); 12] = [
+    |given| given.mixture_ratio = f64::NAN,
+    |given| given.efficiencies.oxidizer_pump = 1.01,
+    |given| given.efficiencies.fuel_pump = 0.0,
+    |given| given.efficiencies.kick_pump = -0.5,
+    |given| given.efficiencies.fuel_rich_turbine = f64::NAN,
+    |given| given.pressure_losses.jacket.fraction = -0.1,
+    |given| given.pressure_losses.face_pressure_ratio = 0.0,
+    |given| given.jacket_heat.per_propellant = -1.0,
+    |given| given.nozzle.area_ratio = 0.9,
+    |given| given.nozzle.characteristic_velocity_efficiency = 1.2,
+    |given| given.cycle = Cycle::FullFlow {
+      oxidizer_rich_temperature: 750.0, fuel_rich_temperature: -1.0 },
+    |given| given.cycle = Cycle::Expander {
+      highest_temperature: 500.0, bypass_fraction: 1.0 },
+  ];
+  assert!(Engine::new(good).is_ok());
+  for (k, change) in changes.into_iter().enumerate()
+  {
+    let mut specification = good;
+    change(&mut specification);
+    assert!(Engine::new(specification).is_err(), "{k}");
+  }
+  let mut specification = good;
+  specification.nozzle = MainNozzle {
+    area_ratio: 1.0,
+    characteristic_velocity_efficiency: 1.0,
+    thrust_coefficient_efficiency: 1.0,
+  };
+  assert!(Engine::new(specification).is_ok());
+}
