@@ -522,6 +522,26 @@ mod tests
     }
   }
 
+  /// With much reaction and blades that begin nearly along the motion the gas
+  /// does not enter them at the best speed. The expansion in the blades does
+  /// the work. The torque is then a straight line, `A + B - nu` with the
+  /// tangential velocities A out of the nozzles and B out of the blades, and
+  /// the best ratio is `(A + B) / 2`.
+  #[test]
+  fn best_ratio_where_the_gas_misses_the_blades()
+  {
+    let angle = 20.0 * DEGREE;
+    let stage =
+      TurbineStage::new(angle, 15.0 * DEGREE, angle, 0.8, 0.96, 0.9).unwrap();
+    let from_nozzles = 0.96 * 0.2_f64.sqrt() * angle.cos();
+    let from_blades = 0.9 * 0.8_f64.sqrt() * angle.cos();
+    let best = (from_nozzles + from_blades) / 2.0;
+    assert_eq!(stage.blade_flow(1.0, best).along, 0.0);
+    assert!(relative(stage.best_velocity_ratio(), best) < 1.0e-14);
+    let runaway = stage.runaway_velocity_ratio();
+    assert!(relative(runaway, 2.0 * best) < 1.0e-14);
+  }
+
   #[test]
   fn torque_at_rest_is_finite_and_largest()
   {
@@ -605,9 +625,18 @@ mod tests
   {
     let angle = 20.0 * DEGREE;
     let blade = Err(TurbopumpError::BladeAngleOutOfRange);
-    assert_eq!(TurbineStage::new(0.0, 1.0, 0.5, 0.0, 1.0, 1.0), blade);
-    assert_eq!(TurbineStage::new(angle, 3.2, 0.5, 0.0, 1.0, 1.0), blade);
-    assert_eq!(TurbineStage::new(angle, 1.0, 1.6, 0.0, 1.0, 1.0), blade);
+    let (quarter_turn, half_turn) =
+      (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
+    for bad in [0.0, quarter_turn, 1.6, f64::NAN]
+    {
+      assert_eq!(TurbineStage::new(bad, 1.0, 0.5, 0.0, 1.0, 1.0), blade);
+      assert_eq!(TurbineStage::new(angle, 1.0, bad, 0.0, 1.0, 1.0), blade);
+      assert_eq!(TurbineStage::impulse(bad, 0.4, 1.0, 1.0), blade);
+    }
+    for bad in [0.0, half_turn, 3.2, f64::NAN]
+    {
+      assert_eq!(TurbineStage::new(angle, bad, 0.5, 0.5, 1.0, 1.0), blade);
+    }
     assert_eq!(
       TurbineStage::new(angle, 1.0, 0.5, 1.0, 1.0, 1.0),
       Err(TurbopumpError::ReactionOutOfRange)
@@ -615,6 +644,10 @@ mod tests
     let coefficient = Err(TurbopumpError::VelocityCoefficientOutOfRange);
     assert_eq!(TurbineStage::new(angle, 1.0, 0.5, 0.0, 1.01, 1.0), coefficient);
     assert_eq!(TurbineStage::new(angle, 1.0, 0.5, 0.0, 1.0, 0.0), coefficient);
+    for bad in [0.0, 1.005, f64::NAN]
+    {
+      assert_eq!(TurbineStage::impulse(angle, 0.4, bad, 1.0), coefficient);
+    }
     let ratio = Err(TurbopumpError::VelocityRatioOutOfRange);
     assert_eq!(TurbineStage::impulse(angle, 0.0, 1.0, 1.0), ratio);
     // Blades as fast as the gas: an impulse stage gets no torque.
@@ -636,6 +669,11 @@ mod tests
     let edge = core::f64::consts::PI * (1.0 - 1.0e-16);
     assert_eq!(
       TurbineStage::new(0.2, edge, 1.0e-9, 0.5, 1.0, 1.0),
+      Err(TurbopumpError::BladeAngleOutOfRange)
+    );
+    // The slope is 5e-11 here, below the root of the machine epsilon.
+    assert_eq!(
+      TurbineStage::new(0.2, flat, 1.0e-5, 0.5, 1.0, 1.0),
       Err(TurbopumpError::BladeAngleOutOfRange)
     );
     // The same flat blades with friction, or that turn the gas, run away.

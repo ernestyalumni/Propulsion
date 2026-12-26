@@ -677,6 +677,7 @@ mod tests
       let error = power_balance_error(turbine_power, pump_power).unwrap();
       assert!(error > 0.0 && error < 0.02, "{error}");
     }
+    assert_eq!(power_balance_error(0.5, 0.375), Some(0.25));
     assert_eq!(power_balance_error(0.0, 1.0), None);
     assert_eq!(power_balance_error(-1.0, 0.0), None);
   }
@@ -689,17 +690,22 @@ mod tests
     let critical = critical_speed(2.0e8_f64, 5.0);
     assert!(relative(critical * critical, 2.0e8 / 5.0) < 1.0e-15);
     assert!(!is_clear_of_critical_speed(critical, critical));
-    assert!(!is_clear_of_critical_speed(0.81 * critical, critical));
-    assert!(!is_clear_of_critical_speed(1.19 * critical, critical));
-    assert!(is_clear_of_critical_speed(0.79 * critical, critical));
-    assert!(is_clear_of_critical_speed(1.21 * critical, critical));
+    assert!(!is_clear_of_critical_speed(0.8001 * critical, critical));
+    assert!(!is_clear_of_critical_speed(1.1999 * critical, critical));
+    assert!(is_clear_of_critical_speed(0.7999 * critical, critical));
+    assert!(is_clear_of_critical_speed(1.2001 * critical, critical));
   }
 
   #[test]
   fn steady_speed_needs_a_turbine_that_wins_and_then_loses()
   {
+    // Held, balanced at rest, and unknown.
     assert_eq!(
       steady_speed(|_: f64| -1.0, 1.0),
+      Err(TurbopumpError::DoesNotStart)
+    );
+    assert_eq!(
+      steady_speed(|speed: f64| speed * (50.0 - speed), 1.0),
       Err(TurbopumpError::DoesNotStart)
     );
     assert_eq!(
@@ -711,7 +717,8 @@ mod tests
       Err(TurbopumpError::NoSteadySpeed)
     );
     let net = |speed: f64| 100.0 - speed;
-    for first in [1.0e-3, 1.0e6, 0.0, f64::NAN, f64::INFINITY]
+    // A first bound that is the speed itself, or that doubles onto it, too.
+    for first in [1.0e-3, 50.0, 100.0, 1.0e6, 0.0, f64::NAN, f64::INFINITY]
     {
       let speed = steady_speed(net, first).unwrap();
       assert!((speed - 100.0).abs() < 1.0e-12, "{first}");

@@ -270,6 +270,23 @@ mod tests
     assert!((work / head - 1.0).abs() < 1.0e-13);
   }
 
+  /// By hand: 100 m/s at the rim, 90 of it kept by the slip. A flow of 0.1
+  /// m^3/s through 0.01 m^2 leaves at 10 m/s, and along blades at 45 degrees
+  /// that costs another 10 m/s. A swirl of 2 m^2/s at 1000 rad/s costs 2000
+  /// J/kg of 8000.
+  #[test]
+  fn exit_velocities_of_a_simple_triangle()
+  {
+    let impeller = Impeller::new(0.1, 0.01, 45.0 * DEGREE, 0.9).unwrap();
+    let result = impeller.flow(1000.0, 0.1, 2.0, 800.0);
+    assert!((result.tip_speed - 100.0).abs() < 1.0e-12);
+    assert!((result.meridional_velocity - 10.0).abs() < 1.0e-13);
+    assert!((result.tangential_velocity - 80.0).abs() < 1.0e-12);
+    let work = STANDARD_GRAVITY * result.euler_head;
+    assert!((work - 6000.0).abs() < 1.0e-9);
+    assert!((result.torque - 800.0 * 0.1 * 6.0).abs() < 1.0e-10);
+  }
+
   #[test]
   fn radial_blades_without_slip_give_the_tip_speed_squared()
   {
@@ -280,6 +297,18 @@ mod tests
     assert!((head - 200.0 * 200.0).abs() < 1.0e-9);
   }
 
+  /// Ten long blades lose 10^-0.7 of the rim speed when they are radial, and
+  /// that times the root of one half at 30 degrees.
+  #[test]
+  fn slip_of_ten_blades()
+  {
+    let loss = 0.199_526_231_496_888;
+    let radial = slip_factor(10, 90.0 * DEGREE, 0.0).unwrap();
+    assert!((1.0 - radial - loss).abs() < 1.0e-15);
+    let inclined = slip_factor(10, 30.0 * DEGREE, 0.0).unwrap();
+    assert!((1.0 - inclined - loss * 0.5_f64.sqrt()).abs() < 1.0e-15);
+  }
+
   #[test]
   fn slip_is_continuous_and_reaches_its_limits()
   {
@@ -288,6 +317,9 @@ mod tests
     let below = slip_factor(12, angle, limit * (1.0 - 1.0e-9)).unwrap();
     let above = slip_factor(12, angle, limit * (1.0 + 1.0e-9)).unwrap();
     assert!((below - above).abs() < 1.0e-12);
+    // Halfway from the limit to the rim the cube leaves seven eighths.
+    let halfway = slip_factor(12, angle, 0.5 * (1.0 + limit)).unwrap();
+    assert!((halfway / below - 0.875).abs() < 1.0e-14);
     let many = slip_factor(1_000_000, angle, 0.5).unwrap();
     assert!(1.0 - many < 1.0e-4);
     let short = slip_factor(12, angle, 1.0 - 1.0e-9).unwrap();
@@ -367,8 +399,10 @@ mod tests
     let below: f64 = rotor_hydraulic_efficiency(0.8 - 1.0e-12).unwrap();
     let above: f64 = rotor_hydraulic_efficiency(0.8).unwrap();
     assert!((below - above - 0.0085).abs() < 1.0e-4);
-    let slow: f64 = rotor_hydraulic_efficiency(3.5).unwrap();
-    assert!((slow - 0.6).abs() < 1.0e-12);
+    let last: f64 = rotor_hydraulic_efficiency(3.5).unwrap();
+    assert!((last - 0.6).abs() < 1.0e-12);
+    let first: f64 = rotor_hydraulic_efficiency(0.1).unwrap();
+    assert!((first - 0.605_263_3).abs() < 1.0e-12);
   }
 
   #[test]
@@ -379,14 +413,19 @@ mod tests
       Impeller::new(0.0, 0.01, angle, 0.9),
       Err(TurbopumpError::NonPositiveDimension)
     );
-    assert_eq!(
-      Impeller::new(0.1, 0.01, 0.0, 0.9),
-      Err(TurbopumpError::BladeAngleOutOfRange)
-    );
-    assert_eq!(
-      Impeller::new(0.1, 0.01, angle, 1.01),
-      Err(TurbopumpError::SlipFactorOutOfRange)
-    );
+    for bad in [0.0, -0.4, 1.58, f64::NAN]
+    {
+      let error = TurbopumpError::BladeAngleOutOfRange;
+      assert_eq!(Impeller::new(0.1, 0.01, bad, 0.9), Err(error));
+      assert_eq!(slip_factor(8, bad, 0.5), Err(error));
+    }
+    for bad in [0.0, 1.01, f64::NAN]
+    {
+      assert_eq!(
+        Impeller::new(0.1, 0.01, angle, bad),
+        Err(TurbopumpError::SlipFactorOutOfRange)
+      );
+    }
     assert_eq!(
       slip_factor(0, angle, 0.5),
       Err(TurbopumpError::NonPositiveBladeCount)

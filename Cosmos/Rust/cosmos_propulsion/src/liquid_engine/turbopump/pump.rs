@@ -613,9 +613,37 @@ mod tests
       Pump::new(poor, shape),
       Err(TurbopumpError::PumpCreatesEnergy)
     );
-    // A perfect pump dissipates nothing at its design point.
+    // A perfect pump dissipates nothing at its design point, and round-off
+    // must not turn that into a gain.
     let perfect = PumpDesignPoint { efficiency: 1.0, ..design() };
     assert!(Pump::new(perfect, shape).is_ok());
+    for shape in shapes()
+    {
+      assert!(Pump::new(perfect, shape).is_ok());
+    }
+  }
+
+  /// Efficiency is useful power over power spent. When the liquid gains
+  /// nothing or the shaft spends nothing there is none.
+  #[test]
+  fn efficiency_is_defined_only_where_the_pump_works()
+  {
+    let pump = example();
+    for (speed, flow) in [
+      (1450.0, 0.0),  // shut
+      (1450.0, -0.1), // flow in reverse
+      (1450.0, 1.2),  // so much flow that the head is negative
+      (0.0, 0.3),     // at rest
+      (0.0, 0.0),
+    ]
+    {
+      let state = pump.state(speed, flow, DENSITY);
+      assert_eq!(state.efficiency(), None, "{speed} {flow}");
+    }
+    // A pump of a few milliwatts is still a pump.
+    let slow = pump.state(1.0, 0.5 / 1450.0, DENSITY);
+    assert!(slow.shaft_power < 0.02);
+    assert!(relative(slow.efficiency().unwrap(), 0.76) < 1.0e-13);
   }
 
   #[test]
@@ -630,16 +658,26 @@ mod tests
     assert_eq!(PumpCharacteristic::new(0.4, 0.61, 0.0), error);
     assert_eq!(PumpCharacteristic::new(f64::NAN, -0.5, 0.4), error);
     assert_eq!(PumpCharacteristic::new(1.3, f64::NEG_INFINITY, 0.4), error);
-    let still = PumpDesignPoint { speed: 0.0, ..design() };
-    assert_eq!(
-      Pump::new(still, shapes()[0]),
-      Err(TurbopumpError::NonPositiveDesignPoint)
-    );
-    let magic = PumpDesignPoint { efficiency: 1.01, ..design() };
-    assert_eq!(
-      Pump::new(magic, shapes()[0]),
-      Err(TurbopumpError::EfficiencyOutOfRange)
-    );
+    // Friction of the disks may take no power, in the limit.
+    assert!(PumpCharacteristic::new(1.3, -0.5, 0.0).is_ok());
+    for still in [
+      PumpDesignPoint { speed: 0.0, ..design() },
+      PumpDesignPoint { volumetric_flow: 0.0, ..design() },
+      PumpDesignPoint { head: 0.0, ..design() },
+    ]
+    {
+      assert_eq!(
+        Pump::new(still, shapes()[0]),
+        Err(TurbopumpError::NonPositiveDesignPoint)
+      );
+    }
+    for efficiency in [0.0, 1.01, f64::NAN]
+    {
+      assert_eq!(
+        Pump::new(PumpDesignPoint { efficiency, ..design() }, shapes()[0]),
+        Err(TurbopumpError::EfficiencyOutOfRange)
+      );
+    }
   }
 
   #[test]
@@ -675,6 +713,29 @@ mod tests
         }
       }
     }
+  }
+
+  /// Just above the static pressure at which the check valve opens, a pump
+  /// whose head rises with flow already delivers a finite flow. The other form
+  /// of the root would lose six digits there. At that pressure it is shut.
+  #[test]
+  fn a_check_valve_opens_onto_a_finite_flow()
+  {
+    let shape = PumpCharacteristic::new(2.0, -3.0, 1.5).unwrap();
+    let pump = Pump::new(design(), shape).unwrap();
+    let design_rise = pressure_rise_from_head(3576.0, DENSITY);
+    let line = |static_pressure_rise: f64| DischargeLine {
+      density: DENSITY,
+      static_pressure_rise,
+      resistance: 0.0,
+    };
+    assert_eq!(pump.flow_through(1450.0, &line(2.0 * design_rise)), 0.0);
+    let nearly = 2.0 * design_rise * (1.0 - 1.0e-10);
+    let flow = pump.flow_through(1450.0, &line(nearly));
+    // The head is 2 + q - 2 q^2, so it is 2 again at q = 1/2.
+    assert!(relative(flow, 0.5 * 0.5) < 1.0e-9);
+    let given = pump.state(1450.0, flow, DENSITY).pressure_rise;
+    assert!(relative(given, nearly) < 1.0e-14);
   }
 
   /// Also at rest and for a pump whose head rises with flow, where the form

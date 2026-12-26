@@ -174,10 +174,10 @@ mod tests
     assert_eq!(stage_count(100.0, 100.0), Ok(1));
     assert_eq!(stage_count(0.3, 0.1), Ok(3));
     assert_eq!(stage_count(0.3 * (1.0 + 1.0e-8), 0.1), Ok(4));
-    assert_eq!(
-      stage_count(1.0e30, 1.0),
-      Err(TurbopumpError::StageCountOutOfRange)
-    );
+    let too_many = Err(TurbopumpError::StageCountOutOfRange);
+    assert_eq!(stage_count(1.0e30, 1.0), too_many);
+    assert_eq!(stage_count(2147483648.0, 1.0), too_many);
+    assert_eq!(stage_count(2147483647.0, 1.0), Ok(2147483647));
     assert_eq!(stage_count(0.0, 1.0), Err(TurbopumpError::NonPositiveHead));
     assert_eq!(
       stage_count(f64::NAN, 1.0),

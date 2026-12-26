@@ -526,6 +526,54 @@ mod tests
     assert!(state(critical * 0.99).choked && !state(critical * 1.01).choked);
   }
 
+  /// The first row of a turbine with reaction and several stages is a nozzle
+  /// that works against the pressure behind it. A single impulse stage of the
+  /// same area that exhausts at that pressure passes the same flow. The
+  /// pressure follows from the temperature that the row leaves.
+  #[test]
+  fn the_first_row_sees_only_its_share_of_the_drop()
+  {
+    for (stage_count, reaction) in [(1, 0.5), (2, 0.0), (3, 0.4)]
+    {
+      let turbine = turbine(stage_count, reaction);
+      let drop = gas().isentropic_enthalpy_drop(900.0, 20.0 / 11.0);
+      let share = (1.0 - reaction) / stage_count as f64;
+      let cooled = 1.0 - share * drop / (gas().specific_heat() * 900.0);
+      let behind_the_row = 20.0e6 * cooled.powf(1.27 / 0.27);
+      let area = turbine.effective_nozzle_area();
+      let nozzle =
+        Turbine::new(gas(), self::turbine(1, 0.0).stage(), 1, 0.1, area, 1.0)
+          .unwrap();
+      let flow = nozzle.mass_flow(&TurbineSupply {
+        outlet_pressure: behind_the_row,
+        ..supply()
+      });
+      assert!(relative(turbine.mass_flow(&supply()), flow) < 1.0e-13);
+    }
+  }
+
+  /// At a pressure ratio close to one the gas is as good as incompressible:
+  /// the drop is the pressure difference over the density, and the flow is
+  /// `rho C0 A`.
+  #[test]
+  fn a_small_pressure_ratio_makes_a_water_wheel()
+  {
+    let gas = WorkingGas::new(500.0, 1.001).unwrap();
+    let stage = turbine(1, 0.0).stage();
+    let wheel = Turbine::new(gas, stage, 1, 0.1, 2.0e-3, 1.0).unwrap();
+    let density = 20.0e6 / (500.0 * 900.0);
+    for difference in [2.0e3, 2.0e4]
+    {
+      let supply =
+        TurbineSupply { outlet_pressure: 20.0e6 - difference, ..supply() };
+      let spouting = (2.0 * difference / density).sqrt();
+      let state = wheel.state(0.0, &supply);
+      assert!(relative(state.spouting_velocity, spouting) < 1.0e-3);
+      assert!(relative(state.mass_flow, density * spouting * 2.0e-3) < 1.0e-3);
+      assert!(!state.choked);
+    }
+  }
+
   /// Density times velocity at sonic conditions. The code uses the flow
   /// function of the pressure and temperature upstream instead.
   #[test]
@@ -655,6 +703,13 @@ mod tests
       shaft_work_fraction(&stage, 2, 1.0, 0.5),
       Err(TurbopumpError::VelocityRatioOutOfRange)
     );
+    for efficiency in [-0.5, 0.0, 1.005, f64::NAN]
+    {
+      assert_eq!(
+        shaft_work_fraction(&stage, 2, ratio, efficiency),
+        Err(TurbopumpError::EfficiencyOutOfRange)
+      );
+    }
   }
 
   /// The turbine of Humble section 8.7.2 (p. 502): hydrogen at 300 K, gamma
@@ -708,10 +763,13 @@ mod tests
       Turbine::new(gas(), stage, 1, 0.1, f64::INFINITY, 0.9),
       Err(TurbopumpError::NonPositiveDimension)
     );
-    assert_eq!(
-      Turbine::new(gas(), stage, 1, 0.1, 0.01, 1.1),
-      Err(TurbopumpError::ShaftWorkFractionOutOfRange)
-    );
+    for fraction in [0.0, 1.005, f64::NAN]
+    {
+      assert_eq!(
+        Turbine::new(gas(), stage, 1, 0.1, 0.01, fraction),
+        Err(TurbopumpError::ShaftWorkFractionOutOfRange)
+      );
+    }
     let still = TurbineSupply { outlet_pressure: 20.0e6, ..supply() };
     assert_eq!(
       turbine_nozzle_area(&gas(), &stage, 1, 60.0, &still),

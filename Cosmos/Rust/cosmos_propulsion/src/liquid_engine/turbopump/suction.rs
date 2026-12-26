@@ -170,15 +170,16 @@ mod tests
   #[test]
   fn limiting_speed_and_required_head_invert_each_other()
   {
-    let (head, flow, capability) = (37.0_f64, 0.1516, 9.4);
-    let speed = cavitation_limited_speed(head, flow, capability);
-    let required =
-      required_net_positive_suction_head(speed, flow, capability);
-    assert!(relative(required, head) < 1.0e-14);
-    assert!(
-      relative(suction_specific_speed(speed, flow, head), capability)
-        < 1.0e-14
-    );
+    let (flow, capability) = (0.1516, 9.4);
+    for head in [0.02_f64, 37.0, 900.0]
+    {
+      let speed = cavitation_limited_speed(head, flow, capability);
+      let required =
+        required_net_positive_suction_head(speed, flow, capability);
+      assert!(relative(required, head) < 1.0e-14);
+      let reached = suction_specific_speed(speed, flow, head);
+      assert!(relative(reached, capability) < 1.0e-14);
+    }
   }
 
   #[test]
