@@ -352,15 +352,18 @@ impl<T: RealField> BendingModes<T>
   /// equation (41). Linear in the load, positive under compression.
   ///
   /// `beam` gives the masses of the moment. It may be another loading of the
-  /// same vehicle than the one the modes come from, between the same ends.
+  /// same vehicle than the one the modes come from, but must have the same
+  /// ends.
   pub fn geometric_stiffness(
     &self,
     beam: &VehicleBeam<T>,
     load: &AxialLoad<T>) -> Result<DenseMatrix<T>, StructuralModesError>
   {
     load.validate(beam)?;
-    self.mesh.locate(beam.aft_station())?;
-    self.mesh.locate(beam.fore_station())?;
+    if !self.mesh.has_ends_of(beam)
+    {
+      return Err(StructuralModesError::DifferentEnds);
+    }
     Ok(self.integral_of_slopes(
       beam.aft_station(),
       beam.fore_station(),

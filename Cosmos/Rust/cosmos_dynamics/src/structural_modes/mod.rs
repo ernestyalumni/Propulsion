@@ -102,6 +102,8 @@ pub enum StructuralModesError
   RepeatedShape,
   NonFiniteLoad,
   LoadOutsideBeam,
+  /// The masses belong to a beam that ends elsewhere than that of the modes.
+  DifferentEnds,
   /// The beam is free to turn and the integral of the compression is zero.
   LoadWithoutNetCompression,
 }

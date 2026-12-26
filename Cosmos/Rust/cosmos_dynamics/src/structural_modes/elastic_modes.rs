@@ -81,7 +81,8 @@ fn round_off<T: RealField>(values: &[T]) -> T
 }
 
 /// The `count` lowest modes of `stiffness q = lambda mass q` that are not
-/// rigid, equations (36) to (38). Values in `supported` are zero.
+/// rigid, equations (36) to (38). Values in `supported` are zero. Nothing is
+/// solved when no mode is wanted.
 pub(super) fn lowest_elastic_modes<T: RealField>(
   stiffness: &DenseMatrix<T>,
   mass: &DenseMatrix<T>,
@@ -94,6 +95,14 @@ pub(super) fn lowest_elastic_modes<T: RealField>(
     .filter(|i| !supported.contains(i)
       && rigid_motions.iter().all(|motion| motion.suppressed != *i))
     .collect();
+  if count == 0
+  {
+    return Ok(ElasticModes
+    {
+      angular_frequencies: Vec::new(),
+      shapes: Vec::new(),
+    });
+  }
   if count > kept.len()
   {
     return Err(StructuralModesError::TooManyModes);
@@ -113,6 +122,11 @@ pub(super) fn lowest_elastic_modes<T: RealField>(
         add_multiple(&mut values, -component, other);
       }
       let norm = dot(&values, &mass.multiply_vector(&values)).square_root();
+      if !(norm > T::zero())
+      {
+        // Nothing has inertia in this motion, for example a shaft of J = 0.
+        return Err(StructuralModesError::TooManyModes);
+      }
       values.iter_mut().for_each(|x| *x = *x / norm);
     }
     momenta.push(mass.multiply_vector(&values));

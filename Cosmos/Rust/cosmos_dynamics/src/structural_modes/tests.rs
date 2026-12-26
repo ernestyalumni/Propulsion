@@ -15,7 +15,7 @@ use cosmos_numerical::root_finding::bracketed::brent_root;
 use super::bending_modes::BendingSystem;
 use super::exact_solution::{clamped_free, free_free, frequency_below, Piece};
 use super::*;
-use crate::flexible_body::ShapeIntegrals;
+use crate::flexible_body::{MassParticle, ShapeIntegrals};
 use BeamTheory::{EulerBernoulli, Timoshenko};
 use EndCondition::{Clamped, Free, Pinned};
 
@@ -1095,5 +1095,371 @@ fn a_beam_that_is_pulled_does_not_buckle()
     assert_eq!(critical_load_factor(&beam, &model, &pull), Ok(None));
     let nothing = AxialLoad::from_acceleration(0.0);
     assert_eq!(critical_load_factor(&beam, &model, &nothing), Ok(None));
+  }
+}
+
+// T14. The thrust that turns with the engine mount.
+
+/// `det(1 - D^-1 (K_N + T phi psi^T + lambda))` with `D = diag(omega^2)`: zero
+/// where `lambda` is a squared frequency of the stiffness (43). The division by
+/// `D` keeps the determinant near one.
+fn follower_determinant(
+  modes: &BendingModes<f64>,
+  load_matrix: &DenseMatrix<f64>,
+  thrust: f64,
+  mount: f64,
+  lambda: f64) -> f64
+{
+  let count = modes.angular_frequencies().len();
+  let mut matrix = DenseMatrix::zeros(count, count);
+  for i in 0..count
+  {
+    let squared = modes.angular_frequencies()[i].powi(2);
+    let displacement = modes.displacement(i, mount).unwrap();
+    for j in 0..count
+    {
+      let load = load_matrix.get(i, j)
+        + thrust * displacement * modes.rotation(j, mount).unwrap();
+      matrix.add_to(i, j, -load / squared);
+    }
+    matrix.add_to(i, i, 1.0 - lambda / squared);
+  }
+  LuFactorization::factorize(&matrix).unwrap().determinant()
+}
+
+/// Sign changes of `f` between `lower` and `upper` on a grid of `step`, each
+/// followed to its root.
+fn roots_between<F: Fn(f64) -> f64>(f: F, lower: f64, upper: f64, step: f64)
+  -> Vec<f64>
+{
+  let mut roots = Vec::new();
+  let mut start = (lower, f(lower));
+  while start.0 < upper
+  {
+    let end = (start.0 + step, f(start.0 + step));
+    if start.1 * end.1 < 0.0
+    {
+      roots.push(brent_root(&f, start.0, end.0, 1.0e-10, 200).unwrap());
+    }
+    start = end;
+  }
+  roots
+}
+
+#[test]
+fn a_thrust_that_follows_the_structure_gives_the_exact_frequencies()
+{
+  let beam = uniform_beam(unit_section(), 1.0);
+  let modes = BendingModes::new(
+    &beam, &model(EulerBernoulli, Free, Free, 0.05), 40).unwrap();
+  // The mass is one, so the thrust is the acceleration.
+  let unit_load = modes.geometric_stiffness(
+    &beam, &AxialLoad::from_acceleration(1.0)).unwrap();
+
+  // One mode at unit end displacement: ThrustVectorControl.md, section 9.3.
+  let end = modes.displacement(0, 0.0).unwrap();
+  let discretization = (FREE_FREE[0] * 0.05).powi(4) / 360.0;
+  assert_close(end * end, 4.0, 1.1 * discretization, "end displacement");
+  assert_close(unit_load.get(0, 0) / (end * end), 6.185, 1.0e-4, "softening");
+  assert_close(
+    -modes.rotation(0, 0.0).unwrap() / end, 4.647, 1.0e-4, "follower");
+
+  let squares = |thrust: f64, step: f64| {
+    let mut load = DenseMatrix::zeros(40, 40);
+    for i in 0..40
+    {
+      for j in 0..40
+      {
+        load.set(i, j, thrust * unit_load.get(i, j));
+      }
+    }
+    roots_between(
+      |lambda| follower_determinant(&modes, &load, thrust, 0.0, lambda),
+      50.0, 4000.0, step)
+  };
+  // Power series of the differential equation, mpmath 1.3.0 at 30 digits.
+  for (thrust, first, second) in [
+    (0.0, 500.563901740, 3803.53708050),
+    (25.0, 353.093719592, 3219.72861255),
+    (100.0, 194.554351616, 1160.20732957),
+  ]
+  {
+    let roots = squares(thrust, 200.0);
+    assert_eq!(roots.len(), 2, "{thrust}");
+    // k^4 - T k^2 = w^2 at the aft end, and (22). Two roots that approach each
+    // other magnify the error by the inverse of their distance.
+    let wave_squared: f64 =
+      0.5 * thrust + (0.25 * thrust * thrust + second).sqrt();
+    let allowed = (wave_squared * 0.05 * 0.05).powi(2) / 720.0
+      * 3803.5 / (second - first);
+    assert_close(roots[0], first, allowed, "first");
+    assert_close(roots[1], second, allowed, "second");
+  }
+  // The two meet at 109.689 and leave the real axis: flutter.
+  assert_eq!(squares(109.0, 100.0).len(), 2);
+  assert_eq!(squares(110.5, 100.0).len(), 0);
+}
+
+// T15. The shell as a beam.
+
+#[test]
+fn the_shell_helper_matches_the_exact_annulus()
+{
+  let shell = ThinCircularShell
+  {
+    radius: 4.5,
+    thickness: 0.004,
+    youngs_modulus: 2.0e11,
+    poisson_ratio: 0.3,
+    density: 7900.0,
+  };
+  // The second one is the largest allowed: a quarter of a percent.
+  for thickness in [0.004, 0.45]
+  {
+    let section = ThinCircularShell { thickness, ..shell }.section().unwrap();
+    let (outer, inner) = (4.5 + 0.5 * thickness, 4.5 - 0.5 * thickness);
+    let area = PI * (outer * outer - inner * inner);
+    let second_moment = PI / 4.0 * (outer.powi(4) - inner.powi(4));
+    let error = 1.01 * (thickness / 9.0_f64).powi(2) + 1.0e-12;
+    assert_close(section.axial_stiffness, 2.0e11 * area, 1.0e-12, "EA");
+    assert_close(section.mass_per_length, 7900.0 * area, 1.0e-12, "m");
+    assert_close(
+      section.bending_stiffness, 2.0e11 * second_moment, error, "EI");
+    assert_close(
+      section.rotary_inertia_per_length, 7900.0 * second_moment, error, "J");
+    assert_close(
+      section.torsional_stiffness, 2.0e11 / 2.6 * 2.0 * second_moment, error,
+      "GJ");
+  }
+}
+
+/// `omega^2` of the bending wave of wave number `k` in a membrane shell that
+/// holds liquid: strain energy (4) for a wave, and the kinetic energy with the
+/// apparent mass of the liquid. `liquid` is the liquid's mass over the wall's.
+fn shell_wave(shell: &ThinCircularShell<f64>, liquid: f64, k: f64) -> f64
+{
+  let radius = shell.radius;
+  let nu = shell.poisson_ratio;
+  let extension =
+    shell.youngs_modulus * shell.thickness / (1.0 - nu * nu);
+  let shear = shell.youngs_modulus * shell.thickness / (2.0 * (1.0 + nu));
+  let wall = shell.density * shell.thickness;
+  // I_1(z) / (z I_1'(z)) from the power series of I_1.
+  let z = k * radius;
+  let (mut value, mut derivative, mut term) = (0.0, 0.0, 0.5 * z);
+  for n in 0..30
+  {
+    value += term;
+    derivative += (2 * n + 1) as f64 * term / z;
+    term *= 0.25 * z * z / ((n + 1) as f64 * (n + 2) as f64);
+  }
+  let radial = 2.0 * liquid * wall * value / (z * derivative);
+  // Amplitudes (Psi, V, W) of (3): -R psi cos, -V sin, (V + W) cos.
+  let stiffness = DenseMatrix::from_rows(&[
+    [extension * (radius * k).powi(2) + shear, -shear * k, extension * nu * k],
+    [-shear * k, shear * k * k, 0.0],
+    [extension * nu * k, 0.0, extension / (radius * radius)],
+  ]).unwrap();
+  let both = wall + radial;
+  let mass = DenseMatrix::from_rows(&[
+    [wall * radius * radius, 0.0, 0.0],
+    [0.0, wall + both, both],
+    [0.0, both, both],
+  ]).unwrap();
+  generalized_symmetric_eigen_decomposition(&stiffness, &mass).unwrap()
+    .values[0]
+}
+
+/// The same wave in a beam: the smaller root of (12) for `sin kx`.
+fn beam_wave(section: &SectionProperties<f64>, liquid: f64, k: f64) -> f64
+{
+  let mass = section.mass_per_length * (1.0 + liquid);
+  let inertia = section.rotary_inertia_per_length;
+  let shear = section.shear_stiffness;
+  let bending = section.bending_stiffness * k * k + shear;
+  // m J w^4 - (m bending + J shear k^2) w^2 + shear k^2 (bending - shear) = 0.
+  let half = 0.5 * (mass * bending + inertia * shear * k * k);
+  let last = shear * k * k * section.bending_stiffness * k * k;
+  last / (half + (half * half - mass * inertia * last).sqrt())
+}
+
+#[test]
+fn the_shear_stiffness_is_that_of_a_wave_in_a_membrane_shell()
+{
+  let shell = ThinCircularShell
+  {
+    radius: 4.5,
+    thickness: 0.004,
+    youngs_modulus: 2.0e11,
+    poisson_ratio: 0.3,
+    density: 7900.0,
+  };
+  let section = shell.section().unwrap();
+  let excess = |section: &SectionProperties<f64>, liquid: f64, z: f64| {
+    let k = z / shell.radius;
+    (beam_wave(section, liquid, k) / shell_wave(&shell, liquid, k)).sqrt() - 1.0
+  };
+  // Dry: right to order (kR)^2, so the error falls with the fourth power.
+  // 1.000006 and 1.000056 by mpmath 1.3.0 at 60 digits.
+  let (near, far) = (excess(&section, 0.0, 0.1), excess(&section, 0.0, 0.2));
+  assert!(near > 0.0 && far < 1.0e-4, "{near} {far}");
+  assert_close(far / near, 16.0, 0.05, "fourth power");
+  // Without the change of shape of the section, kappa = 1/2 for a thin tube,
+  // it would fall only with the square.
+  let round = SectionProperties
+  {
+    shear_stiffness: 0.25 * section.axial_stiffness / 1.3,
+    ..section
+  };
+  assert!(excess(&round, 0.0, 0.1) < -5.0e-4);
+  // Equation (9) for a full tank: the frequency of the beam is 0.24, 0.70 and
+  // 3.0 percent low at these wave numbers.
+  for (z, ratio) in [(0.1, 0.9975793), (0.176, 0.9929824), (0.5, 0.9695419)]
+  {
+    assert_close(1.0 + excess(&section, 10.0, z), ratio, 1.0e-6, "full tank");
+  }
+  // (9) itself: c_2 = 2.8 dry and 1.845454 with ten times the wall's mass.
+  for (liquid, expected) in [(0.0, 2.8), (10.0, 1.845454545)]
+  {
+    let coefficient = |z: f64| {
+      let k = z / shell.radius;
+      let thin = section.bending_stiffness * k.powi(4)
+        / (section.mass_per_length * (1.0 + liquid));
+      (1.0 - shell_wave(&shell, liquid, k) / thin) / (z * z)
+    };
+    let (coarse, fine) = (coefficient(0.05), coefficient(0.025));
+    assert_close(
+      fine + (fine - coarse) / 3.0, expected, 5.0e-5, "second order");
+  }
+}
+
+// T16. The shapes on the particles of flexible_body.
+
+#[test]
+fn particles_of_the_reference_loading_have_unit_modal_mass_and_no_coupling()
+{
+  use AssumedShape::{Axial, BendingY, BendingZ, Torsion, Unassigned};
+
+  let beam = small_vehicle();
+  let coordinates = [
+    BendingY(0), Unassigned, BendingZ(0), Axial(1), BendingY(1), Torsion(0),
+    Axial(0)];
+  let basis = ModalBasis::new(
+    &beam, &BeamModel::in_flight(0.1), coordinates).unwrap();
+  let mut integrals = ShapeIntegrals::<f64, 7>::zero();
+  // Every node of the three meshes is at a multiple of 5 mm.
+  visit_stations(&beam, 200, |x, weight, section| {
+    let gyration =
+      (section.rotary_inertia_per_length / section.mass_per_length).sqrt();
+    let ring = basis.structure_section(x).unwrap()
+      .ring_of_particles::<4>(weight * section.mass_per_length, gyration)
+      .unwrap();
+    ring.iter().for_each(|particle| integrals.add_particle(particle));
+    for (index, column) in beam.liquid_columns().iter().enumerate()
+    {
+      if x > column.bottom_station && x < column.surface_station()
+      {
+        let point = basis.liquid_section(index, x).unwrap().point(0.0, 0.0);
+        integrals.add_particle(
+          &MassParticle::new(weight * column.mass_per_length(), &point)
+            .unwrap());
+      }
+    }
+  });
+  for p in beam.point_masses()
+  {
+    let gyration = (p.transverse_inertia / p.mass).sqrt();
+    basis.structure_section(p.station).unwrap()
+      .ring_of_particles::<4>(p.mass, gyration).unwrap().iter()
+      .for_each(|particle| integrals.add_particle(particle));
+  }
+  assert_close(integrals.mass, beam.total_mass(), 1.0e-12, "mass");
+  for i in 0..7
+  {
+    for axis in 0..3
+    {
+      assert!(integrals.translation_coupling[i][axis].abs() < 1.0e-12, "S {i}");
+      assert!(integrals.rotation_coupling[i][axis].abs() < 1.0e-12, "H {i}");
+    }
+    for j in 0..7
+    {
+      let expected = if i == j && i != 1 { 1.0 } else { 0.0 };
+      assert!((integrals.modal_mass[i][j] - expected).abs() < 1.0e-11,
+        "{i} {j}: {}", integrals.modal_mass[i][j]);
+    }
+  }
+
+  // Stiffness, damping and load on the same coordinates.
+  let omega = basis.angular_frequencies();
+  assert_eq!(omega[0], basis.bending().angular_frequencies()[0]);
+  assert_eq!(omega[2], omega[0]);
+  assert_eq!(omega[3], basis.axial().angular_frequencies()[1]);
+  assert_eq!(omega[5], basis.torsion().angular_frequencies()[0]);
+  assert_eq!(omega[1], 0.0);
+  let structure = basis.structural_model(&[0.01; 7]).unwrap();
+  assert_eq!(structure.stiffness[4][4], omega[4] * omega[4]);
+  assert_close(structure.damping[4][4], 0.02 * omega[4], 1.0e-15, "damping");
+  assert_eq!(structure.stiffness[0][4], 0.0);
+
+  let load = AxialLoad::from_acceleration(20.0);
+  let softening = basis.geometric_stiffness(&beam, &load).unwrap();
+  let bending = basis.bending().geometric_stiffness(&beam, &load).unwrap();
+  let products = basis.slope_products(-0.3, 0.7).unwrap();
+  let slopes = basis.bending().slope_products(-0.3, 0.7).unwrap();
+  // The bending mode behind each coordinate, by plane.
+  let plane = [Some((0, 0)), None, Some((1, 0)), None, Some((0, 1)), None, None];
+  for i in 0..7
+  {
+    for j in 0..7
+    {
+      let (expected, expected_product) = match (plane[i], plane[j])
+      {
+        (Some((p, a)), Some((q, b))) if p == q =>
+          (bending.get(a, b), slopes.get(a, b)),
+        _ => (0.0, 0.0),
+      };
+      assert_eq!(softening[i][j], expected, "{i} {j}");
+      assert_eq!(products[i][j], expected_product, "{i} {j}");
+    }
+  }
+}
+
+#[test]
+fn another_loading_of_the_same_vehicle_softens_the_same_shapes()
+{
+  // Drained tanks, and a table with one more row: the right side of (41) with
+  // the masses of the moment.
+  let full = small_vehicle();
+  let modes = BendingModes::new(&full, &BeamModel::in_flight(0.1), 3).unwrap();
+  let mut columns = full.liquid_columns().to_vec();
+  columns[0].height *= 0.37;
+  columns.pop();
+  let mut stations = full.stations().to_vec();
+  let extra = SectionProperties
+    { mass_per_length: 1.7, ..stations[0].section };
+  stations.insert(1, row(-0.17, extra));
+  let drained =
+    VehicleBeam::new(stations, full.point_masses().to_vec(), columns).unwrap();
+  let left = modes.geometric_stiffness(
+    &drained, &AxialLoad::from_acceleration(20.0)).unwrap();
+  let mut right = DenseMatrix::<f64>::zeros(3, 3);
+  visit_lateral_masses(&drained, 10, |x, mass, _| {
+    let products = modes.slope_products(-0.3, x).unwrap();
+    for i in 0..3
+    {
+      for j in 0..3
+      {
+        right.add_to(i, j, 20.0 * mass * products.get(i, j));
+      }
+    }
+  });
+  for i in 0..3
+  {
+    for j in 0..3
+    {
+      let scale = (left.get(i, i) * left.get(j, j)).sqrt();
+      assert!((left.get(i, j) - right.get(i, j)).abs() < 1.0e-13 * scale,
+        "{i} {j}: {} {}", left.get(i, j), right.get(i, j));
+    }
   }
 }

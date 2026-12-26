@@ -68,12 +68,13 @@ impl<T: RealField> AxialLoad<T>
     Ok(())
   }
 
-  /// Where `N(x)` or a derivative of it jumps between two stations of the
-  /// table, ascending, m.
+  /// Where `N(x)` or a derivative of it jumps, ascending, m. The stations are
+  /// among them: the modes may come from another table than `beam`.
   pub(super) fn breaks(&self, beam: &VehicleBeam<T>) -> Vec<T>
   {
     let mut breaks: Vec<T> =
       self.forces.iter().map(|force| force.station).collect();
+    breaks.extend(beam.stations().iter().map(|row| row.station));
     breaks.extend(beam.point_masses().iter().map(|point| point.station));
     for column in beam.liquid_columns()
     {

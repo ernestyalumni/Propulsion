@@ -142,6 +142,13 @@ impl<T: RealField> Mesh<T>
     })
   }
 
+  /// Whether `beam` ends where the beam of this mesh does.
+  pub fn has_ends_of(&self, beam: &VehicleBeam<T>) -> bool
+  {
+    self.aft_station == beam.aft_station()
+      && self.fore_station == beam.fore_station()
+  }
+
   /// Refuses a mesh on which rounding of the bending stiffness would reach the
   /// first frequency: note, section 9.3.
   pub fn check_round_off_in_bending(&self) -> Result<(), StructuralModesError>
