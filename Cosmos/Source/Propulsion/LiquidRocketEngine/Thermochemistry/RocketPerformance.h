@@ -80,11 +80,8 @@ struct NozzleStation
 
   COSMOS_HOST_DEVICE static NozzleStation failed(const SolutionStatus status)
   {
-    return NozzleStation {
-      GasState<Field>::failed(status, 0),
-      NOT_A_NUMBER<Field>,
-      NOT_A_NUMBER<Field>,
-      NOT_A_NUMBER<Field>};
+    const Field nan {NOT_A_NUMBER<Field>};
+    return NozzleStation {GasState<Field>::failed(status, 0), nan, nan, nan};
   }
 };
 
@@ -356,6 +353,7 @@ COSMOS_HOST_DEVICE RocketPerformance<Field> rocket_performance(
 {
   const Field zero {static_cast<Field>(0)};
   const Field one {static_cast<Field>(1)};
+  const Field nan {NOT_A_NUMBER<Field>};
   RocketPerformance<Field> result {
     SolutionStatus::NotConverged,
     equilibrium(
@@ -367,8 +365,8 @@ COSMOS_HOST_DEVICE RocketPerformance<Field> rocket_performance(
       StartingPoint<Field>::cold()),
     NozzleStation<Field>::failed(SolutionStatus::NotConverged),
     NozzleStation<Field>::failed(SolutionStatus::NotConverged),
-    NOT_A_NUMBER<Field>,
-    NOT_A_NUMBER<Field>};
+    nan,
+    nan};
   const auto fail = [&result](const SolutionStatus status)
   {
     result.status = status;
