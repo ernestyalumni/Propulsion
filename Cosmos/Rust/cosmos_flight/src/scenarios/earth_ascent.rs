@@ -96,6 +96,12 @@ pub const PARTICLE_PLACE_TOLERANCE: f64 = 1.0e-6;
 /// found dry, which would stop every engine at once.
 pub const FEED_SWITCH_PERIODS: f64 = 4.0;
 
+/// Radius of the tip of the ship's nose, m, for the heat flux of the ascent.
+/// ESTIMATE: none is public. The flux goes with its square root.
+pub const NOSE_TIP_RADIUS: f64 = 0.5;
+/// Emissivity of the hot skin there. ESTIMATE.
+pub const SKIN_EMISSIVITY: f64 = 0.8;
+
 /// Why a mission could not be set up, or a flight could not go on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EarthAscentError
@@ -570,11 +576,16 @@ impl<T: RealField> EarthAscent<T>
     })
   }
 
+  /// The settings of a phase flown with one of the designs, on the stack
+  /// (`leg` 0) or on the ship (1). On the clamps the engines do not work
+  /// against the torque of the wind: with little thrust they would swing to
+  /// their stops, and the clamps hold the vehicle anyway.
   fn settings(
     &self,
     controller: usize,
     leg: usize,
-    feed: FeedSelection) -> PhaseSettings<T>
+    feed: FeedSelection,
+    on_the_pad: bool) -> PhaseSettings<T>
   {
     PhaseSettings
     {
@@ -587,7 +598,7 @@ impl<T: RealField> EarthAscent<T>
         uses_surfaces: false,
         uses_jets: false,
         neutral_deflection: [T::zero(); SURFACE_CAPACITY],
-        compensates_aerodynamic_torque: true,
+        compensates_aerodynamic_torque: !on_the_pad,
       },
       feed,
       latest_time: self.configuration.plan.latest_time[leg],
@@ -1725,7 +1736,8 @@ where
         let feed = flight.feed;
         let separation_time = flight.events.booster_cutoff
           .map(|time| time + plan.staging_duration);
-        let settings = mission.settings(design as usize, 0, feed);
+        let settings = mission.settings(
+          design as usize, 0, feed, stage == AscentStage::OnThePad);
         let mut watched = Watched
         {
           monitor: &mut flight.stack_monitor, recorder: &mut *recorder,
@@ -1752,7 +1764,7 @@ where
       }
       AscentStage::ShipAscent =>
       {
-        let settings = mission.settings(3, 1, FeedSelection::Main);
+        let settings = mission.settings(3, 1, FeedSelection::Main, false);
         let mut watched = Watched
         {
           monitor: &mut flight.ship_monitor, recorder: &mut *recorder,
@@ -2217,3 +2229,6 @@ pub fn starship_dispersion_spread<T: RealField>() -> DispersionSpread<T>
     truncation: f(3.0),
   }
 }
+
+#[cfg(test)]
+mod tests;
