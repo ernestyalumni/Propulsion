@@ -284,6 +284,21 @@ fuel-rich burner has the higher pressure.
 
 The shaft equation is Π_t/ΣΠ_p − 1 = 0, the temperature equation T/T_limit − 1 = 0.
 
+**Demands of a full-flow engine.** The larger of two demands gives the equations a corner where
+they are equal, and Newton's method can get stuck on it. So three smooth systems are used, by
+which burner sets the pressures behind the pumps:
+
+| Name | valid for | oxidizer pump | fuel pump |
+|---|---|---|---|
+| by fuel-rich | p_bo < p_bf | L B(p_bf) | L J B(p_bf) |
+| own | between | L B(p_bo) | L J B(p_bf) |
+| by oxidizer-rich | B(p_bo) > J B(p_bf) | L B(p_bo) | L B(p_bo) |
+
+The system that holds at the start is solved first. If its solution lies where another one
+holds, that one is solved, from the same start. A demand may be smaller than the other by 10⁻⁸
+of itself, the error that the residuals leave. If no system agrees with its own solution, there
+is no balance (`NoConsistentDemand`), which happens above the limit of §7.
+
 **Unknowns** are ln r and ln p (ln φ): all are positive, and every value that Newton's
 method may try then is. A state that a part refuses (gas too hot, no expansion,
 solid propellant) returns NaN, which the solver takes as a wall and shortens its step;
@@ -356,9 +371,10 @@ and falls. At the maximum the Jacobian in the unknowns of §6 is singular. With
 s = Σ_turbines ln π                                                      (7.4)
 ```
 
-given and ln p_c added to the unknowns the system stays regular, because s rises along
-the whole curve. Then p_c(s) is an ordinary function. Its slope follows from the
-implicit function theorem: with F(u, ln p_c) = 0 and (7.4), solve
+given and ln p_c added to the unknowns the system stays regular through the maximum, because s
+goes on rising there (for the exception see "Where s turns back"). Then p_c(s) is an ordinary
+function. Its slope follows from the
+implicit function theorem: with F(u, ln p_c) = 0 and (7.4), M y = e with
 
 ```
 [ ∂F/∂u   ∂F/∂ln p_c ] [du/ds       ]   [0]
@@ -366,9 +382,36 @@ implicit function theorem: with F(u, ln p_c) = 0 and (7.4), solve
 ```
 
 and the maximum is the root of d ln p_c/ds, bracketed by the first step on which p_c
-falls. The error of p_c is of second order in that of s. The turbine whose ln π grows
-fastest there is the one that gives out. A positive slope marks the lower of the two
-solutions, the one an engine is designed for.
+falls. The error of p_c is of second order in that of s. A positive slope marks the lower of
+the two solutions, the one an engine is designed for.
+
+*Which turbine gives out.* Let the surplus of shaft j be larger by ε_j, so that F_j = −ε_j. The
+last row of M⁻¹ gives −d ln p_c/dε_j at fixed s. At the maximum p_c does not depend on s, so this is
+the change of the maximum itself: Lagrange's multiplier. The shaft with the largest one is
+named. (The turbine whose ln π grows fastest is not the right one: near its own limit the
+fuel-rich turbine drives up the load of the other one, which then grows faster.)
+
+*A maximum in a corner.* A full-flow path has a corner where the two demands on a pump become
+equal. While the fuel-rich burner sets the pressure behind the oxygen pump, more p_bo costs the
+oxygen-rich turbine nothing. Behind the corner it lifts its own gas. With the excess
+e = ln p_bo − ln p_bf in place of s in (7.5), once with the system before and once with the one
+behind the corner, the corner is a maximum if d ln p_c/de is positive before and negative behind.
+The balance has other solutions with corners of their own at the same s. So a corner counts only if the
+system before it is the one that holds at the last point of the path. For the fuel pump the
+demands are equal at p_bo = B⁻¹(J(B(p_bf))) and e has the other sign.
+The corner itself is found from the equations of §6 with p_bo eliminated by that relation.
+When the oxygen-rich temperature rises, the limit passes from the
+oxygen-rich to the fuel-rich turbine through a range where it sits in the corner. With all
+efficiencies 0.5, r = 2 and 850 K in the fuel-rich gas that is from about 699.5 to 700.5 K.
+
+*Where s turns back.* In a range of about 1 K next to it the path turns back in s at the corner, so
+that no solution exists for a larger s. The path is then ended in the corner. If p_c rises up to it, the
+corner is reported, otherwise the maximum shortly before. Behind the corner p_c can rise a little
+above that. The fuel-rich shaft alone then bounds p_c, but for the weak coupling through the mixture
+ratios: at 701 K two maxima, before and behind the corner, differ by 5·10⁻⁵ of p_c.
+
+*A given chamber pressure* below the maximum is found with Brent's method in s between the last
+point below it and the first above it, or the maximum, then solved again at that p_c.
 
 For a real gas the limit lies at higher pressures than (7.2) says, because Z grows
 with pressure: at π of 3 to 4 and discharge pressures near 2000 bar, which no pump has
@@ -578,13 +621,15 @@ pure component is the fluid; low pressure is ideal; work against the mixture mod
 *Limits.* No losses: pump discharge = burner pressure, constant entropy in turbines. Small p_c:
 ln π tends to that of (7.1). b ≥ κ. κ → 0: π* → e.
 *The limit.* (7.2) against a scan; the surplus at the found maximum is stationary in p_b and
-negative on both sides; just above it `PowerLimit`, just below a balance.
+negative on both sides; just above it `PowerLimit`, just below a balance; the same in the corner, where
+the burners have equal pressures, and on both sides of its range; a bound just below the end of the data.
 *Trends.* Better parts and hotter gas lower the pump pressure; order of the cycles; signs of the
 influence coefficients; on one shaft the turbine counts as much as all pumps together, to 8 %.
 *Proportionality.* Powers and areas scale with thrust.
 *Gas generator.* (5.3), and φ against a hand calculation with constant properties, to 8 %.
 *Influence.* (8.1) against new solutions of C = 0.
-*Refusals.* Every constructor argument; gas too hot; data ended; frozen fuel; two phases; r outside
+*Refusals.* Every constructor argument; a gas generator below the tank pressure, or that takes more fuel
+than there is; gas too hot; data ended; frozen fuel; two phases; r outside
 (r_f, r_o); expander above its temperature.
 *Checks from outside.* The independent program; the engines of §9.
 
@@ -622,12 +667,16 @@ refuses. T is the scalar type.
   `required_tank_pressures(engine, p_c)`; `sized_for_thrust(engine, state, thrust, p_a)`.
 - `shaft_limit`: `ClosedShaft::new(κ, b)`; `surplus(A, π)`, `pressure_ratio_at_limit()`,
   `largest_loading()`, `pressure_ratio(A)`, none above the limit.
-- `highest_chamber_pressure(engine, highest discharge pressure or none)`: enter at 3 MPa (or lower,
-  if the goal is); s grows by 0.6 s, at most 0.25 per turbine; each point is predicted on the
-  line through the last two. Where a point is refused the step is halved, down to 1/64 of a
-  full one, and stays short; differences for (7.5) are central with 10⁻⁵; Brent in s to 10⁻⁵. If a
-  pump reaches the bound before the maximum, Brent in s to 10⁻¹⁰ finds where. Data that end
-  before are `DataEndBelowLimit` with the pressure reached.
+- `highest_chamber_pressure(engine, highest discharge pressure or none)`: enter at 3 MPa (or lower, if
+  the goal is), and at a half, a quarter and an eighth of that if there is no solution; s grows by 0.6 s,
+  at most 0.25 per turbine; each point is predicted on the line through the last two. Where a point is
+  refused, a corner is looked for within the step. If it is a maximum the path ends there; if not, the step
+  is halved, down to 1/64 of a full one, and stays short; with the shortest step the path ends in the
+  corner if there is one. At most 60 steps. Every later solution starts on the straight line
+  between the points around it. Differences for (7.5) are central with 10⁻⁵, with the demands of the middle
+  point; Brent in s to 10⁻⁵ between the last point and the third last. If a pump reaches the bound
+  before the maximum, Brent in s to 10⁻¹⁰ finds where. Data that end before are `DataEndBelowLimit`
+  with the pressure reached.
 - `fixed_hardware`: `FixedHardware::new(engine, state, HardwareModel {turbine_stage,
   turbine_stage_count, pump})`; `influence_coefficients()`; `respond(parameter, factor)`, Newton
   to 10⁻⁹.

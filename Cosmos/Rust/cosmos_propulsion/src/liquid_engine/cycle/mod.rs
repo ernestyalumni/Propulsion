@@ -83,9 +83,15 @@ pub enum CycleError<T: RealField>
   NoExpansion { drive: Drive, inlet_pressure: T, outlet_pressure: T },
   /// The mixture ratio of the engine must lie between those of the burners.
   MixtureRatioNotBetweenBurners { fuel_rich: T, engine: T, oxidizer_rich: T },
+  /// The burner takes more of a propellant than the engine has. What is left
+  /// for the thrust chamber, over the flow of the engine.
+  BurnerTakesTooMuch { oxidizer_left: T, fuel_left: T },
   /// No pressure ratio of the turbines lets them drive the pumps at this
   /// chamber pressure. `drive` is the shaft that gives out.
   PowerLimit { chamber_pressure: T, highest: T, drive: Drive },
+  /// Full flow: whichever burner is taken to set the pressures behind the
+  /// pumps, the balance then says that it is another one. There is no balance.
+  NoConsistentDemand,
   /// The heated fuel would be above the limit of the turbine.
   TurbineTemperatureLimit { temperature: T, limit: T },
   /// Data end at `chamber_pressure`, below the power limit of the cycle.

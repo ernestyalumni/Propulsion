@@ -83,6 +83,12 @@ impl<T: RealField> PressureLoss<T>
     outlet_pressure + self.fraction * outlet_pressure + self.constant
   }
 
+  /// The outlet pressure that belongs to an inlet pressure, Pa.
+  pub(super) fn outlet_pressure(&self, inlet_pressure: T) -> T
+  {
+    (inlet_pressure - self.constant) / (T::one() + self.fraction)
+  }
+
   fn check(&self, name: &'static str) -> Result<(), CycleError<T>>
   {
     not_negative(name, self.fraction)?;

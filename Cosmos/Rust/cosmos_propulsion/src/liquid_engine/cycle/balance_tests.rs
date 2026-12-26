@@ -601,3 +601,114 @@ fn engines_outside_their_domain_are_refused()
   };
   assert!(Engine::new(specification).is_ok());
 }
+
+#[test]
+fn a_full_flow_engine_can_have_its_limit_where_the_burners_are_equal()
+{
+  // Hotter oxidizer-rich gas helps until the fuel-rich turbine gives out. In
+  // between, for a range of about 1 K here, the highest chamber pressure is
+  // where both burners have the same pressure: a maximum with a corner (note,
+  // section 7).
+  let materials = Materials::new();
+  let mut last = 0.0;
+  for (temperature, drive) in [
+    (699.0, Drive::OxidizerRich), (700.0, Drive::OxidizerRich),
+    (704.0, Drive::FuelRich)]
+  {
+    let mut given = materials.methane_engine(Cycle::FullFlow {
+      oxidizer_rich_temperature: temperature, fuel_rich_temperature: 850.0 });
+    given.mixture_ratio = 2.0;
+    given.efficiencies = Efficiencies {
+      oxidizer_pump: 0.5,
+      fuel_pump: 0.5,
+      kick_pump: 0.5,
+      oxidizer_rich_turbine: 0.5,
+      fuel_rich_turbine: 0.5,
+    };
+    let engine = engine(given);
+    let limit = highest_chamber_pressure(&engine, None).unwrap();
+    assert_eq!(limit.bound, Bound::TurbinePower(drive), "{temperature}");
+    let burners = |state: &EngineState<f64>|
+      state.oxidizer_rich.unwrap().inlet.pressure
+        / state.fuel_rich.unwrap().inlet.pressure - 1.0;
+    let excess = burners(&limit.state);
+    match temperature
+    {
+      699.0 => assert!(excess > 0.01, "{temperature} {excess}"),
+      704.0 => assert!(excess < -0.003, "{temperature} {excess}"),
+      _ => assert!(excess.abs() < 1.0e-9, "{temperature} {excess}"),
+    }
+    let highest = limit.chamber_pressure;
+    if drive == Drive::OxidizerRich
+    {
+      assert!(highest > last);
+    }
+    last = highest;
+    // there is a balance close below and none close above
+    let state = design_balance(&engine, highest * (1.0 - 1.0e-4)).unwrap();
+    near(state.point.chamber_pressure, highest * (1.0 - 1.0e-4), 1.0e-12);
+    match balance_error(&engine, highest * (1.0 + 1.0e-4))
+    {
+      CycleError::PowerLimit { highest: found, drive: named, .. } =>
+      {
+        near(found, highest, 1.0e-6);
+        assert_eq!(named, drive);
+      }
+      other => panic!("{other:?}"),
+    }
+  }
+}
+
+#[test]
+fn no_point_of_the_path_lies_above_its_maximum()
+{
+  // Balances at the reported limit less 1e-4 exist and at 1e-4 more do not,
+  // where the search has something to stumble over. The first engine has a
+  // corner of another branch of solutions at the same `s`; the path of the
+  // second turns back in `s` at a corner; the walk to the third goes past the
+  // maximum; the last carries nothing at 30 bar.
+  let materials = Materials::new();
+  for (rich, lean, efficiency, ratio) in [
+    (450.0, 600.0, 0.5, 3.6), (701.25, 850.0, 0.5, 2.0),
+    (650.0, 850.0, 0.3, 3.6), (570.0, 600.0, 0.3, 3.6)]
+  {
+    let mut given = materials.methane_engine(Cycle::FullFlow {
+      oxidizer_rich_temperature: rich, fuel_rich_temperature: lean });
+    given.mixture_ratio = ratio;
+    given.efficiencies = Efficiencies {
+      oxidizer_pump: efficiency,
+      fuel_pump: efficiency,
+      kick_pump: efficiency,
+      oxidizer_rich_turbine: efficiency,
+      fuel_rich_turbine: efficiency,
+    };
+    let engine = engine(given);
+    let highest =
+      highest_chamber_pressure(&engine, None).unwrap().chamber_pressure;
+    design_balance(&engine, highest * (1.0 - 1.0e-4)).unwrap();
+    assert!(matches!(
+      balance_error(&engine, highest * (1.0 + 1.0e-4)),
+      CycleError::PowerLimit { .. }), "{rich} {lean} {efficiency}");
+  }
+}
+
+#[test]
+fn a_gas_generator_engine_names_what_it_lacks()
+{
+  let materials = Materials::new();
+  let mut given = materials.methane_engine(gas_generator());
+  // a chamber below the tank pressure needs no pumps
+  assert!(matches!(balance_error(&engine(given), 1.0e5),
+    CycleError::InvalidInput { name: "pump outlet pressure", .. }));
+  // poor machines and a small pressure ratio burn up all the fuel
+  given.mixture_ratio = 5.0;
+  given.efficiencies = Efficiencies {
+    oxidizer_pump: 0.3,
+    fuel_pump: 0.3,
+    kick_pump: 0.3,
+    oxidizer_rich_turbine: 0.3,
+    fuel_rich_turbine: 0.3,
+  };
+  assert!(matches!(balance_error(&engine(given), 5.0e7),
+    CycleError::BurnerTakesTooMuch { fuel_left, .. } if fuel_left < 0.0));
+}

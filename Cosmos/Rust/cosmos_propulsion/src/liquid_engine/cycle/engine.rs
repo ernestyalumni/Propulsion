@@ -452,11 +452,9 @@ impl<'a, T: RealField> Engine<'a, T>
     }
     if !(flows.oxidizer_to_chamber >= zero) || !(flows.fuel_to_chamber >= zero)
     {
-      return Err(CycleError::MixtureRatioNotBetweenBurners {
-        fuel_rich: point.fuel_rich.map_or(zero, |gas| gas.mixture_ratio),
-        engine: ratio,
-        oxidizer_rich:
-          point.oxidizer_rich.map_or(zero, |gas| gas.mixture_ratio),
+      return Err(CycleError::BurnerTakesTooMuch {
+        oxidizer_left: flows.oxidizer_to_chamber / point.mass_flow,
+        fuel_left: flows.fuel_to_chamber / point.mass_flow,
       });
     }
     Ok(flows)

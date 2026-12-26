@@ -14,13 +14,15 @@ use cosmos_numerical::linear_algebra::dense_matrix::DenseMatrix;
 use cosmos_numerical::linear_algebra::lu::LuFactorization;
 use cosmos_numerical::root_finding::bracketed::brent_root;
 
-use super::design_balance::DesignEquations;
+use super::design_balance::{DesignEquations, Loads};
 use super::engine::{Engine, EngineState};
 use super::{positive, CycleError, Drive};
 
 /// Where the path of solutions is entered, Pa. Chosen: low enough that every
-/// staged cycle with a sensible turbine has a solution there.
+/// staged cycle with sensible machines has a solution there. With poor ones the
+/// pressure is halved up to `ENTRY_TRIALS` times.
 const FIRST_CHAMBER_PRESSURE: f64 = 3.0e6;
+const ENTRY_TRIALS: usize = 3;
 
 /// Growth of `s` in one step along the path, and its largest value for each
 /// turbine. Chosen: some ten steps to the maximum.
@@ -40,27 +42,20 @@ const MAXIMUM_PATH_STEPS: usize = 60;
 const PATH_TOLERANCE: f64 = 1.0e-5;
 const MAXIMUM_ROOT_ITERATIONS: usize = 60;
 
-/// Of `s` where a pump reaches its highest discharge pressure.
+/// Of `s` where a pump reaches its highest discharge pressure, or the chamber
+/// the pressure that is sought.
 const BOUND_TOLERANCE: f64 = 1.0e-10;
 
 /// Step in a logarithm for a difference quotient, near the cube root of the
 /// machine epsilon of `f64`.
 const DIFFERENCE_STEP: f64 = 1.0e-5;
 
-/// How the solution moves with `s`: derivatives of the logarithms.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Slopes<T>
-{
-  pub(super) unknowns: Vec<T>,
-  pub(super) chamber_pressure: T,
-}
-
 /// What ends the rise of the chamber pressure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bound
 {
-  /// More turbine inlet pressure costs its pump more than the gas gives. The
-  /// turbine is the one whose pressure ratio grows fastest there.
+  /// More inlet pressure of this turbine costs its pump more than the gas
+  /// gives.
   TurbinePower(Drive),
   /// A pump has reached the highest discharge pressure that was allowed.
   PumpDischarge,
@@ -141,16 +136,24 @@ fn solve_on_path<T: RealField>(
   let count = equations.unknown_count();
   let (solution, state) = equations.solve(
     start,
-    |z: &[T]| equations.point(z[count].exponential(), &z[..count]),
+    |z: &[T]| (z[count].exponential(), z[..count].to_vec()),
     |z: &[T]| Some(path_parameter(equations, z) - s))?;
   Ok(PathPoint { s, unknowns: solution.unknowns, state })
 }
 
-/// The derivatives along the path at a solution, from the implicit function
-/// theorem with central differences.
-pub(super) fn slopes<T: RealField>(
-  equations: &DesignEquations<'_, '_, T>, chamber_pressure: T, unknowns: &[T])
-  -> Result<Slopes<T>, CycleError<T>>
+/// How the logarithm of the chamber pressure answers to a unit in each
+/// residual, with `measure` held, and last to a unit of `measure` with the
+/// balance held. From the implicit function theorem with central differences,
+/// for the pump demands that `loads` name.
+fn responses<T, M>(
+  equations: &DesignEquations<'_, '_, T>,
+  loads: Option<Loads>,
+  measure: M,
+  chamber_pressure: T,
+  unknowns: &[T]) -> Result<Vec<T>, CycleError<T>>
+where
+  T: RealField,
+  M: Fn(&[T]) -> T,
 {
   let count = equations.unknown_count();
   let mut z = unknowns.to_vec();
@@ -165,10 +168,10 @@ pub(super) fn slopes<T: RealField>(
     {
       let mut moved = z.clone();
       moved[column] = moved[column] + shift;
-      let state = engine.evaluate(
-        &equations.point(moved[count].exponential(), &moved[..count]))?;
+      let state = engine.evaluate(&equations.point_with(
+        loads, moved[count].exponential(), &moved[..count]))?;
       let mut values = equations.residuals(&state);
-      values.push(path_parameter(equations, &moved));
+      values.push(measure(&moved));
       Ok(values)
     };
     let (above, below) = (values(step)?, values(-step)?);
@@ -178,14 +181,27 @@ pub(super) fn slopes<T: RealField>(
         row, column, (above[row] - below[row]) / (step + step));
     }
   }
-  let mut right_side = vec![T::zero(); size];
-  right_side[count] = T::one();
-  let mut solution = LuFactorization::factorize(&matrix)
-    .map(|factors| factors.solve(&right_side))
+  let factors = LuFactorization::factorize(&matrix)
     .map_err(|_| CycleError::NotForThisCycle {
       operation: "derivative along the path of solutions" })?;
-  let chamber_pressure = solution.pop().unwrap_or(T::zero());
-  Ok(Slopes { unknowns: solution, chamber_pressure })
+  Ok((0..size).map(|row|
+  {
+    let mut unit = vec![T::zero(); size];
+    unit[row] = T::one();
+    factors.solve(&unit)[count]
+  }).collect())
+}
+
+/// `d ln p_c / d s` along the path at a solution. It is positive on the lower
+/// of the two branches of solutions.
+pub(super) fn chamber_pressure_slope<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, chamber_pressure: T, unknowns: &[T])
+  -> Result<T, CycleError<T>>
+{
+  let all = responses(
+    equations, equations.loads(unknowns),
+    |z: &[T]| path_parameter(equations, z), chamber_pressure, unknowns)?;
+  Ok(all[all.len() - 1])
 }
 
 /// The first point of the path.
@@ -201,52 +217,169 @@ fn enter<T: RealField>(
     Goal::ChamberPressure(goal) => *goal,
     Goal::DischargePressure(goal) => *goal / T::from_f64(2.0),
   };
-  let pressure = T::from_f64(FIRST_CHAMBER_PRESSURE).minimum(highest);
-  let start = equations.start(pressure)?;
-  let (solution, state) = equations.solve_at(pressure, &start)?;
-  let mut unknowns = solution.unknowns;
-  unknowns.push(pressure.natural_logarithm());
-  Ok(PathPoint { s: path_parameter(equations, &unknowns), unknowns, state })
+  let mut pressure = T::from_f64(FIRST_CHAMBER_PRESSURE).minimum(highest);
+  let mut trial = 0;
+  loop
+  {
+    let found = equations.start(pressure)
+      .and_then(|start| equations.solve_at(pressure, &start));
+    trial += 1;
+    match found
+    {
+      Ok((solution, state)) =>
+      {
+        let mut unknowns = solution.unknowns;
+        unknowns.push(pressure.natural_logarithm());
+        return Ok(PathPoint {
+          s: path_parameter(equations, &unknowns), unknowns, state });
+      }
+      Err(error) if trial > ENTRY_TRIALS => return Err(error),
+      Err(_) => pressure = pressure / T::from_f64(2.0),
+    }
+  }
 }
 
-/// The next point of the path, predicted along the line through the last two.
-/// `share` is that of a full step.
-fn advance<T: RealField>(
-  equations: &DesignEquations<'_, '_, T>,
-  previous: Option<&PathPoint<T>>,
-  last: &PathPoint<T>,
-  share: T) -> Result<PathPoint<T>, CycleError<T>>
+/// The length in `s` of a full step from `last`.
+fn full_step<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, last: &PathPoint<T>) -> T
 {
   let turbines = T::from_f64(equations.pressure_unknowns().len() as f64);
-  let step = (last.s * T::from_f64(PATH_GROWTH))
-    .minimum(turbines * T::from_f64(LARGEST_PATH_STEP)) * share;
-  let s = last.s + step;
-  let start: Vec<T> = match previous
+  (last.s * T::from_f64(PATH_GROWTH))
+    .minimum(turbines * T::from_f64(LARGEST_PATH_STEP))
+}
+
+/// The point of the path that lies `step` behind the last of `points`,
+/// predicted on the line through the last two.
+fn advance<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, points: &[PathPoint<T>], step: T)
+  -> Result<PathPoint<T>, CycleError<T>>
+{
+  let last = &points[points.len() - 1];
+  let mut start = last.unknowns.clone();
+  if points.len() > 1
   {
-    Some(previous) =>
+    let previous = &points[points.len() - 2];
+    let share = step / (last.s - previous.s);
+    for (value, &old) in start.iter_mut().zip(&previous.unknowns)
     {
-      let share = step / (last.s - previous.s);
-      last.unknowns.iter().zip(&previous.unknowns)
-        .map(|(&new, &old)| new + share * (new - old)).collect()
+      *value = *value + share * (*value - old);
     }
-    None =>
+  }
+  else
+  {
+    let pressures = equations.pressure_unknowns();
+    for &j in pressures
     {
-      let mut start = last.unknowns.clone();
-      for &j in equations.pressure_unknowns()
-      {
-        start[j] = start[j] + step / turbines;
-      }
-      start
+      start[j] = start[j] + step / T::from_f64(pressures.len() as f64);
     }
+  }
+  solve_on_path(equations, last.s + step, &start)
+}
+
+/// A corner of the path of a full-flow engine, where the two demands on a pump
+/// are equal.
+struct Corner<T>
+{
+  point: PathPoint<T>,
+  /// The turbine that has to lift its own gas from there on.
+  drive: Drive,
+  /// Whether the chamber pressure rises towards the corner.
+  is_rising_before: bool,
+  /// Whether it falls away from it on the other side.
+  is_falling_behind: bool,
+}
+
+impl<T: RealField> Corner<T>
+{
+  /// It then is one whether or not `s` grows on.
+  fn is_maximum(&self) -> bool
+  {
+    self.is_rising_before && self.is_falling_behind
+  }
+}
+
+/// The corner within `span` behind `last` that the path reaches first.
+///
+/// The balance has other solutions too, with corners of their own. So the
+/// demand that ends there must be the one that holds at `last`.
+fn corner_behind<T: RealField>(
+  equations: &DesignEquations<'_, '_, T>, last: &PathPoint<T>, span: T)
+  -> Option<Corner<T>>
+{
+  let &[of_oxidizer_rich, of_fuel_rich] = equations.pressure_unknowns() else
+  {
+    return None;
   };
-  solve_on_path(equations, s, &start)
+  let (drive, before) = match equations.loads(&last.unknowns)?
+  {
+    Loads::ByFuelRich => (Drive::OxidizerRich, Loads::ByFuelRich),
+    Loads::ByOxidizerRich => (Drive::FuelRich, Loads::ByOxidizerRich),
+    // from here a turbine can only be freed of its own load: no maximum
+    Loads::Own => return None,
+  };
+  let count = equations.unknown_count();
+  // all unknowns and the chamber pressure but the oxidizer-rich pressure
+  let mut start = last.unknowns.clone();
+  start.remove(of_oxidizer_rich);
+  let logarithm_of_equal_demand = |fuel_rich: T| equations
+    .equal_demand(drive, fuel_rich.exponential()).natural_logarithm();
+  let complete = |z: &[T]|
+  {
+    let mut all = z.to_vec();
+    all.insert(
+      of_oxidizer_rich, logarithm_of_equal_demand(z[of_fuel_rich - 1]));
+    all
+  };
+  let design = |z: &[T]|
+  {
+    let mut unknowns = complete(z);
+    let logarithm = unknowns.remove(count);
+    (logarithm.exponential(), unknowns)
+  };
+  let (solution, state) = equations.solve_with(
+    Some(Loads::Own), &start, &design, &|_: &[T]| None).ok()?;
+  let unknowns = complete(&solution.unknowns);
+  let s = path_parameter(equations, &unknowns);
+  if s < last.s || s > last.s + span
+  {
+    return None;
+  }
+  let point = PathPoint { s, unknowns, state };
+  // slope towards the side where the turbine lifts its own gas
+  let slope = |loads: Loads| responses(
+    equations, Some(loads),
+    |z: &[T]|
+    {
+      let excess =
+        z[of_oxidizer_rich] - logarithm_of_equal_demand(z[of_fuel_rich]);
+      if drive == Drive::OxidizerRich { excess } else { -excess }
+    },
+    point.chamber_pressure(), &point.unknowns[..count])
+    .map(|all| all[count]).ok();
+  let (ahead, behind) = (slope(before)?, slope(Loads::Own)?);
+  Some(Corner {
+    point,
+    drive,
+    is_rising_before: ahead > T::zero(),
+    is_falling_behind: behind < T::zero(),
+  })
+}
+
+/// Points on the path of solutions from low chamber pressures on.
+struct Path<T>
+{
+  points: Vec<PathPoint<T>>,
+  /// The turbine that gives out at the last point, if that is a maximum in a
+  /// corner.
+  corner: Option<Drive>,
 }
 
 /// The path from its entry to the first point behind the maximum, which it
-/// ends with, or to the first point that reaches the goal.
+/// ends with, or to a corner with the maximum, or to the first point that
+/// reaches the goal.
 fn walk<T: RealField>(
   equations: &DesignEquations<'_, '_, T>, goal: &Goal<T>)
-  -> Result<Vec<PathPoint<T>>, CycleError<T>>
+  -> Result<Path<T>, CycleError<T>>
 {
   if equations.pressure_unknowns().is_empty()
   {
@@ -260,25 +393,44 @@ fn walk<T: RealField>(
     let last = &path[path.len() - 1];
     if goal.is_reached(last)
     {
-      return Ok(path);
+      return Ok(Path { points: path, corner: None });
     }
-    let previous = (path.len() > 1).then(|| &path[path.len() - 2]);
-    let next = match advance(equations, previous, last, share)
+    let step = full_step(equations, last) * share;
+    let next = match advance(equations, &path, step)
     {
       Ok(next) => next,
-      Err(_) if share > T::from_f64(SMALLEST_STEP_SHARE) =>
+      Err(cause) =>
       {
-        share = share / T::from_f64(2.0);
-        continue;
+        let corner = corner_behind(equations, last, step);
+        let is_shortest = !(share > T::from_f64(SMALLEST_STEP_SHARE));
+        match corner
+        {
+          // With the shortest step the path turns back in `s` at the corner.
+          // Its maximum is there or a little before. (Behind it the chamber
+          // pressure could rise by some 1e-5 of itself; note, section 7.)
+          Some(corner) if corner.is_maximum() || is_shortest =>
+          {
+            let summit = corner.is_rising_before.then_some(corner.drive);
+            path.push(corner.point);
+            return Ok(Path { points: path, corner: summit });
+          }
+          _ if is_shortest => return Err(CycleError::DataEndBelowLimit {
+            chamber_pressure: last.chamber_pressure(),
+            cause: Box::new(cause),
+          }),
+          _ =>
+          {
+            share = share / T::from_f64(2.0);
+            continue;
+          }
+        }
       }
-      Err(cause) => return Err(CycleError::DataEndBelowLimit {
-        chamber_pressure: last.chamber_pressure(), cause: Box::new(cause) }),
     };
     let is_behind = next.chamber_pressure() < last.chamber_pressure();
     path.push(next);
     if is_behind
     {
-      return Ok(path);
+      return Ok(Path { points: path, corner: None });
     }
   }
   Err(CycleError::DataEndBelowLimit {
@@ -288,66 +440,92 @@ fn walk<T: RealField>(
   })
 }
 
-/// The turbine whose pressure ratio grows fastest along the path.
+/// The turbine that gives out at a smooth maximum: the one whose shaft would
+/// raise the highest chamber pressure most if it had more power.
+///
+/// At a maximum the slope along `s` vanishes, so the responses to the residuals
+/// no longer depend on what is held: they are Lagrange's multipliers.
 fn limiting_drive<T: RealField>(
-  equations: &DesignEquations<'_, '_, T>,
-  point: &PathPoint<T>,
-  slopes: &Slopes<T>) -> Option<Drive>
+  equations: &DesignEquations<'_, '_, T>, point: &PathPoint<T>)
+  -> Result<Option<Drive>, CycleError<T>>
 {
-  let mut fastest: Option<(T, Drive)> = None;
-  for (&j, turbine) in
-    equations.pressure_unknowns().iter().zip(point.state.turbines())
+  let count = equations.unknown_count();
+  let unknowns = &point.unknowns[..count];
+  let all = responses(
+    equations, equations.loads(unknowns),
+    |z: &[T]| path_parameter(equations, z), point.chamber_pressure(),
+    unknowns)?;
+  // the shafts are the last residuals
+  let shafts = count - equations.pressure_unknowns().len();
+  let mut largest: Option<(T, Drive)> = None;
+  for (response, turbine) in all[shafts..count].iter()
+    .zip(point.state.turbines())
   {
-    let growth = slopes.unknowns[j];
-    if fastest.is_none_or(|(largest, _)| growth > largest)
+    let weight = response.absolute_value();
+    if largest.is_none_or(|(other, _)| weight > other)
     {
-      fastest = Some((growth, turbine.drive));
+      largest = Some((weight, turbine.drive));
     }
   }
-  fastest.map(|(_, drive)| drive)
+  Ok(largest.map(|(_, drive)| drive))
+}
+
+/// The unknowns at `s` on the straight line between the points around it. The
+/// balance has two solutions and corners, so every start is taken close by.
+fn between<T: RealField>(points: &[PathPoint<T>], s: T) -> Vec<T>
+{
+  let last = points.len() - 1;
+  let k = (1..last).find(|&k| points[k].s >= s).unwrap_or(last).max(1);
+  let (low, high) = (&points[k - 1], &points[k]);
+  let share = (s - low.s) / (high.s - low.s);
+  low.unknowns.iter().zip(&high.unknowns)
+    .map(|(&a, &b)| a + share * (b - a)).collect()
 }
 
 /// The maximum between the last points of a path, with the turbine that gives
 /// out there.
 fn maximum<T: RealField>(
-  equations: &DesignEquations<'_, '_, T>, path: &[PathPoint<T>])
+  equations: &DesignEquations<'_, '_, T>, path: &Path<T>)
   -> Result<(PathPoint<T>, Drive), CycleError<T>>
 {
+  let Path { points: path, corner } = path;
+  if let Some(drive) = corner
+  {
+    return Ok((path[path.len() - 1].clone(), *drive));
+  }
   let no_maximum =
     CycleError::NotForThisCycle { operation: "path without a maximum" };
   let count = equations.unknown_count();
   let end = &path[path.len() - 1];
   let begin = &path[path.len().saturating_sub(3)];
-  let middle = &path[path.len() - 2];
-  let slopes_at = |point: &PathPoint<T>| slopes(
-    equations, point.chamber_pressure(), &point.unknowns[..count]);
-  let mut best = middle.clone();
+  for pair in path[path.len().saturating_sub(3)..].windows(2)
+  {
+    if equations.loads(&pair[0].unknowns) != equations.loads(&pair[1].unknowns)
+    {
+      match corner_behind(equations, &pair[0], pair[1].s - pair[0].s)
+      {
+        Some(corner) if corner.is_maximum() =>
+          return Ok((corner.point, corner.drive)),
+        _ => {}
+      }
+    }
+  }
   let mut failure = None;
   let root = brent_root(
-    |s: T|
-    {
-      let found = solve_on_path(equations, s, &best.unknowns)
-        .and_then(|point| Ok((slopes_at(&point)?, point)));
-      match found
+    |s: T| solve_on_path(equations, s, &between(path, s))
+      .and_then(|point| chamber_pressure_slope(
+        equations, point.chamber_pressure(), &point.unknowns[..count]))
+      .unwrap_or_else(|error|
       {
-        Ok((slopes, point)) =>
-        {
-          best = point;
-          slopes.chamber_pressure
-        }
-        Err(error) =>
-        {
-          failure = Some(error);
-          T::from_f64(f64::NAN)
-        }
-      }
-    },
-    begin.s, end.s, T::from_f64(PATH_TOLERANCE), MAXIMUM_ROOT_ITERATIONS);
-  let s = root
-    .map_err(|_| failure.take().unwrap_or(no_maximum.clone()))?;
-  let point = solve_on_path(equations, s, &best.unknowns)?;
-  let drive = limiting_drive(equations, &point, &slopes_at(&point)?)
-    .ok_or(no_maximum)?;
+        failure = Some(error);
+        T::from_f64(f64::NAN)
+      }),
+    // not the end itself, which may be a corner
+    begin.s, end.s - T::from_f64(PATH_TOLERANCE),
+    T::from_f64(PATH_TOLERANCE), MAXIMUM_ROOT_ITERATIONS);
+  let s = root.map_err(|_| failure.take().unwrap_or(no_maximum.clone()))?;
+  let point = solve_on_path(equations, s, &between(path, s))?;
+  let drive = limiting_drive(equations, &point)?.ok_or(no_maximum)?;
   Ok((point, drive))
 }
 
@@ -357,15 +535,13 @@ pub(super) fn follow_to<T: RealField>(
   -> Result<EngineState<T>, CycleError<T>>
 {
   let count = equations.unknown_count();
-  let path = match walk(equations, &Goal::ChamberPressure(target))
+  let mut path = match walk(equations, &Goal::ChamberPressure(target))
   {
     // below the target the data ended: that is the reason there is no answer
     Err(CycleError::DataEndBelowLimit { cause, .. }) => return Err(*cause),
     other => other?,
   };
-  let last = &path[path.len() - 1];
-  let mut nearest = last.clone();
-  if last.chamber_pressure() < target
+  if path.points[path.points.len() - 1].chamber_pressure() < target
   {
     let (summit, drive) = maximum(equations, &path)?;
     if summit.chamber_pressure() < target
@@ -376,39 +552,36 @@ pub(super) fn follow_to<T: RealField>(
         drive,
       });
     }
-    nearest = path[path.len() - 2].clone();
+    // the chamber pressure rises up to the summit
+    path.points.retain(|point| point.s < summit.s);
+    path.points.push(summit);
   }
-  // Bisect in s between the last point below the target and the one above.
-  let mut below = path[path.len().saturating_sub(2)].clone();
-  for _ in 0..MAXIMUM_ROOT_ITERATIONS
+  let points = &path.points;
+  let last = &points[points.len() - 1];
+  // the first point of the path may be the target
+  let mut nearest = last.clone();
+  if points.len() > 1
   {
-    let solved = equations.solve_at(target, &nearest.unknowns[..count]);
-    if let Ok((solution, state)) = solved
-    {
-      if slopes(equations, target, &solution.unknowns)?
-        .chamber_pressure > T::zero()
+    let before = &points[points.len() - 2];
+    let mut failure = None;
+    let root = brent_root(
+      |s: T| match solve_on_path(equations, s, &between(points, s))
       {
-        return Ok(state);
-      }
-    }
-    let half = (nearest.s + below.s) / T::from_f64(2.0);
-    let point = solve_on_path(equations, half, &below.unknowns)?;
-    if point.chamber_pressure() < target
-    {
-      below = point.clone();
-    }
-    nearest = point;
+        Ok(point) => point.chamber_pressure() / target - T::one(),
+        Err(error) =>
+        {
+          failure = Some(error);
+          T::from_f64(f64::NAN)
+        }
+      },
+      before.s, last.s, T::from_f64(BOUND_TOLERANCE),
+      MAXIMUM_ROOT_ITERATIONS);
+    let s = root.map_err(|_| failure.take().unwrap_or(
+      CycleError::NotForThisCycle { operation: "way to a chamber pressure" }))?;
+    nearest = solve_on_path(equations, s, &between(points, s))?;
   }
-  // The target is the maximum itself, to round-off.
-  let ends = slopes(
-    equations, nearest.chamber_pressure(), &nearest.unknowns[..count])?;
-  let drive = limiting_drive(equations, &nearest, &ends).ok_or(
-    CycleError::NotForThisCycle { operation: "path without a maximum" })?;
-  Err(CycleError::PowerLimit {
-    chamber_pressure: target,
-    highest: nearest.chamber_pressure(),
-    drive,
-  })
+  equations.solve_at(target, &nearest.unknowns[..count])
+    .map(|(_, state)| state)
 }
 
 /// The highest chamber pressure of a closed cycle at its turbine temperatures,
@@ -429,8 +602,8 @@ pub fn highest_chamber_pressure<T: RealField>(
       positive("highest discharge pressure", pressure)?),
     None => Goal::None,
   };
-  let path = walk(&equations, &goal)?;
-  let limit = |path: &[PathPoint<T>]| maximum(&equations, path)
+  let whole = walk(&equations, &goal)?;
+  let limit = |path: &Path<T>| maximum(&equations, path)
     .map(|(summit, drive)| ChamberPressureLimit {
       chamber_pressure: summit.chamber_pressure(),
       state: summit.state,
@@ -438,27 +611,22 @@ pub fn highest_chamber_pressure<T: RealField>(
     });
   let Some(allowed) = highest_discharge_pressure else
   {
-    return limit(&path);
+    return limit(&whole);
   };
+  let path = &whole.points;
   let last = &path[path.len() - 1];
   if last.discharge_pressure() < allowed || path.len() < 2
   {
-    return limit(&path);
+    return limit(&whole);
   }
   // The discharge pressure rises along the whole path. If the maximum comes
   // first, it is the limit.
   let before = &path[path.len() - 2];
-  let mut nearest = before.clone();
   let mut failure = None;
   let root = brent_root(
-    |s: T| match solve_on_path(&equations, s, &nearest.unknowns)
+    |s: T| match solve_on_path(&equations, s, &between(path, s))
     {
-      Ok(point) =>
-      {
-        let excess = point.discharge_pressure() / allowed - T::one();
-        nearest = point;
-        excess
-      }
+      Ok(point) => point.discharge_pressure() / allowed - T::one(),
       Err(error) =>
       {
         failure = Some(error);
@@ -468,17 +636,18 @@ pub fn highest_chamber_pressure<T: RealField>(
     before.s, last.s, T::from_f64(BOUND_TOLERANCE), MAXIMUM_ROOT_ITERATIONS);
   let s = root.map_err(|_| failure.take().unwrap_or(
     CycleError::NotForThisCycle { operation: "highest discharge pressure" }))?;
-  let point = solve_on_path(&equations, s, &nearest.unknowns)?;
+  let point = solve_on_path(&equations, s, &between(path, s))?;
   let count = equations.unknown_count();
-  let is_rising = slopes(
+  // up to a corner the chamber pressure rises all the way
+  let is_rising = whole.corner.is_some() || chamber_pressure_slope(
     &equations, point.chamber_pressure(), &point.unknowns[..count])?
-    .chamber_pressure >= T::zero();
+    >= T::zero();
   if !is_rising
   {
-    let mut beyond = path.clone();
-    let end = beyond.len() - 1;
-    beyond[end] = point;
-    return limit(&beyond);
+    let mut points = path.clone();
+    let end = points.len() - 1;
+    points[end] = point;
+    return limit(&Path { points, corner: None });
   }
   Ok(ChamberPressureLimit {
     chamber_pressure: point.chamber_pressure(),

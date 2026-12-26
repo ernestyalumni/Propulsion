@@ -20,7 +20,7 @@ use super::highest_pressure;
 use super::propellant_feed::{
   ideal_gas, PropellantFeed, DATUM_TEMPERATURE};
 use super::shaft_limit::ClosedShaft;
-use super::{positive, CycleError};
+use super::{positive, CycleError, Drive};
 
 /// Largest relative error of a temperature or a shaft power that ends the
 /// iteration. Chosen: a hundred times what the inner solvers leave.
@@ -32,6 +32,11 @@ const STEP_TOLERANCE: f64 = 1.0e-7;
 
 const MAXIMUM_ITERATIONS: usize = 30;
 
+/// A demand on a pump may be smaller than the other one by this share and still
+/// count as the larger: the error that the residual tolerance leaves in a
+/// pressure.
+const DEMAND_TOLERANCE: f64 = 1.0e-8;
+
 /// Turbine inlet over outlet pressure that the estimate of the pump work
 /// starts from. Chosen: the middle of Humble's 1.5 to 2.0 (p. 213).
 const FIRST_PRESSURE_RATIO: f64 = 1.6;
@@ -41,6 +46,20 @@ const FIRST_PRESSURE_RATIO: f64 = 1.6;
 pub(super) struct DesignEquations<'e, 'a, T: RealField>
 {
   engine: &'e Engine<'a, T>,
+}
+
+/// Which burner of a full-flow engine sets the pressure behind each pump. Both
+/// pumps cannot be set by the burner of the other one: the fuel pump also feeds
+/// the jacket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Loads
+{
+  /// Each pump is set by the burner whose gas drives it.
+  Own,
+  /// Both by the fuel-rich burner.
+  ByFuelRich,
+  /// Both by the oxidizer-rich burner.
+  ByOxidizerRich,
 }
 
 /// What a gas gives per kilogram, for the estimates.
@@ -94,6 +113,20 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
     }
   }
 
+  /// Inlet pressure of the oxidizer-rich turbine at which the two burners of a
+  /// full-flow engine ask the pump of `drive` for the same pressure, Pa.
+  pub(super) fn equal_demand(&self, drive: Drive, fuel_rich: T) -> T
+  {
+    let losses = &self.engine.specification().pressure_losses;
+    match drive
+    {
+      Drive::OxidizerRich => fuel_rich,
+      _ => losses.preburner_injector.outlet_pressure(
+        losses.jacket.inlet_pressure(
+          losses.preburner_injector.inlet_pressure(fuel_rich))),
+    }
+  }
+
   /// Behind the turbines of a closed cycle, Pa.
   pub(super) fn turbine_outlet_pressure(&self, chamber_pressure: T) -> T
   {
@@ -101,8 +134,40 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
       .gas_injector_inlet(chamber_pressure)
   }
 
+  /// The burners that set the pressures behind the pumps at these unknowns, or
+  /// `None` for a cycle where that is no question.
+  pub(super) fn loads(&self, unknowns: &[T]) -> Option<Loads>
+  {
+    if !matches!(self.engine.specification().cycle, Cycle::FullFlow { .. })
+    {
+      return None;
+    }
+    let oxidizer_rich = unknowns[2].exponential();
+    let fuel_rich = unknowns[3].exponential();
+    Some(if oxidizer_rich < fuel_rich
+    {
+      Loads::ByFuelRich
+    }
+    else if oxidizer_rich > self.equal_demand(Drive::FuelRich, fuel_rich)
+    {
+      Loads::ByOxidizerRich
+    }
+    else
+    {
+      Loads::Own
+    })
+  }
+
   /// The operating point of one kilogram per second.
   pub(super) fn point(&self, chamber_pressure: T, unknowns: &[T])
+    -> OperatingPoint<T>
+  {
+    self.point_with(self.loads(unknowns), chamber_pressure, unknowns)
+  }
+
+  /// The same with given `loads`, whether or not they are the larger ones.
+  pub(super) fn point_with(
+    &self, loads: Option<Loads>, chamber_pressure: T, unknowns: &[T])
     -> OperatingPoint<T>
   {
     let given = self.engine.specification();
@@ -173,12 +238,20 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
         point.oxidizer_rich =
           turbine(unknowns[0].exponential(), oxidizer_rich);
         point.fuel_rich = turbine(unknowns[1].exponential(), fuel_rich);
-        // Each pump feeds both burners and meets the larger demand.
-        point.oxidizer_discharge_pressure =
-          losses.discharge_to_burner(oxidizer_rich.maximum(fuel_rich));
-        point.fuel_discharge_pressure = losses.discharge_to_burner(
-          oxidizer_rich).maximum(losses.discharge_through_jacket(
-            losses.preburner_injector.inlet_pressure(fuel_rich)));
+        // each pump feeds both burners and meets the larger demand
+        point.oxidizer_discharge_pressure = losses.discharge_to_burner(
+          if loads == Some(Loads::ByFuelRich) { fuel_rich }
+          else { oxidizer_rich });
+        point.fuel_discharge_pressure =
+          if loads == Some(Loads::ByOxidizerRich)
+          {
+            losses.discharge_to_burner(oxidizer_rich)
+          }
+          else
+          {
+            losses.discharge_through_jacket(
+              losses.preburner_injector.inlet_pressure(fuel_rich))
+          };
       }
     }
     point
@@ -208,15 +281,64 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
     residuals
   }
 
-  /// Newton's method from `start`. A state that a part refuses is a point the
-  /// iteration may not enter; the last refusal is reported if it fails.
-  pub(super) fn solve<P, R>(
-    &self, start: &[T], point: P, more: R)
+  /// The balance from `start`. `design` makes the chamber pressure and the
+  /// unknowns of the balance from those of the iteration, `more` is one more
+  /// equation.
+  ///
+  /// The larger of two demands gives the equations corners, on which Newton's
+  /// method can get stuck. So the burners that set the demands are chosen
+  /// first, as they are at the start, which leaves smooth equations. If the
+  /// solution says that it is other ones, the balance is solved with those.
+  pub(super) fn solve<P, R>(&self, start: &[T], design: P, more: R)
     -> Result<(NewtonSolution<T>, EngineState<T>), CycleError<T>>
   where
-    P: Fn(&[T]) -> OperatingPoint<T>,
+    P: Fn(&[T]) -> (T, Vec<T>),
     R: Fn(&[T]) -> Option<T>,
   {
+    let Some(mut loads) = self.loads(&design(start).1) else
+    {
+      return self.solve_with(None, start, &design, &more);
+    };
+    let mut tried = vec![];
+    loop
+    {
+      let found = self.solve_with(Some(loads), start, &design, &more)?;
+      let (chamber_pressure, unknowns) = design(&found.0.unknowns);
+      let larger = self.point(chamber_pressure, &unknowns);
+      let is_enough = |chosen: T, larger: T|
+        chosen >= larger * (T::one() - T::from_f64(DEMAND_TOLERANCE));
+      let point = &found.1.point;
+      if is_enough(point.oxidizer_discharge_pressure,
+          larger.oxidizer_discharge_pressure)
+        && is_enough(
+          point.fuel_discharge_pressure, larger.fuel_discharge_pressure)
+      {
+        return Ok(found);
+      }
+      tried.push(loads);
+      match self.loads(&unknowns)
+      {
+        Some(next) if !tried.contains(&next) => loads = next,
+        _ => return Err(CycleError::NoConsistentDemand),
+      }
+    }
+  }
+
+  /// Newton's method from `start` with given loads. A state that a part
+  /// refuses is a point the iteration may not enter; the last refusal is
+  /// reported if it fails.
+  pub(super) fn solve_with<P, R>(
+    &self, loads: Option<Loads>, start: &[T], design: &P, more: &R)
+    -> Result<(NewtonSolution<T>, EngineState<T>), CycleError<T>>
+  where
+    P: Fn(&[T]) -> (T, Vec<T>),
+    R: Fn(&[T]) -> Option<T>,
+  {
+    let point = |values: &[T]|
+    {
+      let (chamber_pressure, unknowns) = design(values);
+      self.point_with(loads, chamber_pressure, &unknowns)
+    };
     let mut refusal = None;
     let count = start.len();
     let scales =
@@ -255,7 +377,7 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
     -> Result<(NewtonSolution<T>, EngineState<T>), CycleError<T>>
   {
     self.solve(
-      start, |unknowns| self.point(chamber_pressure, unknowns), |_| None)
+      start, |unknowns| (chamber_pressure, unknowns.to_vec()), |_| None)
   }
 
   /// The enthalpy of a kilogram of gas at `temperature` less that at the
@@ -465,6 +587,9 @@ impl<'e, 'a, T: RealField> DesignEquations<'e, 'a, T>
       }
       Cycle::GasGenerator { gas_temperature, turbine_pressure_ratio, .. } =>
       {
+        // names the reason if a pump cannot do what the pressures ask for
+        given.oxidizer.pump(one, ground.oxidizer_discharge_pressure, one)?;
+        given.fuel.pump(one, ground.fuel_discharge_pressure, one)?;
         let gas_ratio = self.fuel_rich_ratio(gas_temperature, T::zero())?;
         let gas = self.gas_estimate(self.fuel_gas(), gas_temperature)?;
         let work = efficiencies.fuel_rich_turbine * gas.thermal_enthalpy
@@ -529,9 +654,9 @@ pub fn design_balance<T: RealField>(
     Err(error) if equations.pressure_unknowns().is_empty() => Err(error),
     // Newton may have landed on the other solution, where a higher pressure
     // ratio goes with a lower chamber pressure
-    Ok((solution, state)) if highest_pressure::slopes(
-      &equations, chamber_pressure, &solution.unknowns)?
-      .chamber_pressure > T::zero() => Ok(state),
+    Ok((solution, state)) if highest_pressure::chamber_pressure_slope(
+      &equations, chamber_pressure, &solution.unknowns)? > T::zero() =>
+      Ok(state),
     _ => highest_pressure::follow_to(&equations, chamber_pressure),
   }
 }
