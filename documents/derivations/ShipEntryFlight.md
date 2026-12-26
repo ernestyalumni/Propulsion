@@ -72,7 +72,7 @@ law limits the heating of a *sphere*. It gets the radius that makes both equal, 
 `√(1/R_n) = f √(1/R)`, `f` the factor of (2.2) without `K √(ρ/R) V³`:
 
 ```text
-R_n = R/f² ,      18.6 m at α = 60°                                         (2.3)
+R_n = R/f² ,      13.2 m at α = 60°                                         (2.3)
 q̇ = ε σ T⁴ ,      σ = 5.670374419e-8 W/(m² K⁴)                              (2.4)
 ```
 
@@ -145,7 +145,26 @@ a_i = min over both signs of max_settings (± (M_i − M_i,trim)) / I_ii .      
 It is the acceleration that the flaps can add to the trimmed ship about one axis when the
 others are ignored, an upper bound of what an allocator reaches. Pitch is given for both signs.
 
-@@TRIM@@
+**The flaps against Mach number**, along the nominal flight, `Σ = 80°`; mass 170.65 t, centre of
+mass 22.553 m from the gimbal plane and 0.087 m to windward, inertias (2.21, 52.9, 53.1)e6
+kg m². `δ_f` in degrees with L/D behind it; accelerations at 60° in rad/s²; the last two columns
+are `δ_f` at 60° with the centre of mass half a metre further aft and forward.
+
+| Mach | q, Pa | δ_f at 60° | at 75° | at 90° | nose up | down | yaw | roll | aft | fwd |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.3 | 5009 | 39.3 (0.82) | 24.8 (0.53) | 10.8 (0.30) | 0.124 | 0.078 | 0.031 | 0.76 | 42.5 | 36.2 |
+| 0.5 | 4637 | 37.0 (0.78) | 20.2 (0.43) | 3.6 (0.16) | 0.112 | 0.083 | 0.030 | 0.73 | 40.6 | 33.6 |
+| 0.7 | 4860 | 29.2 (0.67) | 12.3 (0.36) | none | 0.093 | 0.122 | 0.032 | 0.81 | 35.1 | 23.4 |
+| 0.9 | 5018 | 25.9 (0.64) | 9.6 (0.33) | none | 0.087 | 0.150 | 0.035 | 0.89 | 32.5 | 19.2 |
+| 1.1 | 5065 | 25.2 (0.59) | 10.6 (0.29) | none | 0.094 | 0.173 | 0.037 | 1.01 | 31.4 | 18.9 |
+| 1.5 | 5460 | 24.6 (0.54) | 13.7 (0.24) | 1.7 (-0.02) | 0.117 | 0.238 | 0.046 | 1.34 | 29.8 | 19.3 |
+| 2.5 | 7071 | 27.6 (0.49) | 16.1 (0.21) | 3.7 (-0.05) | 0.155 | 0.277 | 0.047 | 1.65 | 32.6 | 22.5 |
+| 4 | 6435 | 24.7 (0.48) | 14.3 (0.20) | 3.2 (-0.05) | 0.109 | 0.264 | 0.034 | 1.43 | 29.4 | 19.7 |
+| 8 | 6680 | 19.9 (0.47) | 10.6 (0.20) | 0.1 (-0.05) | 0.074 | 0.289 | 0.028 | 1.40 | 25.0 | 14.1 |
+| 20 | 3060 | 20.4 (0.47) | 10.9 (0.20) | 0.1 (-0.05) | 0.033 | 0.131 | 0.011 | 0.63 | 25.6 | 14.5 |
+| 26 | 694 | 20.0 (0.45) | 10.5 (0.19) | none | 0.007 | 0.030 | 0.002 | 0.14 | 25.3 | 13.9 |
+
+`cargo run --release -p cosmos_flight --example ship_entry -- --trim 0.5` prints it.
 
 What the tables say:
 
@@ -153,12 +172,13 @@ What the tables say:
   above. The trim of the entry settles the neutral of the flaps for hypersonic flight; the
   attitude loop finds the rest.
 - **The ship cannot fall flat.** Below sonic speed the suction on the nose raises it, and the
-  flaps run out near 90° at Mach 0.3 and before 85° between Mach 0.7 and 1.1. So the fall is a
-  glide with a lift that cannot be switched off, section 6.
-- Yaw is the weakest axis everywhere, 0.03 to 0.05 rad/s². At the start of the entry
-  (q ≈ 700 Pa) all axes but roll are below 0.03, and the assumed jets do the work.
-- **The centre of mass is the most sensitive number.** Half a metre is more than the change
-  over all Mach numbers. The propellant that is used on the way down is burnt after the flaps
+  flaps run out before 90° between Mach 0.7 and 1.1. At Mach 0.3 the ship can be held at 90°, but
+  then still has L/D = 0.30. So the fall is a glide with a lift that cannot be switched off,
+  section 6.
+- Yaw is the weakest axis everywhere: 0.03 to 0.05 rad/s² below Mach 4, less above. At the start
+  of the entry (q ≈ 700 Pa) no axis but roll has more than 0.03, and the assumed jets do the work.
+- **The centre of mass** moves the forward flaps by 3 to 7° for half a metre. SC gives the same
+  as an angle: with the flaps fixed at 20/60 one metre moves the trim to 46° or 80°. The propellant that is used on the way down is burnt after the flaps
   have done their work, so it does not move during the entry; an error of the header tanks'
   place does.
 
@@ -172,8 +192,8 @@ k = (2q/V²)/ρ_nominal(h) ,   when q ≥ 200 Pa, else 1 .                      
 ```
 
 The wind stays unknown to the prediction. The entry law predicts every 5 s. With 20 s and
-the nominal density the 20 flights of one trial came to the end of the entry 22 to 48 km from
-the site; with (5.1) and 5 s, 34 to 40 km.
+the nominal density the 20 flights of one trial (without wind) came to the end of the entry 22 to
+48 km from the site; with (5.1), 5 s and other settings of range and load, 34 to 40 km.
 
 ## 6. The glide
 
@@ -196,8 +216,8 @@ before it. The law therefore aims beyond the site, `ê` the horizontal unit vect
 M ← M + 140 m · ê .                                                          (6.3)
 ```
 
-This is a correction measured on the nominal flight, not a derived one. Section 12 has its
-price. The response time is 15 s above the speed of sound and 5 s below. Shorter ones above
+This is a correction measured on the nominal flight, not a derived one. It is
+right for that flight only. The response time is 15 s above the speed of sound and 5 s below. Shorter ones above
 Mach 1 make the law turn the ship faster than the flaps can.
 
 ## 7. Landing
@@ -280,7 +300,9 @@ and propellant left. ESTIMATES, fixed before the first dispersed flight and not 
 **One standard deviation**, all ESTIMATES: density 5 %, thrust 1 %, specific impulse 0.3 %, dry
 mass 0.5 %, force of the air 3 %, crossflow drag 10 %, factor on the mean wind 0.5 ± 0.25,
 navigation 5 m, 0.05 m/s, 1e-3 rad, 1e-5 rad/s per axis, interface 5 m/s, 0.02°, 30 km along,
-20 km across; turbulence on. Factors stop at three deviations. The draws are Gaussian numbers
+20 km across. The wind is NASA's envelope over Kennedy Space Center that is not exceeded half of
+the time in the windiest month, from the west (ASSUMPTION: Starbase has no statistics here), with
+light turbulence. The nominal flight is `still_air()`: the factor on the wind is 0. Factors stop at three deviations. The draws are Gaussian numbers
 of the counter-based generator with (seed, flight, channel 0x5e17), blocks 0 to 5:
 
 | Block | Its four numbers |
@@ -305,7 +327,7 @@ of the counter-based generator with (seed, flight, channel 0x5e17), blocks 0 to 
 | glide tables | L/D of the trimmed ship in the middle of the range, 3° |
 | measured density | a flight with 1.07 of the density |
 | refusals; run-away flight; judgement | each names its cause |
-| dispersed flight | same seed, same flight; mean and deviation of 2000 draws |
+| dispersed flight | same seed, same flight; mean and deviation of 2000 draws; wind and turbulence are there |
 | pause | same bits in 1 and in 4 calls |
 | order of the method in the coast | ratio 12 to 20 |
 | *whole flight* | criteria, limits, order of phases; energy, angular momentum, mass, heat load |
@@ -320,4 +342,69 @@ to 1.1e-8 (J2 has no torque about that axis). The propellant used is the change 
 
 ## 12. Results
 
-@@RESULTS@@
+**Nominal flight**, still air:
+
+| Phase | from, s | altitude | airspeed | Mach | q, Pa | α |
+|---|---|---|---|---|---|---|
+| coast | 0 | 120.0 km | 7445 m/s | 18.6 | 0.6 | 60° |
+| entry | 308.4 | 85.8 km | 7459 | 27.2 | 200 | 60° |
+| glide | 1194.2 | 30.3 km | 700 | 2.32 | 4292 | 61° |
+| landing | 1386.9 | 857 m | 115.6 | 0.34 | 7533 | 78° |
+| ground | 1403.1 | miss 6.2 m, 1.82 m/s down, 0.42 m/s sideways, 4.7°, 1.35°/s | | | | |
+
+It meets every criterion, the tilt by 0.3° only. 15.0 t of propellant are used, 14.6 t are left
+that the engines could burn.
+
+| Peak | Value | at, s | Limit |
+|---|---|---|---|
+| dynamic pressure | 8.72 kPa in the turn; 7.10 in the entry at 42.8 km, Mach 7.2 | 1388.7 | 12 |
+| load across, along | 1.95 g, 2.15 g | 1064, 1389 | 2, 3.5 |
+| heat flux, wall, heat load | 142 kW/m², 1311 K, 87.8 MJ/m² | 820 | 266, 1533 |
+| bending moment | 4.88 MN m at 24.5 m | 1061 | 9.63 |
+| gimbal | 15.0°, 20.0°/s: at the stops of the model | 1387 | 15, 20 |
+| slosh, model holds | **4.22 m** | 1391 | **1.125: exceeded** |
+| slosh, liquid held | 4.66 m, for 1390 of 1403 s | | none |
+| sideslip | 12.4° | 511 | none |
+
+The attitude is up to 61° behind the command in the bank reversals, 70° behind in the glide and
+122° in the flip, where the law asks for the end of the turn at once.
+
+**Dispersed flights.** 20 of seed 2027: all reach the ground in a finite state, **2 meet the
+criteria**. 20 of seed 2026: all reach the ground, **1 meets them**. The design was settled on
+the nominal flight with ten flights of seed 2026 in view, before the wind was in them; 2027 was
+not flown before that. Misses go from 3 m to 11 km. Of the 40, four hit the ground at more than
+14 m/s, three of them at 76 to 90° of tilt, which is a lost ship. The rest come down with at most 8.1 m/s;
+the sideways speed is the criterion missed most often. Without wind 4 of 20 meet the criteria
+for either seed.
+
+**Why they miss.** Ten flights of seed 2027 were looked at. The ship always moves forward by
+about 50 m/s on its belly. Those that land well are 1.3 to 1.6 km before the site at a height of
+2.6 km; those that miss by 650 to 1240 m are 0.1 to 0.8 km before it there. They fly over it,
+turn round, and light the engines with the nose 110 to 160° away from the site; the turn then
+carries them some 600 m further. Most of them were already nearer than the others at 11.6 km. In still air
+one flight of the twenty misses by more than 105 m. The likely cause is therefore the wind from
+behind (it blows from the west, the ship flies to 73°): neither prediction knows it, and a lift that
+cannot be switched off cannot give range back. Three flights miss by 5 to 11 km. Two of them went
+above 2 g and ended the entry only 20 and 31 km from the site. This is not solved. Not tried: an entry that ends further out, a wind measured
+on the way down and used in (6.3), turns that lose range, a bound on the heading at ignition.
+
+**Against the webcasts** of Flights 3 to 16 (a check, nothing was tuned to it):
+
+| | here | webcasts | likely cause of the difference |
+|---|---|---|---|
+| speed over ground at entry | 7445 m/s at 120 km | 7405 to 7430 at 80 to 108 km | they came from other orbits |
+| peak q in entry | 7.1 kPa, Mach 7.2, 42.8 km | 7.3 to 9.6, Mach 7 to 9, 42 to 45 km | |
+| level part | falls slowly, 74 km near 7000 m/s | level at 68 km, 6800 to 6300 m/s | 60° here; a fit to Flight 4 gives 70° and then 55°; other mass |
+| angle of attack in the fall | 57 to 90°, 78° at ignition | about 90° | the shape has too much suction on the nose, or the real flaps trim it |
+| speed at the flip | 115 m/s at 0.86 km | 87 to 101 at ≤ 1 km | crossflow drag of the strips is low (0.33 at this speed; data give 0.50 to 0.76), and the glide |
+| burn | 16.1 s, three engines then two | 18 to 20 s, 3, 2, 1 | the last engine set is left out |
+
+**What the omissions mean.** *No ground contact:* legs or arms and their forces are not judged. *Jets
+burn nothing:* 19.5 MN m s of impulse go uncounted. With an arm of 20 m and 60 s of
+specific impulse (ESTIMATES) that is 1.7 t. *Slosh:* the residuals of the main tanks lie against the
+windward wall for the whole fall, outside the slosh model, and a chosen spring holds them. In the
+flip the model is switched on with the liquid 4 m off the axis, far outside its range: the forces of
+the liquid in the flip and the gimbal activity that answers them are not to be trusted. A model of
+14 t of liquid that moves in large waves is missing. *Header tanks* have no slosh at all.
+*Bending moment:* up to 3 % is left over at the tail with much liquid (SF).
+

@@ -187,8 +187,9 @@ fn dispersed_line(
   let distance_at = |phase: usize| outcome.record.phase_start[phase]
     .map_or(f64::NAN, |at| at.distance_to_site * 1.0e-3);
   let (handed_over, ignition) = (distance_at(2), distance_at(3));
-  let line = format!("{index:3} {:7.3} {:5.2} {handed_over:9.2} {ignition:8.3} {:8.1} {:6.2} \
-    {:6.2} {:6.2} {:6.2} {:7.0}  {status}; short in {short:?}; over {:?}",
+  let line = format!("{index:3} {:7.3} {:5.2} {handed_over:9.2} \
+    {ignition:8.3} {:8.1} {:6.2} {:6.2} {:6.2} {:6.2} {:7.0}  {status}; \
+    short in {short:?}; over {:?}",
     dispersions.density, dispersions.wind, end.miss, end.descent_speed,
     end.sideways_speed, degrees(end.tilt), degrees(end.angular_rate),
     end.usable_propellant, outcome.exceeded_limits(&limits));
@@ -225,8 +226,8 @@ fn fly_dispersed(
   });
   let mut lines = lines.into_inner().expect("no flight panics");
   lines.sort_by_key(|(index, _)| *index);
-  println!("\n  i density  wind  glide km  burn km   miss m   down   side   tilt   \
-    rate left kg");
+  println!("\n  i density  wind  glide km  burn km   miss m   down   side \
+    \u{20} tilt   rate left kg");
   for (_, (line, _)) in &lines
   {
     println!("{line}");
