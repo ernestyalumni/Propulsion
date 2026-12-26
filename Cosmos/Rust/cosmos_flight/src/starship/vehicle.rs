@@ -21,12 +21,12 @@ use super::raptor::raptor_flight_engine;
 use super::structure::{
   booster_columns, joined, ship_columns, vehicle_beam, MainPropellant,
   StarshipShapes, STRUCTURAL_COORDINATES};
-use super::tanks::{BoosterTanks, ShipTanks};
+use super::tanks::{split_propellant, BoosterTanks, ShipTanks};
 use super::StarshipError;
 use crate::simulation::{
-  VehicleShapes, AerodynamicParts, EngineInstallation, FlightVehicle, FlightVehicleParts,
+  AerodynamicParts, EngineInstallation, FlightVehicle, FlightVehicleParts,
   PropellantFeed, SloshCoordinates, TankKnotParts, TankParts,
-  TANK_KNOT_CAPACITY};
+  VehicleShapes, TANK_KNOT_CAPACITY};
 
 /// Coordinates of the full stack: two bending modes in each plane, one axial
 /// mode, slosh in four tanks.
@@ -36,6 +36,13 @@ pub const STAGE_COORDINATES: usize = STRUCTURAL_COORDINATES + 4;
 
 /// Stations at which the bending moment is recorded.
 const LOAD_STATIONS: usize = 32;
+
+/// Share of the booster's propellant in the loading that gives the stack its
+/// shapes. A choice: note, section 8.3.
+const STACK_REFERENCE_SHARE: f64 = 0.6;
+
+/// The same for a stage alone.
+const STAGE_REFERENCE_SHARE: f64 = 0.4;
 
 /// Methane left in the booster's upper tank when it runs dry into the tube, kg.
 /// A choice: slosh needs some mass.
@@ -195,15 +202,20 @@ impl<T: RealField> Starship<T>
     })
   }
 
-  /// The vehicle as a beam in one loading.
+  /// The vehicle as a beam in one loading, the ship's header tanks full.
   pub fn beam(
     &self,
     configuration: Configuration,
     propellant: &MainPropellant<T>) -> Result<VehicleBeam<T>, StarshipError>
   {
     let columns = self.columns(configuration, propellant)?;
+    let mut model = self.structure(configuration);
+    if matches!(configuration, Configuration::Ship { .. })
+    {
+      model.parts.extend(header_propellant_mass_model(&self.ship_tanks).parts);
+    }
     vehicle_beam(
-      &self.structure(configuration), &self.materials,
+      &model, &self.materials,
       self.unpublished.stiffness_factor,
       columns.into_iter().flatten().collect())
   }
@@ -219,28 +231,82 @@ impl<T: RealField> Starship<T>
       &self.columns(configuration, propellant)?)
   }
 
-  /// Both stages with payload. `reference` is the loading whose modes become
-  /// the assumed shapes; section 8.3 of the note says which one.
-  pub fn full_stack(&self, reference: &MainPropellant<T>)
+  /// The loading whose modes become the assumed shapes of a vehicle: for the
+  /// stack the booster 60 % full, for a stage alone 40 % of what it has when it
+  /// begins to fly alone. Section 8.3 of the note compares others.
+  pub fn reference_propellant(&self, configuration: Configuration)
+    -> MainPropellant<T>
+  {
+    let full = self.full_propellant();
+    let zero = T::zero();
+    match configuration
+    {
+      Configuration::FullStack =>
+      {
+        let share = T::from_f64(STACK_REFERENCE_SHARE);
+        MainPropellant
+        {
+          booster_oxygen: share * full.booster_oxygen,
+          booster_methane: share * full.booster_methane,
+          ..full
+        }
+      }
+      Configuration::Booster =>
+      {
+        let [booster_oxygen, booster_methane] =
+          self.return_propellant().map(|mass| {
+            T::from_f64(STAGE_REFERENCE_SHARE) * mass
+          });
+        MainPropellant
+        {
+          booster_oxygen, booster_methane, ship_oxygen: zero,
+          ship_methane: zero,
+        }
+      }
+      Configuration::Ship { .. } =>
+      {
+        let share = T::from_f64(STAGE_REFERENCE_SHARE);
+        MainPropellant
+        {
+          booster_oxygen: zero, booster_methane: zero,
+          ship_oxygen: share * full.ship_oxygen,
+          ship_methane: share * full.ship_methane,
+        }
+      }
+    }
+  }
+
+  /// Oxygen and methane of the booster when it separates, the residuals
+  /// included, kg.
+  pub fn return_propellant(&self) -> [T; 2]
+  {
+    let [oxygen, methane] = split_propellant(
+      self.booster.return_propellant_mass,
+      RaptorData::<T>::sea_level().mixture_ratio);
+    let [oxygen_residual, methane_residual] = self.booster.residual_masses;
+    [oxygen + oxygen_residual, methane + methane_residual]
+  }
+
+  /// Both stages with payload.
+  pub fn full_stack(&self)
     -> Result<ShapedVehicle<T, STACK_COORDINATES>, StarshipError>
   {
     let mut tanks = self.booster_tank_parts()?;
     tanks.extend(self.ship_tank_parts(self.ship_origin(), STRUCTURAL_COORDINATES + 4));
     self.assemble(
-      Configuration::FullStack, reference, tanks,
+      Configuration::FullStack, tanks,
       self.engines(&self.booster.engines, &self.sea_level_engine,
         self.booster.gimbal_plane_height, [0, 1], [0, 2])?,
       stack_aerodynamics(&self.booster, &self.ship, &self.unpublished)?,
-      self.ship_origin()
-        + self.ship.station(self.unpublished.ship_sensor_height))
+      self.booster.station(self.unpublished.booster_sensor_height))
   }
 
   /// The booster without the ship.
-  pub fn booster_alone(&self, reference: &MainPropellant<T>)
+  pub fn booster_alone(&self)
     -> Result<ShapedVehicle<T, STAGE_COORDINATES>, StarshipError>
   {
     self.assemble(
-      Configuration::Booster, reference, self.booster_tank_parts()?,
+      Configuration::Booster, self.booster_tank_parts()?,
       self.engines(&self.booster.engines, &self.sea_level_engine,
         self.booster.gimbal_plane_height, [0, 1], [0, 2])?,
       booster_aerodynamics(&self.booster, &self.unpublished)?,
@@ -249,10 +315,7 @@ impl<T: RealField> Starship<T>
 
   /// The ship without the booster. Engines draw from the main tanks, and from
   /// the header tanks when the landing feed is asked for.
-  pub fn ship_alone(
-    &self,
-    with_payload: bool,
-    reference: &MainPropellant<T>)
+  pub fn ship_alone(&self, with_payload: bool)
     -> Result<ShapedVehicle<T, STAGE_COORDINATES>, StarshipError>
   {
     let mut tanks = self.ship_tank_parts(T::zero(), STRUCTURAL_COORDINATES);
@@ -275,7 +338,7 @@ impl<T: RealField> Starship<T>
       &self.ship.vacuum_engines, &self.vacuum_engine, gimbal_plane, [0, 1],
       [2, 3])?);
     self.assemble(
-      Configuration::Ship { with_payload }, reference, tanks, engines,
+      Configuration::Ship { with_payload }, tanks, engines,
       ship_aerodynamics(&self.ship, &self.unpublished)?,
       self.ship.station(self.unpublished.ship_sensor_height))
   }
@@ -391,13 +454,13 @@ impl<T: RealField> Starship<T>
   fn assemble<const N: usize>(
     &self,
     configuration: Configuration,
-    reference: &MainPropellant<T>,
     tanks: Vec<TankParts<T>>,
     engines: Vec<EngineInstallation<T>>,
     aerodynamics: AerodynamicParts<T>,
     sensor_station: T) -> Result<ShapedVehicle<T, N>, StarshipError>
   {
-    let shapes = self.shapes::<N>(configuration, reference)?;
+    let shapes = self.shapes::<N>(
+      configuration, &self.reference_propellant(configuration))?;
     let structure = self.structure(configuration)
       .particles(|station| shapes.section(station))?;
     let damping = core::array::from_fn(|i| {

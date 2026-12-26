@@ -16,8 +16,11 @@ use super::StarshipError;
 use crate::simulation::VehicleShapes;
 
 /// Longest finite element, m. The first three bending frequencies of the stack
-/// change by less than 1e-4 when it is halved (test).
-const LONGEST_ELEMENT: f64 = 4.0;
+/// change by less than 1e-3 when it is a fifth of this (test).
+const LONGEST_ELEMENT: f64 = 20.0;
+
+/// Parts this close to the first of a group, m, are one mass of the beam.
+const NEIGHBOUR_DISTANCE: f64 = 2.0;
 
 /// Least radius of the nose as a beam, m. It keeps the last metre from having
 /// no stiffness; nothing hangs there.
@@ -181,8 +184,8 @@ pub fn joined<T: RealField>(stages: &[&StageMassModel<T>]) -> StageMassModel<T>
 /// The vehicle as a table for `structural_modes`: walls with the stiffness of
 /// the bare skin times `stiffness_factor`, parts as point masses.
 ///
-/// Parts behind the first wall, the booster's engines, are put on its edge with
-/// the inertia of their distance.
+/// Parts within [`NEIGHBOUR_DISTANCE`] become one. A mass behind the first wall,
+/// the booster's engines, is put on its edge with the inertia of its distance.
 pub fn vehicle_beam<T: RealField>(
   model: &StageMassModel<T>,
   materials: &MaterialData<T>,
@@ -221,30 +224,35 @@ pub fn vehicle_beam<T: RealField>(
     return Err(StarshipError::NoWalls);
   }
   let aft = stations[0].station;
-  let mut points: Vec<PointMass<T>> = Vec::new();
-  for part in &model.parts
+  // Neighbours become one mass: mass, first moment and inertia stay.
+  let mut parts = model.parts.clone();
+  parts.sort_by(|a, b| {
+    a.position[0].partial_cmp(&b.position[0])
+      .unwrap_or(core::cmp::Ordering::Equal)
+  });
+  let reach = T::from_f64(NEIGHBOUR_DISTANCE);
+  let mut points = Vec::new();
+  let mut rest = &parts[..];
+  while let Some(first) = rest.first()
   {
-    let [position, y, z] = part.position;
-    let station = position.maximum(aft);
-    let behind = station - position;
-    let square = y * y + z * z + part.ring_radius * part.ring_radius;
-    let transverse_inertia =
-      part.mass * (half * square + behind * behind);
-    let axial_inertia = part.mass * square;
-    match points.iter_mut().find(|point| point.station == station)
-    {
-      Some(point) =>
-      {
-        point.mass = point.mass + part.mass;
-        point.transverse_inertia =
-          point.transverse_inertia + transverse_inertia;
-        point.axial_inertia = point.axial_inertia + axial_inertia;
-      }
-      None => points.push(PointMass
-      {
-        station, mass: part.mass, transverse_inertia, axial_inertia,
-      }),
-    }
+    let end = first.position[0].maximum(aft) + reach;
+    let count = rest.iter().take_while(|part| part.position[0] <= end).count();
+    let (group, others) = rest.split_at(count);
+    rest = others;
+    let mass = group.iter().fold(T::zero(), |sum, part| sum + part.mass);
+    let center = group.iter().fold(T::zero(), |sum, part| {
+      sum + part.mass * part.position[0]
+    }) / mass;
+    let station = center.maximum(aft);
+    let (transverse_inertia, axial_inertia) =
+      group.iter().fold((T::zero(), T::zero()), |(across, along), part| {
+        let [x, y, z] = part.position;
+        let square = y * y + z * z + part.ring_radius * part.ring_radius;
+        let distance = x - station;
+        (across + part.mass * (half * square + distance * distance),
+          along + part.mass * square)
+      });
+    points.push(PointMass { station, mass, transverse_inertia, axial_inertia });
   }
   VehicleBeam::new(stations, points, columns)
     .map_err(StarshipError::Structure)

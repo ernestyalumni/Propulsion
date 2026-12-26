@@ -242,8 +242,7 @@ pub fn dome_area<T: RealField>(radius: T, depth: T) -> T
     return T::from_f64(2.0) * T::pi() * radius * radius;
   }
   let eccentricity = (one - ratio * ratio).square_root();
-  let inverse_tangent = T::from_f64(0.5)
-    * ((one + eccentricity) / (one - eccentricity)).natural_logarithm();
+  let inverse_tangent = ((one + eccentricity) / ratio).natural_logarithm();
   T::pi() * radius * radius
     * (one + ratio * ratio / eccentricity * inverse_tangent)
 }
@@ -509,16 +508,17 @@ pub fn booster_mass_model<T: RealField>(
       ring_radius: T::zero(),
     });
   }
-  // The tube, on a few stations of its length.
-  let tube_area = T::from_f64(2.0) * T::pi() * booster.transfer_tube_radius
-    * tanks.tube_length;
-  let pieces = 8;
-  for i in 0..pieces
+  // The tube, on two Gauss points of either half.
+  let tube_mass = skin * T::from_f64(2.0) * T::pi()
+    * booster.transfer_tube_radius * tanks.tube_length;
+  let quarter = T::from_f64(0.25);
+  let offset = quarter / T::from_f64(3.0).square_root();
+  for share in [
+    quarter - offset, quarter + offset,
+    T::from_f64(0.75) - offset, T::from_f64(0.75) + offset]
   {
-    let share = T::from_f64((i as f64 + 0.5) / pieces as f64);
     parts.push(on_axis(
-      skin * tube_area / T::from_f64(pieces as f64),
-      tanks.bottom_station + share * tanks.tube_length,
+      quarter * tube_mass, tanks.bottom_station + share * tanks.tube_length,
       booster.transfer_tube_radius));
   }
   let mut model = StageMassModel { walls: walls.clone(), parts };
@@ -544,23 +544,181 @@ mod tests
       &model.particles(|x| Some(BeamSection::undeformed(x))).unwrap())
   }
 
-  #[test]
-  fn show()
+  fn close(found: f64, expected: f64, tolerance: f64)
   {
-    let (ship, booster, materials) = (ShipData::<f64>::version_3(),
-      BoosterData::version_3(), MaterialData::published());
-    for model in [ship_mass_model(&ship, &materials).unwrap(),
-      booster_mass_model(&booster, &materials).unwrap()]
+    assert!((found / expected - 1.0).abs() < tolerance,
+      "{found} instead of {expected}");
+  }
+
+  fn stages() -> [(StageMassModel<f64>, f64); 2]
+  {
+    let materials = MaterialData::published();
+    let (ship, booster) = (ShipData::version_3(), BoosterData::version_3());
+    [
+      (ship_mass_model(&ship, &materials).unwrap(), ship.dry_mass),
+      (booster_mass_model(&booster, &materials).unwrap(), booster.dry_mass)]
+  }
+
+  /// Both the description and its particles weigh what the stage weighs.
+  #[test]
+  fn the_parts_add_up_to_the_dry_mass()
+  {
+    for (model, dry_mass) in stages()
     {
-      let r = rigid(&model);
-      println!("mass {} cg {:?} n {}", r.mass, r.first_moment.map(|s| s / r.mass),
-        model.particles::<0>(|x| Some(BeamSection::undeformed(x))).unwrap().len());
-      println!("{:?}", r.inertia);
-      println!("walls {:?}", model.walls.iter().map(|w| (w.aft_station, w.mass(), w.mass_per_area, w.shield_mass_per_area)).collect::<Vec<_>>());
-      println!("parts {}", model.parts.iter().map(|p| p.mass).sum::<f64>());
+      close(model.mass(), dry_mass, 1.0e-13);
+      close(rigid(&model).mass, dry_mass, 1.0e-13);
+      assert!(model.walls.iter().all(|wall| wall.mass_per_area > 0.0));
     }
-    let t = ShipTanks::new(&ship, &materials).unwrap(); println!("{t:?}");
-    let t = BoosterTanks::new(&booster, &materials).unwrap(); println!("{t:?}");
-    let _ = PI;
+  }
+
+  /// Walls touch, and nothing but the two sides of the engines and the fins
+  /// lies off the plane of symmetry: no product of inertia with y.
+  #[test]
+  fn the_stages_are_symmetric()
+  {
+    for (model, _) in stages()
+    {
+      for pair in model.walls.windows(2)
+      {
+        assert_eq!(pair[0].forward_station, pair[1].aft_station);
+      }
+      let sums = rigid(&model);
+      let scale = sums.inertia[1][1];
+      assert!(sums.first_moment[1].abs() < 1.0e-12 * sums.first_moment[0]);
+      assert!(sums.inertia[0][1].abs() < 1.0e-12 * scale);
+      assert!(sums.inertia[1][2].abs() < 1.0e-12 * scale);
+      // The shield, or the third fin, pulls the centre of mass to windward.
+      assert!(sums.first_moment[2] > 0.0);
+      assert!(sums.first_moment[2] < 0.2 * sums.mass);
+    }
+  }
+
+  /// The wall integrals against a fine grid on its surface, shield included.
+  #[test]
+  fn particles_have_the_integrals_of_the_wall()
+  {
+    let wall = WallSegment
+    {
+      aft_station: 3.0, forward_station: 14.0, aft_radius: 4.5,
+      forward_radius: 2.0, mass_per_area: 40.0, shield_mass_per_area: 12.0,
+      shield_half_angle: 1.8, is_cold: false,
+    };
+    let sums = rigid(&StageMassModel { walls: vec![wall], parts: vec![] });
+    let (rows, columns) = (400, 720);
+    let slant = (1.0_f64 + (2.5_f64 / 11.0).powi(2)).sqrt();
+    let mut grid = [0.0; 6];
+    for i in 0..rows
+    {
+      let x = 11.0 * (i as f64 + 0.5) / rows as f64;
+      let r = 4.5 - 2.5 * x / 11.0;
+      for k in 0..columns
+      {
+        let azimuth = PI * ((2 * k + 1) as f64 / columns as f64 - 1.0);
+        let shield = if azimuth.abs() < 1.8 { 12.0 } else { 0.0 };
+        let mass = (40.0 + shield) * slant * r * 11.0 / rows as f64
+          * 2.0 * PI / columns as f64;
+        let (x, z) = (x + 3.0, r * azimuth.cos());
+        let y = -r * azimuth.sin();
+        for (sum, term) in grid.iter_mut().zip([
+          1.0, x, z, y * y + z * z, x * x + z * z, x * z])
+        {
+          *sum += mass * term;
+        }
+      }
+    }
+    // Seven points stand for the shield: its first moment comes out larger by
+    // u / sin u = 1.011 with u = 1.8 / 7.
+    close(sums.mass, grid[0], 2.0e-3);
+    close(sums.first_moment[0], grid[1], 2.0e-3);
+    close(sums.first_moment[2], grid[2], 1.2e-2);
+    close(sums.inertia[0][0], grid[3], 2.0e-3);
+    close(sums.inertia[1][1], grid[4], 2.0e-3);
+    close(-sums.inertia[0][2], grid[5], 1.2e-2);
+    close(wall.mass(), grid[0], 2.0e-3);
+  }
+
+  /// Archimedes for the sphere, the disk for a flat dome, and quadrature of the
+  /// meridian between them.
+  #[test]
+  fn dome_areas()
+  {
+    close(dome_area(2.0, 2.0), 8.0 * PI, 1.0e-15);
+    close(dome_area(2.0, 1.99999), 8.0 * PI, 1.0e-4);
+    close(dome_area(2.0, 1.0e-9), 4.0 * PI, 1.0e-12);
+    let (radius, depth, count) = (4.5_f64, 2.25_f64, 20_000);
+    let (mut area, mut first, mut second) = (0.0, 0.0, 0.0);
+    for i in 0..count
+    {
+      let t = 0.5 * PI * (i as f64 + 0.5) / count as f64;
+      let ring = 2.0 * PI * radius * t.cos() * 0.5 * PI / count as f64
+        * (radius * t.sin()).hypot(depth * t.cos());
+      area += ring;
+      first += ring * depth * t.sin();
+      second += ring * (radius * t.cos()).powi(2);
+    }
+    close(dome_area(radius, depth), area, 1.0e-8);
+    close(first / area / depth, DOME_CENTROID, 0.02);
+    close(second / area / radius / radius, DOME_MEAN_SQUARE_RADIUS, 1.0e-3);
+  }
+
+  /// The foot of the perpendicular on a hinge: the connecting line is
+  /// perpendicular to it and has the distance's length.
+  #[test]
+  fn hinge_feet()
+  {
+    let ship = ShipData::<f64>::version_3();
+    for flap in [&ship.forward_flaps, &ship.aft_flaps]
+    {
+      let (foot, distance) = hinge_foot(flap);
+      let arm = [flap.centroid[0] - foot[0], flap.centroid[1] - foot[1]];
+      let hinge = [flap.hinge_forward[0] - flap.hinge_aft[0],
+        flap.hinge_forward[1] - flap.hinge_aft[1]];
+      assert!((arm[0] * hinge[0] + arm[1] * hinge[1]).abs() < 1.0e-12);
+      close(arm[0].hypot(arm[1]), distance, 1.0e-14);
+      assert!(distance > 0.0 && distance < flap.reach);
+    }
+  }
+
+  /// A solid cylinder: m (3 r^2 + h^2) / 12 across, m r^2 / 2 along.
+  #[test]
+  fn the_payload_turns_like_a_cylinder()
+  {
+    let ship = ShipData::<f64>::version_3();
+    let sums = rigid(&payload_mass_model(&ship));
+    let height = ship.length - ship.nose_length - ship.payload_bay_height;
+    let center = sums.first_moment[0] / sums.mass;
+    close(sums.mass, 100.0e3, 1.0e-14);
+    close(sums.inertia[0][0], 100.0e3 * 4.5 * 4.5 / 2.0, 1.0e-12);
+    close(sums.inertia[1][1] - sums.mass * center * center,
+      100.0e3 * (3.0 * 4.5 * 4.5 + height * height) / 12.0, 1.0e-10);
+    close(center, 32.9 + 0.5 * height - 2.58, 1.0e-12);
+  }
+
+  #[test]
+  fn a_stage_lighter_than_its_parts_is_refused()
+  {
+    let materials = MaterialData::<f64>::published();
+    let light = ShipData { dry_mass: 40.0e3, ..ShipData::version_3() };
+    assert_eq!(ship_mass_model(&light, &materials),
+      Err(StarshipError::PartsHeavierThanStage));
+    let light = BoosterData { dry_mass: 1.0e5, ..BoosterData::version_3() };
+    assert_eq!(booster_mass_model(&light, &materials),
+      Err(StarshipError::PartsHeavierThanStage));
+  }
+
+  /// Moving a stage changes its first moment by mass times distance, and
+  /// shapes that end short of a part are reported with its station.
+  #[test]
+  fn stages_move_and_missing_shapes_are_reported()
+  {
+    let [(ship, _), _] = stages();
+    let (here, there) = (rigid(&ship), rigid(&ship.moved_forward(70.0)));
+    close(there.first_moment[0] - here.first_moment[0], 70.0 * here.mass,
+      1.0e-12);
+    let result = ship.particles::<0>(|x| {
+      (x < 40.0).then(|| BeamSection::undeformed(x))
+    });
+    assert!(matches!(result, Err(StarshipError::ShapesUndefined(x))
+      if x >= 40.0 && x < 50.0));
   }
 }

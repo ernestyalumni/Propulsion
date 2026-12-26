@@ -4,6 +4,7 @@
 pub mod aerodynamic_shape;
 pub mod annular_slosh;
 pub mod data;
+pub mod linear_stability;
 pub mod mass_model;
 pub mod outline;
 pub mod raptor;
@@ -12,6 +13,7 @@ pub mod tanks;
 pub mod vehicle;
 
 use cosmos_aerodynamics::AerodynamicsError;
+use cosmos_dynamics::attitude_control::AttitudeControlError;
 use cosmos_dynamics::flexible_body::FlexibleBodyError;
 use cosmos_dynamics::gimbal::GimbalError;
 use cosmos_dynamics::propellant_slosh::PropellantSloshError;
@@ -47,9 +49,15 @@ pub enum StarshipError
   ShapesUndefined(f64),
   /// A vehicle without any wall.
   NoWalls,
+  /// Fewer or more tanks than the vehicle has, no thrust that turns, or drag
+  /// above thrust.
+  InvalidLoading,
+  /// The frequencies of the vehicle in its shapes were not found.
+  NoModes,
   Structure(StructuralModesError),
   FlexibleBody(FlexibleBodyError),
   Aerodynamics(AerodynamicsError),
   Gimbal(GimbalError),
+  Control(AttitudeControlError),
   Vehicle(FlightVehicleError),
 }

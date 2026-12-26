@@ -3,12 +3,16 @@
 //!
 //! C++ twin: `Flight/Starship/AerodynamicShape.h`.
 
+use cosmos_aerodynamics::axial_force::EngineExhaust;
 use cosmos_aerodynamics::body_loads::BodyAerodynamics;
 use cosmos_aerodynamics::coefficients::AerodynamicCoefficients;
+use cosmos_aerodynamics::environment::AerodynamicEnvironment;
 use cosmos_aerodynamics::flap::FlapSurface;
 use cosmos_aerodynamics::grid_fin::GridFin;
-use cosmos_aerodynamics::strip::{strips_along_profile, EndFace, Facing};
+use cosmos_aerodynamics::strip::{
+  strips_along_profile, AerodynamicLoad, EndFace, Facing, LocalFlow};
 use cosmos_numerical::field::RealField;
+use cosmos_numerical::linear_algebra::fixed_size::{zero_vector, Vector3};
 
 use super::data::{BoosterData, FlapData, ShipData, UnpublishedData};
 use super::mass_model::{hinge_foot, lateral_position, ship_outline};
@@ -220,6 +224,105 @@ pub fn stack_aerodynamics<T: RealField>(
   let mut surfaces = grid_fins(booster, unpublished)?;
   surfaces.extend(flaps(ship, unpublished, distance)?);
   assemble(&outline, false, surfaces, unpublished)
+}
+
+/// The load of the air on the rigid vehicle that moves without turning, about O.
+/// `velocity` is that of the vehicle relative to the air, m/s; `deflections`
+/// are those of its surfaces, rad. No engine fires.
+pub fn rigid_load<T: RealField>(
+  parts: &AerodynamicParts<T>,
+  velocity: &Vector3<T>,
+  deflections: &[T],
+  environment: &AerodynamicEnvironment<T>) -> AerodynamicLoad<T>
+{
+  let body = &parts.body;
+  let mut total = AerodynamicLoad::zero();
+  for strip in &parts.strips
+  {
+    total = total.add(&body
+      .strip_load(strip, &LocalFlow::uniform(*velocity), environment)
+      .about_origin(strip.station));
+  }
+  for installation in &parts.end_faces
+  {
+    let face = &installation.face;
+    total = total.add(&body
+      .end_face_load(face, velocity, &EngineExhaust::none(), environment)
+      .about_origin(face.station));
+  }
+  for (surface, &deflection) in parts.surfaces.iter().zip(deflections)
+  {
+    total = total.add(&surface_load(
+      body, &surface.geometry, deflection, velocity, environment));
+  }
+  total
+}
+
+/// The load on a flap or a grid fin about O.
+pub fn surface_load<T: RealField>(
+  body: &BodyAerodynamics<T>,
+  geometry: &ControlSurfaceGeometry<T>,
+  deflection: T,
+  velocity: &Vector3<T>,
+  environment: &AerodynamicEnvironment<T>) -> AerodynamicLoad<T>
+{
+  match geometry
+  {
+    ControlSurfaceGeometry::Flap(flap) =>
+      body.flap_load(flap, deflection, velocity, environment).load
+        .about(&flap.hinge_position),
+    ControlSurfaceGeometry::GridFin(fin) =>
+      AerodynamicLoad
+      {
+        force: body.grid_fin_force(fin, deflection, velocity, environment),
+        moment: zero_vector(),
+      }.about(&fin.position),
+  }
+}
+
+/// Pitching moment about the centre of mass (`[x, y, z]`, m) at an angle of
+/// attack in rad and a speed in m/s, N m. A positive one raises the angle.
+pub fn pitching_moment<T: RealField>(
+  parts: &AerodynamicParts<T>,
+  center_of_mass: &Vector3<T>,
+  angle_of_attack: T,
+  speed: T,
+  deflections: &[T],
+  environment: &AerodynamicEnvironment<T>) -> T
+{
+  let velocity = [
+    speed * angle_of_attack.cosine(), T::zero(),
+    speed * angle_of_attack.sine()];
+  let load = rigid_load(parts, &velocity, deflections, environment);
+  load.about(&center_of_mass.map(|x| -x)).moment[1]
+}
+
+/// The angles of attack between `lowest` and `highest`, rad, at which the
+/// pitching moment vanishes and falls with the angle: where the vehicle comes
+/// to rest in the stream by itself. Found on a grid of half a degree, then by
+/// bisection.
+pub fn stable_trim_angles<T: RealField>(
+  moment: impl Fn(T) -> T,
+  lowest: T,
+  highest: T) -> Vec<T>
+{
+  let half = T::from_f64(0.5);
+  let count = ((highest - lowest).to_f64().to_degrees() * 2.0).ceil()
+    .max(1.0) as usize;
+  let angle = |i: usize| {
+    lowest + T::from_f64(i as f64 / count as f64) * (highest - lowest)
+  };
+  (1..=count).filter(|&i| {
+    moment(angle(i - 1)) > T::zero() && moment(angle(i)) <= T::zero()
+  }).map(|i| {
+    let (mut below, mut above) = (angle(i - 1), angle(i));
+    for _ in 0..40
+    {
+      let middle = half * (below + above);
+      if moment(middle) > T::zero() { below = middle } else { above = middle }
+    }
+    half * (below + above)
+  }).collect()
 }
 
 /// Station of the ship's gimbal plane in the frame of the stack, m: the ship

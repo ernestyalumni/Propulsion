@@ -522,10 +522,10 @@ pub struct UnpublishedData<T>
   pub stiffness_factor: T,
   /// Of every structural mode.
   pub structural_damping_ratio: T,
-  /// Height in the ship at which the attitude of the ship and of the stack is
-  /// measured, m.
+  /// Height in the ship at which it measures its attitude, m.
   pub ship_sensor_height: T,
-  /// Height in the booster at which the attitude of the booster is measured, m.
+  /// Height in the booster at which the booster and the stack measure their
+  /// attitude, m.
   pub booster_sensor_height: T,
   /// Of the first slosh mode in every main tank, with baffles.
   pub slosh_damping_ratio: T,
@@ -559,8 +559,9 @@ impl<T: RealField> UnpublishedData<T>
       // percent for loads (NTRS 20190033320). A model of Saturn V had 0.4 to
       // 0.8 % (NASA TN D-4872, tables II and III: g = 2 zeta).
       structural_damping_ratio: f(0.005),
-      // Avionics near the payload bay, and on the wall of the booster's upper
-      // tank.
+      // The ship: near the payload bay. The booster: on the wall of its upper
+      // tank, near the middle of the stack, where the slope of the first
+      // bending mode is small. Section 10.4 shows what else would come of it.
       ship_sensor_height: f(33.0),
       booster_sensor_height: f(60.0),
       // Ring baffles as wide as in section 6.3 of the note.
@@ -580,5 +581,65 @@ impl<T: RealField> UnpublishedData<T>
       // Between bare steel and the 1650 K of a glassy tile.
       maximum_wall_temperature: f(1200.0),
     }
+  }
+}
+
+/// Attitude gains and the low-pass filter on the commanded deflection for one
+/// phase of flight. SpaceX has published none: these are designed here, note,
+/// section 10.4.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlData<T>
+{
+  /// Of the rigid vehicle in the closed loop, rad/s.
+  pub natural_frequency: T,
+  pub damping_ratio: T,
+  /// rad/s.
+  pub low_pass_frequency: T,
+  pub low_pass_damping: T,
+}
+
+impl<T: RealField> ControlData<T>
+{
+  fn from_numbers(numbers: [f64; 4]) -> Self
+  {
+    let [w, z, corner, corner_damping] = numbers.map(T::from_f64);
+    Self
+    {
+      natural_frequency: w,
+      damping_ratio: z,
+      low_pass_frequency: corner,
+      low_pass_damping: corner_damping,
+    }
+  }
+
+  /// The stack at lift-off. The corner lies below the first bending mode, which
+  /// the filter turns by half a turn.
+  pub fn stack_at_lift_off() -> Self
+  {
+    Self::from_numbers([0.4, 0.85, 2.5, 0.5])
+  }
+
+  /// The stack at the greatest dynamic pressure, where the air turns it over.
+  pub fn stack_at_greatest_dynamic_pressure() -> Self
+  {
+    Self::from_numbers([0.6, 0.75, 4.5, 0.65])
+  }
+
+  /// The stack before the booster's engines shut down.
+  pub fn stack_at_burnout() -> Self
+  {
+    Self::from_numbers([0.6, 0.7, 11.0, 0.8])
+  }
+
+  /// The booster alone.
+  pub fn booster_alone() -> Self
+  {
+    Self::from_numbers([0.6, 0.8, 12.0, 0.8])
+  }
+
+  /// The ship alone under thrust.
+  pub fn ship_alone() -> Self
+  {
+    Self::from_numbers([1.0, 0.8, 12.0, 0.8])
   }
 }
