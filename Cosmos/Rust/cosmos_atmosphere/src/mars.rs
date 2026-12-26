@@ -803,6 +803,9 @@ pub fn dispersed_state<T: RealField>(
 }
 
 #[cfg(test)]
+mod golden_tests;
+
+#[cfg(test)]
 mod tests
 {
   use super::*;
