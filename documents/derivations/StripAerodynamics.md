@@ -508,9 +508,10 @@ Mach 1.6 and above FC_s is within 3 % of the bound: the lee side is nearly empty
 - (33) F = −½ρV²A C_N sign(V·n) n, acting at
   r_p = r_h + ed + ¾/(4 + πs) · [c(V·d)d + b(V·h)h]/V.
 
-The offset moves the force toward the edge that leads. It is Kirchhoff's result, and
-within 0.025 chords of the plates of TP-1889 with aspect ratio 1 at 5° to 60°, whose
-centre of pressure hardly depends on Mach number.
+At rest there is no force, and r_p is the centroid. The offset moves the force toward
+the edge that leads. It is Kirchhoff's result, and within 0.025 chords of the plates
+of TP-1889 with aspect ratio 1 at 5° to 60°, whose centre of pressure hardly depends
+on Mach number.
 
 In free-molecular flow both sides count. Adding (25) for n and −n, with
 E = erf S_n:
@@ -731,6 +732,25 @@ All tables are fields of one coefficient set, so that better data can replace th
 13. The same in single precision, and with thin air, zero density and rest.
 14. Without engines or wind the air takes energy from the vehicle: F·V < 0 for a body
     of any profile, at any angle and in every regime.
+
+The C++ twin was written from this note before its author read the Rust code. It is
+tested by other routes to the same results:
+
+15. (5) from conservation of mass, momentum and energy across the shock and an
+    integral of the isentropic relation; (8)–(10) from ∂I₀/∂b = ∂I₁/∂c, homogeneity
+    of degree 2, and an integral of −p n dA and r × dF over the wall.
+16. (18) against an integration of the equation of Taylor and Maccoll, (19) against
+    one of the equation of Blasius.
+17. (27) by test particles drawn from a drifting Maxwellian; (34) as the sum of (25)
+    over two sides.
+18. The mirror x → −x turns every load into its image. A vehicle k times as large in
+    air k times as thin has k times the force and k² times the moment.
+19. A rectangular plate has the same load when it is hinged on the edge next to the
+    first, which exchanges c and b in (33).
+20. The lateral force of a body in potential flow is the momentum of its wake,
+    whatever the shape of its nose: (12) with (14).
+
+Both languages are compared on golden vectors, relative to the size of each load.
 
 ## 17. Names in the code
 

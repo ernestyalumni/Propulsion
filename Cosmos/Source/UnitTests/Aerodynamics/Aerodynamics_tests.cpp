@@ -1477,6 +1477,29 @@ TEST(AerodynamicsTests, EnginesChangeTheEndTheyStandOn)
   expect_close(rest.force, Vector {{0.0, 0.0, 0.0}}, 0.0);
 }
 
+/// A flat face can feel a pressure only along its normal. The lateral force of
+/// (14) is that of the air it turns onto the wall behind it, and is gone at
+/// Mach 5, half of it at Mach 4.
+TEST(AerodynamicsTests, AFlatFaceIsNotPushedSidewaysByAThinShockLayer)
+{
+  const Body body {starship_like_body()};
+  const Surroundings air {air_with_mean_free_path(1.0e-7)};
+  const auto face = EndFace<double>::create(50.0, 2.0, Facing::Forward);
+  for (const auto& [mach, share] : {
+    std::pair {2.0, 1.0}, std::pair {4.0, 0.5}, std::pair {5.0, 0.0},
+    std::pair {9.0, 0.0}})
+  {
+    const double speed {mach * air.atmosphere.speed_of_sound};
+    const Vector velocity {{0.8 * speed, 0.0, 0.6 * speed}};
+    // rho u kappa S W with kappa = cos(alpha / 2) = sqrt(0.9).
+    const double full {-air.atmosphere.density * 0.48 * speed * speed *
+      std::sqrt(0.9) * face.area()};
+    EXPECT_NEAR(body.end_face_load(
+      face, velocity, EngineExhaust<double>::none(), air).force[2],
+      share * full, -1.0e-12 * full) << mach;
+  }
+}
+
 /// Kirchhoff's flow past a plate: chord, force and moment integrated from the
 /// pressure in the variable t of the note, section 8, against the load that
 /// flap_load returns for a slow flap. The free edge leads.

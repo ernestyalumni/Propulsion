@@ -46,7 +46,7 @@ struct SurfaceAxes
 /// \throws std::invalid_argument if one of them has no direction or their
 ///   cosine is larger than perpendicular_tolerance.
 template <std::floating_point Field>
-SurfaceAxes<Field> perpendicular_axes(
+SurfaceAxes<Field> perpendicular_units(
   const Vector3<Field>& axis,
   const Vector3<Field>& direction)
 {
@@ -154,7 +154,7 @@ struct FlapSurface
       throw std::invalid_argument("FlapSurface: position not finite");
     }
     const SurfaceAxes<Field> axes {
-      perpendicular_axes(hinge_axis, chord_direction)};
+      perpendicular_units(hinge_axis, chord_direction)};
     return FlapSurface {
       area,
       chord,

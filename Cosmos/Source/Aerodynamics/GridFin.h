@@ -53,7 +53,7 @@ struct GridFin
     return GridFin {
       frontal_area,
       position,
-      perpendicular_axes(forward, span_axis).normal};
+      perpendicular_units(forward, span_axis).normal};
   }
 
   /// g and k of eq. (36) at a deflection in rad, right-handed about the span

@@ -24,7 +24,7 @@ namespace Aerodynamics
 {
 
 /// Intervals of the trapezoidal rule on the half circle, eq. (26).
-inline constexpr int circumference_intervals {24};
+inline constexpr int half_circumference_intervals {24};
 
 /// Fit of the Space Shuttle's flight data, eq. (28): exp(-factor
 /// (limit - log10 Kn)^exponent). NASA TM-107698, PDF p. 9.
@@ -199,13 +199,13 @@ struct MolecularStream
     Field axial {zero};
     Field lateral {zero};
     Field turning {zero};
-    for (int i {0}; i <= circumference_intervals; ++i)
+    for (int i {0}; i <= half_circumference_intervals; ++i)
     {
       const Field cosine {std::cos(
         pi * static_cast<Field>(i) /
-          static_cast<Field>(circumference_intervals))};
+          static_cast<Field>(half_circumference_intervals))};
       const Field weight {
-        i == 0 || i == circumference_intervals ? one : two};
+        i == 0 || i == half_circumference_intervals ? one : two};
       const Field normal_psi {cosine / slant};
       const Field s {speed_ratio[0] * normal_x + crossflow * normal_psi};
       const Field push {Details::normal_pressure(s, wall_root)};
@@ -220,7 +220,7 @@ struct MolecularStream
     }
     // The whole circle: weights 1, 2, ..., 2, 1 times the interval.
     const Field scale {pressure * slant * pi /
-      static_cast<Field>(circumference_intervals)};
+      static_cast<Field>(half_circumference_intervals)};
     const Field wall {scale * strip.radius * strip.length};
     const Field force {wall * lateral};
     const Field cubed {strip.length * strip.length * strip.length};
