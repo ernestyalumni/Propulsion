@@ -378,9 +378,11 @@ mod tests
     table: &ThermodynamicTable<f64>, parts: &[(Species, f64)])
     -> Composition<f64>
   {
+    // rounded fractions need not add to one
+    let sum: f64 = parts.iter().map(|&(_, share)| share).sum();
     let mut mole_fractions = [0.0; SPECIES_COUNT];
     let mut mass = 0.0;
-    for &(species, share) in parts
+    for (species, share) in parts.iter().map(|&(s, share)| (s, share / sum))
     {
       mole_fractions[species.index()] = share;
       mass += share * table.molar_mass(species.index());
