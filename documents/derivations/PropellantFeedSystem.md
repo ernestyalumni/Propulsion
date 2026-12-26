@@ -181,7 +181,8 @@ only:
 it takes 9.5 percent more room than a perfect gas, and it warms when throttled, ∂T/∂p at constant h
 being −β/c_p. The value β = 2.964·10⁻³ m³/kg is the second virial coefficient of helium at 293.15 K over
 its molar mass, 11.865 cm³/mol over 4.0026 g/mol (CoolProp 8.1.0). With it Z(20 MPa, 293.15 K) = 1.0974 against
-1.0952, and throttling from 20 to 0.5 MPa warms the gas by 11.2 K against 12.1 K.
+1.0952, Z(20 MPa, 150 K) = 1.1903 against 1.1927, and throttling from 20 to 0.5 MPa warms the gas by 11.1 K
+against 12.1 K.
 
 ### 3.2 Mass and energy balance
 
@@ -303,7 +304,7 @@ balance at constant p, U₂ − U₁ + p ΔV = Δm h_in, gives
 
   Δm (c_pT_in + βp + βp c_v/R_g) = (c_p/R_g)p ΔV  ⇒  Δm = p ΔV/(R_gT_in + βp) = **ρ(p, h_in) ΔV**,   (3.14)
 
-whatever gas was in the tank before. So the ideal mass is the density of the
+whatever the temperature of the gas in the tank before. So the ideal mass is the density of the
 incoming gas at tank pressure times the volume it displaces, and the module uses
 
   CF = ∫ṁ_in dt / ∫ρ(p, h_in)(ṁ_out/ρ_l)dt                          (3.15)
@@ -311,8 +312,18 @@ incoming gas at tank pressure times the volume it displaces, and the module uses
 for every gas. For a real gas ρ(p, h_in)ΔV is the ideal mass up to the variation of its heat
 capacity and compressibility between T_in and the ullage temperature. A test measures it for oxygen at 5 bar.
 
+(3.14) takes the same c_v/R_g and β for the gas that is there and the gas that enters. Helium (c_v/R_g = 3/2) over
+oxygen vapor (5/2) at another temperature is different: with κ = c_v/R_g the balance of an adiabatic tank is
+
+  κ_g p_g V₂ + κ_v p_v V₂ − κ_v p V₁ + pΔV = Δm c_p T_in,  T₂ = pV₂/(ΔmR_g + m_vR_v),            (3.14a)
+
+and helium at 300 K let into a tank with 30 percent ullage of vapor at 100 K has CF = 1.135 without any
+loss, 1.036 with 5 percent ullage. The reference of (3.15) is a convention there, and CF − 1 is not all loss.
+
 **Upper bound.** If the ullage is cooled to saturation and nothing condenses, it holds ρ_sat(p)
-per volume, so CF ≤ ρ_sat(p)/ρ(p, h_in), the *saturation rule*. Condensation can exceed it.
+per volume. Of an ullage that begins with ρ₁V₁ that asks for ρ_satV₂ − ρ₁V₁. When it begins saturated this is
+ρ_satΔV, so CF ≤ ρ_sat(p)/ρ(p, h_in), the *saturation rule*. A warm ullage that is chilled on the way, or
+condensation, can exceed it.
 
 Measured cumulative factors for supercritical tanks are 1.05 to 1.60 at the end of expulsion, and up to 4.1 at its start (de Quay and Hodge, p. 17).
 
@@ -566,7 +577,11 @@ When a frequency of the line crosses that of the structure on the way, the two s
 
 **Stability boundary.** ζ enters Δ linearly: Δ = Δ₀ + ζΔ₁, Δ₁ = 2ωMs P. On the boundary s = iΩ, so −Δ₀(iΩ)/Δ₁(iΩ) must be real, and then it *is* the damping at which the loop is neutral. The code
 looks for sign changes of Im(−Δ₀Δ₁*) from ω/10 to 1000ω on 8000 equal steps of ln Ω and closes in on each with Brent's method. (The product has no poles, the quotient would have.) The largest value is **ζ_N, the structural damping that the vehicle must have.** For ζ → ∞ the structure stands still and only the
-roots of P are left, so with a stable feed system every ζ > ζ_N is stable. This is checked: the roots of Δ are counted at ζ_N + 10⁻³|ζ_N|, and if any is on the right, a resonance was too narrow or too far away for the search, and the result is an error. ζ_N < 0 means that the engines damp the mode. The upper end is high because the structure can take the stability from a high mode of the line: one of 40 random loops had its boundary at 30ω.
+roots of P are left, so with a stable feed system every ζ > ζ_N is stable. This is checked: the roots of Δ are counted at ζ_N + max(10⁻³|ζ_N|, 10⁴ε), and if any is on the right, a resonance was too narrow or too far away for the search, and the result is an error. (Without the second bound the check failed on round-off for ζ_N below 10⁻¹¹, also for a mode that does not touch the feed system, and in single precision already below a few percent.) ζ_N < 0 means that the engines damp the mode.
+
+Below ζ_N the loop need not be unstable everywhere: Im(−Δ₀Δ₁*) can vanish at several frequencies, and between two of the values of ζ found there the loop may be stable again. In 40 random loops this happened only with the thrust gain raised 200 and 1800 times: such a loop was stable at ζ = 0.04, unstable in a range above it, and stable for good from ζ_N = 2.8. A negative margin (SP-8055 Eq. 2) is then no proof of instability; `unstable_root_count` decides.
+
+The upper end of the search is high because the structure can take the stability from a high mode of the line: one of 40 random loops had its boundary at 30ω.
 
 The thrust gain Θ is also linear in Δ. The same search gives the smallest positive factor on Θ that makes the loop neutral.
 
@@ -611,7 +626,7 @@ accumulator that is too small can bring a line that was above the mode down onto
 
 ## 10. Interface
 
-All quantities SI. Generic over the real type. Constructors and functions that can fail return the error of §10.1 (C++: the house's result type). A constructor stores its arguments; each has a getter of the same name. "Positive" means > 0 and finite, "not negative" ≥ 0 and finite; NaN fails both.
+All quantities SI. Generic over the real type. Constructors and functions that can fail return the error of §10.1. C++ throws it: every kind is an exception `FeedSystemError<Field>::Kind`, and an error of the propellant module passes through as it is. A constructor stores its arguments; each has a getter of the same name. "Positive" means > 0 and finite, "not negative" ≥ 0 and finite; NaN fails both.
 
 ### 10.1 Errors, `FeedSystemError`
 
@@ -633,7 +648,7 @@ InvalidArgument{name, value}; DomesDoNotFit{barrel_length, needed_length}; Prope
 `UllageGas`: `state_at_density(temperature, density)`, `state_at_pressure(temperature, pressure)`, `state_at_enthalpy(specific_enthalpy, pressure)`. `PropellantVapor` adds `saturation(vapor_pressure)`, the propellant module's `Saturation`.
 
 - `CovolumeGas::new(gas_constant, isochoric_heat_capacity, covolume)`, `helium()`, `heat_capacity_ratio()`. Density from 0 to below 1/β, zero included, where p_T/ρ = R_g. `helium()`: R_g = 8.31446261815324/4.002602·10⁻³, c_v = 1.5R_g, β = 11.865·10⁻⁶/4.002602·10⁻³.
-- The reference fluid of the propellant module. `state_at_density`: evaluate p(T, ρ); if positive ask the fluid for the state at (T, p) and take it if it is not liquid and its density agrees within 10⁻⁶; else take saturated vapor if ρ ≤ ρ_sat(T)(1 + 10⁻⁶); else VaporCondenses. Density must be positive. A liquid result of the other two is VaporCondenses; two phases are the propellant's error.
+- The reference fluid of the propellant module; in C++ wrapped as `FluidVapor(fluid)`, which holds a reference. `state_at_density`: evaluate p(T, ρ); if positive ask the fluid for the state at (T, p) and take it if it is not liquid and its density agrees within 10⁻⁶; else take saturated vapor if ρ ≤ ρ_sat(T)(1 + 10⁻⁶); else VaporCondenses. Density must be positive. A liquid result of the other two is VaporCondenses; two phases are the propellant's error.
 - `NoVapor`: every call is the error NoVapor.
 
 ### 10.4 `PressurizedTank` (§3.2, 3.3)

@@ -88,7 +88,7 @@ impl<T: RealField> CovolumeGas<T>
   /// g/mol and c_v that of a monatomic gas, 3/2 of it. The covolume is the
   /// second virial coefficient at 293.15 K, 11.865 cm^3/mol (CoolProp 8.1.0,
   /// helium), over the molar mass. Compressibility at 20 MPa: 0.2 percent high
-  /// at 293 K and 2 percent low at 150 K.
+  /// at 293 K and 0.2 percent low at 150 K.
   pub fn helium() -> Self
   {
     let gas_constant = 8.31446261815324 / 4.002602e-3;

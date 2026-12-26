@@ -38,9 +38,11 @@ const FREQUENCY_STEPS: usize = 8000;
 /// Calls that Brent's method may make. Chosen.
 const MAXIMUM_ROOT_ITERATIONS: usize = 200;
 
-/// The neutral damping is checked by counting roots at this much more, as part
-/// of itself. Chosen.
+/// The neutral damping is checked by counting roots at this much more: the
+/// first as part of itself, and at least the second times the machine epsilon.
+/// Chosen. Closer to the boundary, round-off hides on which side the root is.
 const VERIFICATION_MARGIN: f64 = 1.0e-3;
+const VERIFICATION_ROUNDING: f64 = 1.0e4;
 
 /// One axial mode of the vehicle.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -493,8 +495,10 @@ impl<T: RealField> PogoLoop<T>
     Ok(found)
   }
 
-  /// The damping ratio of the structure at the boundary of stability, whatever
-  /// the damping of this mode is. An error if the feed system is unstable by
+  /// The damping ratio of the structure above which the loop is stable,
+  /// whatever the damping of this mode is. Below it the loop is unstable, except
+  /// that a very large thrust gain can leave a stable range further down; ask
+  /// `unstable_root_count` then. An error if the feed system is unstable by
   /// itself: no damping of the structure helps then.
   ///
   /// The result is checked by counting the roots just above it;
@@ -518,8 +522,9 @@ impl<T: RealField> PogoLoop<T>
     }
     let (damping, frequency) =
       highest.ok_or(FeedSystemError::DidNotConverge)?;
-    let above = damping
-      + T::from_f64(VERIFICATION_MARGIN) * damping.absolute_value();
+    let margin = (T::from_f64(VERIFICATION_MARGIN) * damping.absolute_value())
+      .maximum(T::from_f64(VERIFICATION_ROUNDING) * T::machine_epsilon());
+    let above = damping + margin;
     let check = undamped.plus(&self.damping.scaled(above));
     if check.right_half_plane_roots() != Some(0)
     {
@@ -1070,20 +1075,64 @@ mod tests
       .is_err());
   }
 
+  /// The motion of tank and pump shrinks together. The neutral damping goes to
+  /// zero with it, and is zero for a mode that does not move them at all: an
+  /// answer, not an error.
+  #[test]
+  fn a_mode_that_barely_moves_the_feed_system_needs_barely_any_damping()
+  {
+    let scaled = |share: f64|
+    {
+      let mut case = case();
+      case.mode.tank_outlet_displacement = share;
+      case.mode.pump_displacement = share;
+      case.mode.tank_pressure_gain = 1140.0 * 12.0 * share;
+      case.build().neutral_damping().unwrap()
+    };
+    let slope = scaled(1.0e-5).damping_ratio / 1.0e-5;
+    assert!(slope > 0.1);
+    for share in [1.0e-8, 1.0e-10, 1.0e-12]
+    {
+      let neutral = scaled(share);
+      assert!((neutral.damping_ratio / share - slope).abs()
+        < 1.0e-4 * slope + 1.0e-15 / share, "{share} {neutral:?}");
+    }
+    let still = scaled(0.0);
+    assert!(still.damping_ratio.abs() < 1.0e-15);
+    assert!(relative(still.angular_frequency, 60.0) < 1.0e-14);
+  }
+
+  /// In single precision, also where little damping is needed.
   #[test]
   fn single_precision_finds_the_same_boundary()
+  {
+    for share in [1.0_f32, 0.1, 0.01]
+    {
+      let mut wide = case();
+      wide.mode.tank_outlet_displacement = 1.1 * f64::from(share);
+      wide.mode.pump_displacement = 0.8 * f64::from(share);
+      wide.mode.tank_pressure_gain =
+        1140.0 * 12.0 * 1.1 * f64::from(share);
+      let wide = wide.build().neutral_damping().unwrap();
+      let narrow = single_precision(share).neutral_damping().unwrap();
+      assert!((f64::from(narrow.damping_ratio) - wide.damping_ratio).abs()
+        < 2.0e-5, "{share} {narrow:?} {wide:?}");
+    }
+  }
+
+  fn single_precision(share: f32) -> PogoLoop<f32>
   {
     let line = LiquidLine::new(20.0_f32, 0.2, 1140.0, 1000.0).unwrap();
     let mode = StructuralMode {
       angular_frequency: 60.0_f32,
       damping_ratio: 0.01,
       modal_mass: 1.5e5,
-      tank_outlet_displacement: 1.1,
-      pump_displacement: 0.8,
+      tank_outlet_displacement: 1.1 * share,
+      pump_displacement: 0.8 * share,
       thrust_displacement: 0.9,
-      tank_pressure_gain: 1140.0 * 12.0 * 1.1,
+      tank_pressure_gain: 1140.0 * 12.0 * 1.1 * share,
     };
-    let looped = PogoLoop::new(
+    PogoLoop::new(
       &mode,
       &OscillatingLine { line, resistance: 50.0, segments: 3 },
       &CavitationDynamics {
@@ -1096,10 +1145,7 @@ mod tests
         chamber_pressure_per_flow: 4.0e3,
         chamber_time_constant: 2.0e-3,
         thrust_per_chamber_pressure: 2.4,
-      }).unwrap();
-    let neutral = looped.neutral_damping().unwrap();
-    assert!(relative(
-      f64::from(neutral.damping_ratio), 0.1304563078966269) < 1.0e-3);
+      }).unwrap()
   }
 
   #[test]
