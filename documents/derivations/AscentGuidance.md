@@ -864,9 +864,13 @@ EigenaxisSlew::about(start_time, from, to, body_axis, largest_rate,
 ```
 
 Constructors reject what is not finite, not positive, or out of range. The laws
-themselves do not fail. If navigation delivers numbers that are not finite, so
-does the law, in the command and in the memory; since it is a pure function, the
-caller can drop both and go on with the memory of the last good call.
+themselves do not fail. *Navigation has to be finite, and the caller checks it.*
+The laws do not, and the output need not show a bad number, because `min` and
+`max` drop it: the command can be finite and wrong, down to engines switched
+off. A law is a pure function, so a call can simply be left out. The last
+command stands, its direction carried on with its rate, the memory stays, and
+the burn still ends at the stored cut-off time. The insertion of section 9.6
+with one call in ten seconds instead of ten ends 9 cm off with an exact model.
 
 ## 13. Tests
 
@@ -906,7 +910,8 @@ every row of the table in section 9.6, with the bounds derived there; a plane
 error; an elliptic orbit and a flight-path angle that is not zero; 40 random
 starts; burn time against the optimum of section 8: never below it, at most 0.02
 s above; the commanded rate stays small to the end; a bound on `|λ′|` costs
-height and not velocity; no burn after the end; a turned frame turns the result.
+height and not velocity; no burn after the end; nine calls of ten left out; a
+turned frame turns the result.
 
 *The whole flight.* From a pad at 26° north through staging to a circular orbit
 at 200 km and 30°, on both azimuths, into the plane of the launch and into the

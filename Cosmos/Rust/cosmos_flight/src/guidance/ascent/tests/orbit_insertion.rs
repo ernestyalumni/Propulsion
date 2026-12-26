@@ -286,6 +286,20 @@ fn a_perfect_model_reaches_the_orbit()
   }
 }
 
+/// Nine calls of ten left out: the direction goes on with its last rate and the
+/// burn ends at the stored time. With a perfect model that costs decimetres.
+#[test]
+fn calls_may_be_left_out()
+{
+  let mut burn = Burn::new(
+    Planet::earth(), after_staging(65.0, 1800.0, 28.0, 1450.0));
+  burn.period = 10.0;
+  burn.fly(|_| (engines(6.0), engines(6.0)), |_, _, _| {});
+  let [radius, speed, angle, plane] = burn.errors();
+  assert!(radius.abs() < 0.3 && speed.abs() < 1.0e-3);
+  assert!(angle.abs() < 1.0e-3 * DEGREE && plane < 1.0e-7);
+}
+
 /// The domain that section 9.3 of the note claims, by random starts: altitude,
 /// speed, angle, thrust over weight, exhaust velocity, plane error,
 /// acceleration limit and height of the orbit all vary.

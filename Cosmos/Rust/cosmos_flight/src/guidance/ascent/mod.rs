@@ -12,7 +12,8 @@
 //! controller of `cosmos_dynamics::attitude_control` turns the body. Every law
 //! is a pure function of what the vehicle knows and of a small memory that goes
 //! in and comes out. The laws do not fail; the constructors of their settings
-//! check the input.
+//! check the input. Navigation has to be finite, and the caller checks it: with
+//! a number that is not, a command can be finite and wrong.
 //!
 //! The return of a booster to its launch site is not covered.
 //!
