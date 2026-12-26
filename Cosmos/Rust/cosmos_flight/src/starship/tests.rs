@@ -12,7 +12,8 @@ use cosmos_dynamics::flexible_body::{
   BeamSection, FlexibleState, ShapeIntegrals};
 use cosmos_dynamics::propellant_slosh::{
   LateralSlosh, LiquidState, RingBaffle, TankGeometry};
-use cosmos_dynamics::structural_modes::{BeamModel, BendingModes};
+use cosmos_dynamics::structural_modes::{
+  BeamModel, BendingModes, StructuralModesError};
 use cosmos_propulsion::liquid_engine::flight_engine::engine_output;
 
 use super::aerodynamic_shape::{
@@ -27,6 +28,7 @@ use super::linear_stability::{
 use super::mass_model::{
   header_propellant_mass_model, payload_mass_model, ship_outline};
 use super::structure::{beam_model, MainPropellant};
+use super::StarshipError;
 use super::vehicle::{
   Configuration, ShapedVehicle, Starship, STACK_COORDINATES, STAGE_COORDINATES};
 use crate::simulation::vehicle::InstalledEngine;
@@ -163,6 +165,11 @@ fn burn_times()
   let usable = full.ship_oxygen + full.ship_methane - 14.0e3;
   let ship = usable / (3.0 * (flow(data, false) + flow(data, true)));
   assert!((344.0..355.0).contains(&ship), "{ship} s");
+  // The upper methane tank runs dry some seconds before cut-off; the tube
+  // holds what is left.
+  let below = data.booster_tanks.tube_mass - data.return_propellant()[1];
+  let methane_flow = 33.0 * flow(data, false) / 4.6;
+  assert!((7.0..11.0).contains(&(below / methane_flow)));
 }
 
 /// Ideal velocity against what the webcasts show plus the losses that the
@@ -1096,4 +1103,60 @@ fn the_booster_brakes_on_three_engines()
   let used = 70.0e3 + 28.0e3 - state.propellant[0] - state.propellant[2];
   close(used, summary.propellant_used, 1.0e-9);
   close((70.0e3 - state.propellant[0]) / used, 3.6 / 4.6, 1.0e-9);
+}
+
+/// Single precision gives data, masses and engines to its rounding. The modes
+/// need more digits than it has, and `structural_modes` says so instead of
+/// returning wrong ones: vehicles are built in double precision.
+#[test]
+fn single_precision_is_enough_for_the_data_but_not_for_the_modes()
+{
+  let (single, double) = (Starship::<f32>::version_3().unwrap(), starship());
+  close(f64::from(single.ship_structure.mass()),
+    double.ship_structure.mass(), 1.0e-5);
+  close(f64::from(single.booster_structure.mass()),
+    double.booster_structure.mass(), 1.0e-5);
+  close(f64::from(single.booster_tanks.common_dome_station),
+    double.booster_tanks.common_dome_station, 1.0e-5);
+  close(f64::from(single.sea_level_engine.throat_area),
+    double.sea_level_engine.throat_area, 1.0e-5);
+  assert_eq!(single.booster_alone().err(),
+    Some(StarshipError::Structure(StructuralModesError::LostToRoundOff)));
+}
+
+/// Loadings that no vehicle can have are refused, and so are data that
+/// contradict each other.
+#[test]
+fn impossible_vehicles_and_loadings_are_refused()
+{
+  let vehicle = &booster().vehicle;
+  let good = Loading
+  {
+    tank_masses: vec![1.0e5, 1.0e3, 3.0e4], thrust: 1.0e7,
+    gimballed_thrust: 1.0e7, drag: 0.0,
+  };
+  assert!(PitchPlane::new(vehicle, &good, None).is_ok());
+  for bad in [
+    Loading { tank_masses: vec![1.0e5], ..good.clone() },
+    Loading { gimballed_thrust: 2.0e7, ..good.clone() },
+    Loading { gimballed_thrust: f64::NAN, ..good.clone() },
+    Loading { drag: 3.0e7, ..good.clone() }]
+  {
+    assert_eq!(PitchPlane::new(vehicle, &bad, None).unwrap_err(),
+      StarshipError::InvalidLoading);
+  }
+  let build = |change: fn(&mut Starship<f64>)| {
+    let mut data = starship().clone();
+    change(&mut data);
+    Starship::new(data.ship, data.booster, data.materials, data.unpublished)
+      .and_then(|data| data.booster_alone()).err()
+  };
+  // Tonnes for kilograms.
+  assert_eq!(build(|data| data.booster.dry_mass = 319.0),
+    Some(StarshipError::PartsHeavierThanStage));
+  assert_eq!(build(|data| data.booster.propellant_mass = 4.0e6),
+    Some(StarshipError::PropellantDoesNotFit));
+  assert!(build(|data| data.unpublished.stiffness_factor = 0.0).is_some());
+  assert!(build(|data| data.unpublished.gimbal_rate_limit = -1.0).is_some());
+  assert!(build(|data| data.materials.wall_thickness = f64::NAN).is_some());
 }

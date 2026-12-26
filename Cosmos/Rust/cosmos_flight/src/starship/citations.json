@@ -1,0 +1,226 @@
+{
+  "module": "cosmos_flight::starship",
+  "derivation": "documents/derivations/StarshipConfiguration.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/002-2-definitions-and-fundamentals.md",
+      "equations": [
+        "2-6",
+        "2-13"
+      ],
+      "supports": "specific impulse and thrust with exit pressure; note (3.1), (3.6)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-30",
+        "3-33"
+      ],
+      "supports": "ideal thrust coefficient, and thrust as flow times c* times C_F; note (3.3) to (3.5)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [
+        "4-6",
+        "4-35",
+        "4-36"
+      ],
+      "supports": "ideal velocity of a stage and of several; note 9.3"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/006-6-liquid-propellant-rocket-engine-fundamentals.md",
+      "printed_pages": "196",
+      "supports": "ullage of 3 to 10 % of the tank; note, section 0"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/018-18-thrust-vector-control.md",
+      "printed_pages": "679",
+      "supports": "table 18-2: gimbal of the Space Shuttle main engine, 30 rad/s^2 and 20 degrees/s; note 1.4"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/book.md",
+      "supports": "sec. 5.4.4: ullage of 1 to 3 % of the tank, and 10 % in a worked example; note, section 0",
+      "printed_pages": "268"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": [
+        "9.1",
+        "9.2",
+        "9.3a",
+        "9.3b",
+        "9.4"
+      ],
+      "supports": "pitch plane with a gimballed engine and one slosh pendulum; compared in note, section 0"
+    },
+    {
+      "url": "https://www.spacex.com/vehicles/starship/",
+      "title": "SpaceX - Starship, vehicle page",
+      "accessed": "2026-12-25",
+      "supports": "size, propellant, thrust, payload, engine counts and nozzle diameters of version 3; note 1.1, 1.2, 3"
+    },
+    {
+      "url": "https://x.com/SpaceX/status/1819772716339339664",
+      "title": "SpaceX on X, 2024-08-03: Raptor 3, sea level variant",
+      "accessed": "2026-12-25",
+      "supports": "350 s and 1720 kg installed; note 3.2"
+    },
+    {
+      "url": "https://x.com/elonmusk/status/1657249739925258240",
+      "title": "E. Musk on X, 2023-05-13: Raptor V3 at 350 bar, 269 tons of thrust",
+      "accessed": "2026-12-25",
+      "supports": "the one pair of chamber pressure and thrust; note 3.1"
+    },
+    {
+      "url": "https://x.com/elonmusk/status/1295553672454311941",
+      "title": "E. Musk on X, 2020-08-18: Raptor thrust between 90 and 225 tons",
+      "accessed": "2026-12-25",
+      "supports": "throttle range; note 3.5"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/2022-06/PEA_for_SpaceX_Starship_Super_Heavy_at_Boca_Chica_FINAL.pdf",
+      "title": "Final Programmatic Environmental Assessment, Starship/Super Heavy at Boca Chica, FAA, 2022",
+      "accessed": "2026-12-25",
+      "supports": "mixture ratio of 3.6, page 24 of the PDF; note 3.2"
+    },
+    {
+      "url": "https://netspublic.grc.nasa.gov/main/20190919_Final_EA_SpaceX_Starship.pdf",
+      "title": "Final Environmental Assessment for the SpaceX Starship and Super Heavy Launch Vehicle at KSC, NASA, 2019",
+      "accessed": "2026-12-25",
+      "supports": "efficiency of c* of 98.6 %, page 175 of the PDF; note 3.2"
+    },
+    {
+      "url": "https://www.faa.gov/media/76836",
+      "title": "Tiered Environmental Assessment for SpaceX Starship Indian Ocean Landings, FAA, 2024",
+      "accessed": "2026-12-25",
+      "supports": "30,650 kg in the header tanks, page 13 of the PDF; nothing else of it is used; note 1.1"
+    },
+    {
+      "url": "https://www.faa.gov/space/stakeholder_engagement/spacex_starship/DraftTieredEAandAppendices_July2026.pdf",
+      "title": "Draft Tiered Environmental Assessment, Reentry Contingency Operations in the Pacific, FAA, 2026",
+      "accessed": "2026-12-25",
+      "supports": "about 31 t in the header tanks, page 88 of the PDF; note 1.1"
+    },
+    {
+      "url": "https://www.faa.gov/media/27271",
+      "title": "Written Re-Evaluation: ocean landings and pad detonation suppression system, FAA, 2023",
+      "accessed": "2026-12-25",
+      "supports": "residual propellant of the ship, page 6 of the PDF; nothing else of it is used; note 1.1"
+    },
+    {
+      "url": "https://www.faa.gov/media/72816",
+      "title": "Written Re-Evaluation: deluge system, forward heat shield interstage, FAA, 2023",
+      "accessed": "2026-12-25",
+      "supports": "mass of the ring that the truss replaces; note 1.2"
+    },
+    {
+      "url": "https://www.faa.gov/space/stakeholder_engagement/spacex_starship_ksc/SpaceX-SSH-LC-39A-Final-EIS-Volume-II-AppC2-Air-Quality-Info-Part1.pdf",
+      "title": "Final EIS LC-39A, Appendix C.2, Air Quality, Part 1, FAA, 2026",
+      "accessed": "2026-12-25",
+      "supports": "residual propellant of the booster, page 5 of the PDF, and carbon dioxide rates; note 1.2, 3.4"
+    },
+    {
+      "url": "https://elib.dlr.de/214509/1/s12567-025-00625-8.pdf",
+      "title": "Comparison of SpaceX's Starship with winged heavy-lift launcher options for Europe, M. Herberhold et al., CEAS Space Journal, 2025, CC BY 4.0",
+      "accessed": "2026-12-25",
+      "supports": "dry masses, heat shield, vacuum impulse, centre of mass at entry; note 1, 3.4, 7.4"
+    },
+    {
+      "url": "https://elib.dlr.de/188531/1/HiSST-2022_Critical_Analysis_of_SpaceX's_Next_Generation_Space_Transportation_System_Starship_and_Super_Heavy.pdf",
+      "title": "Critical Analysis of SpaceX's Next Generation Space Transportation System, J. Wilken et al., HiSST-2022-0210",
+      "accessed": "2026-12-25",
+      "supports": "volumes of the header tanks; note 1.1"
+    },
+    {
+      "url": "https://github.com/spacecraft-models/starship/blob/main/dimensions.md",
+      "title": "Starship and Super Heavy dimensions, spacecraft-models, CC BY-SA 4.0",
+      "accessed": "2026-12-25",
+      "supports": "outline, engine places, flaps, grid fins and tank wall measured on photographs; note 1.1, 1.2"
+    },
+    {
+      "url": "https://ringwatchers.com/article/s33-tanks",
+      "title": "Bigger is Better: Starship's Extended & Optimized Tanks, Ring Watchers, 2024",
+      "accessed": "2026-12-25",
+      "supports": "rings of the ship's tanks and elliptic domes; note 1.1, 4.2"
+    },
+    {
+      "url": "https://everydayastronaut.com/spacex-raptor-engine-comparison/",
+      "title": "Raptor 1 vs Raptor 2: What did SpaceX change?, Everyday Astronaut, 2022",
+      "accessed": "2026-12-25",
+      "supports": "gimbal range of 15 degrees and which engines turn; note 1.4"
+    },
+    {
+      "url": "https://everydayastronaut.com/starbase-tour-and-interview-with-elon-musk/",
+      "title": "Starbase Tour and Interview with Elon Musk, Everyday Astronaut, 2021",
+      "accessed": "2026-12-25",
+      "supports": "mixture ratio of 3.5 to 3.7, vacuum impulse of 378 to 380 s; note 3"
+    },
+    {
+      "url": "https://web.archive.org/web/2018if_/http://www.spacex.com/sites/spacex/files/making_life_multiplanetary_transcript_2017.pdf",
+      "title": "Making Life Multiplanetary, abridged transcript, SpaceX, 2017",
+      "accessed": "2026-12-25",
+      "supports": "liquids 10 to 12 % denser than at the boiling point; note 1.3"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/SpaceX_Starship_(spacecraft)",
+      "title": "SpaceX Starship (spacecraft), Wikipedia",
+      "accessed": "2026-12-25",
+      "supports": "wall of 3.97 mm; note 1.3"
+    },
+    {
+      "url": "https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm",
+      "title": "Material Properties: 304 Stainless (UNS S30400), NIST",
+      "accessed": "2026-12-25",
+      "supports": "Young's modulus at 90 K and 293 K; note 1.3"
+    },
+    {
+      "url": "https://github.com/egnaro9/flight-replay",
+      "title": "Flight Replay: telemetry read from the official webcast overlays, Flights 11 to 16, E. Hill, MIT",
+      "accessed": "2026-12-25",
+      "supports": "speeds, times and masses the budgets are compared with; note 9.3"
+    },
+    {
+      "url": "https://spacecraft.ssl.umd.edu/academics/483F24/483F24L08.MERs/483F24L08.MERsx.pdf",
+      "title": "ENAE 483 Lecture 8, Mass Estimating Relations, University of Maryland, 2024",
+      "accessed": "2026-12-25",
+      "supports": "thrust structure of 2.55e-4 kg/N, read in a search summary only; note 5.1"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19700030458",
+      "title": "Effects of Structural Flexibility on Launch Vehicle Control Systems, NASA SP-8036, 1970",
+      "accessed": "2026-12-25",
+      "supports": "margins of 6 dB and 40 degrees, p. 27; note 10.3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19700019695",
+      "title": "Advancements in Structural Dynamic Technology Resulting from Saturn V Programs, volume I, P. J. Grimes et al., NASA CR-1539, 1970",
+      "accessed": "2026-12-25",
+      "supports": "fundamental bending frequency of Saturn V of about 1 Hz; note 8.3"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19690001676",
+      "title": "Lateral Vibration Characteristics of a 1/40-Scale Dynamic Model of Apollo-Saturn V Launch Vehicle, E. C. Steeves, J. J. Catherines, NASA TN D-4872, 1968",
+      "accessed": "2026-12-25",
+      "supports": "damping of a model of Saturn V, tables II and III; note 1.4"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20190033320",
+      "title": "NASA presentation on the Space Launch System, NTRS 20190033320, 2019",
+      "accessed": "2026-12-25",
+      "supports": "0.5 % of structural damping where structure and control interact; note 1.4"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20170005394",
+      "title": "Practical Methodology for the Inclusion of Nonlinear Slosh Damping in the Stability Analysis of Liquid-propelled Space Vehicles, J. Ottander, R. Hall, J. Powers, 2017",
+      "accessed": "2026-12-25",
+      "supports": "a wave near 0.35 Hz that needs 4.8 % of damping; note 6.3, 8.3"
+    }
+  ]
+}

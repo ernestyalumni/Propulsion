@@ -289,6 +289,11 @@ impl<T: RealField> Starship<T>
   }
 
   /// Both stages with payload.
+  ///
+  /// The main feed draws methane from the tank above the common dome, the
+  /// landing feed from the tube below it. In an ascent that keeps the return
+  /// propellant the upper tank runs dry before cut-off: end the phase there and
+  /// go on with the landing feed (note, section 9.1).
   pub fn full_stack(&self)
     -> Result<ShapedVehicle<T, STACK_COORDINATES>, StarshipError>
   {
