@@ -113,7 +113,8 @@ impl<T: RealField> LandingBurn<T>
 pub struct BurnPrediction<T: RealField>
 {
   /// False when the engines cannot slow the vehicle down at some speed on the
-  /// way; the other fields then mean nothing.
+  /// way, or the tanks would burn more than the vehicle weighs; the other
+  /// fields then mean nothing.
   pub stops: bool,
   /// m above the site, where the speed has fallen to the touchdown speed.
   pub stop_height: T,
@@ -315,9 +316,13 @@ pub(super) fn predict_landing_burn_refined<T: RealField>(
   }
 
   let end = position_of(&state);
+  let stop_height = surroundings.height(&end);
   BurnPrediction {
-    stops: state[7].is_finite() && state[6] > zero,
-    stop_height: surroundings.height(&end),
+    // A burn that does not brake has no time, a turn that the steps are too
+    // long for has no height.
+    stops: state[7].is_finite() && stop_height.is_finite()
+      && state[6] > zero,
+    stop_height,
     displacement: subtract(&end, &start),
     duration: state[7],
     propellant: navigation.mass - state[6],
@@ -645,6 +650,33 @@ mod tests
       &still, &world.planet, &world.atmosphere, &site,
       &body.navigation(&world));
     assert!(found.stops && (found.stop_height - 70.0).abs() < 1e-6);
+  }
+
+  /// 1000 kg behind 550 m^2 at orbital speed near the ground: the drag changes
+  /// the speed a thousand times faster than the steps of the turn can follow.
+  #[test]
+  fn a_prediction_that_blows_up_does_not_stop()
+  {
+    let world = World::earth();
+    let site = world.site(0.5, -2.0);
+    let engine =
+      EngineCapability::new(7.0e6, 3.9, 2100.0, 0.4, 1.0).unwrap();
+    let burn = LandingBurn::new(
+      engine, engine, 0.0, 0.6, 0.6, 4.0, 0.0,
+      CrossflowDrag::new(550.0, 60.0).unwrap(), 0.0, 2.0).unwrap();
+    let up = site.up;
+    let body = Body {
+      time: 0.0,
+      position: add_scaled(&site.position, 20.0, &up),
+      velocity: scale(&up, -7500.0),
+      mass: 1000.0,
+      quaternion: attitude_from_nose(&[up[1], -up[0], 0.0], &up),
+    };
+    let found = predict_landing_burn(
+      &burn, &world.planet, &world.atmosphere, &site,
+      &body.navigation(&world));
+    assert!(!found.stops, "{found:?}");
+    assert!(landing_ignition(&found, 7500.0, 10.0));
   }
 
   #[test]

@@ -705,7 +705,10 @@ The cubic is the motion from rest to rest with the least `∫Φ̈² dt`, whose
 Euler–Lagrange equation is `Φ'''' = 0`: a fair model of a controlled turn. The force is
 (6.1) along the way, and the thrust at a turn throttle along `n`, or none: a ship that
 turns by gimbaling has to have its engines lit, and they push it sideways. RK4 with
-`N_t` equal steps.
+`N_t` equal steps, which is stable while the drag changes the speed at a rate `ρA_n V/m` below
+`2.8 N_t/t_t`. At the terminal speed the rate is `2g/w_t`, 0.3 per second against a limit of 11 for a turn of
+4 s. A light body far above its terminal speed can break the integration; the prediction then has no finite
+height and counts as one that does not stop.
 
 ### 7.3 The burn, with the speed as the clock
 
@@ -1369,7 +1372,9 @@ the body points, not from what was commanded.
     planet allow any rotation.
 16. **Degenerate inputs.** At the site, below it, rising, at zero airspeed, unable to stop, above and
     below the throttle range. A burn that begins 60 percent too low hits the ground upright and at the
-    greatest thrust, at 125 m/s.
+    greatest thrust, at 125 m/s. Random states from below the ground to 140 km and from rest to 12 km/s, over
+    the poles, with a site on the other side of the planet and memories that fit nothing: every command is
+    finite, within throttle and tilt.
 17. **Single precision.** One call of every law in 32 bits agrees with 64 bits: 10⁻³ rad of bank angle, 0.5 m of
     stopping height, 0.3 percent of the demand at 90 m.
 
