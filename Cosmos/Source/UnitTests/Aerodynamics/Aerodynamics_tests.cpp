@@ -32,6 +32,7 @@
 #include <numbers>
 #include <random>
 #include <stdexcept>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -144,6 +145,18 @@ void expect_close(const Vector& a, const Vector& b, const double tolerance)
   }
 }
 
+/// Coefficients of potential flow: neither separation nor suction.
+AerodynamicCoefficients<double> without_separation()
+{
+  auto coefficients = AerodynamicCoefficients<double>::published();
+  const std::vector<double> zero {0.0};
+  const auto nothing = CoefficientTable<double>::from_knots(zero, zero);
+  coefficients.subcritical_crossflow_drag = nothing;
+  coefficients.supercritical_crossflow_drag = nothing;
+  coefficients.base_suction = nothing;
+  return coefficients;
+}
+
 /// The mirror image in the plane x = 0, of a polar vector.
 Vector reflected(const Vector& a)
 {
@@ -232,6 +245,24 @@ TEST(AerodynamicsTests, StagnationPressureIsMonotonicAndSmoothAtItsJoints)
       const double above {(stagnation_pressure_coefficient(joint + 2.0 * h,
         gamma) - stagnation_pressure_coefficient(joint + h, gamma)) / h};
       EXPECT_NEAR(below, above, 1.0e-3 * above) << gamma << " " << joint;
+    }
+  }
+}
+
+/// Below Mach 1 the same pressure without cancellation: P - 1 =
+/// expm1(gamma / (gamma - 1) log1p((gamma - 1) M^2 / 2)). The series that takes
+/// over at Mach 0.1 has to agree to round-off.
+TEST(AerodynamicsTests, TheSeriesForSlowFlowKeepsAllDigits)
+{
+  for (const double gamma : {1.2, 1.29, 1.4, 5.0 / 3.0})
+  {
+    for (const double mach : {1.0e-6, 1.0e-3, 0.03, 0.07, 0.0999, 0.1001, 0.5})
+    {
+      const double rise {std::expm1(gamma / (gamma - 1.0) *
+        std::log1p(0.5 * (gamma - 1.0) * mach * mach))};
+      EXPECT_NEAR(stagnation_pressure_coefficient(mach, gamma),
+        rise / (0.5 * gamma * mach * mach),
+        mach < 0.1 ? 1.5e-11 : 1.0e-13) << gamma << " " << mach;
     }
   }
 }
@@ -377,6 +408,51 @@ TEST(AerodynamicsTests, TriangulatedSurfacesAreClosedAndTurnOutward)
   }
 }
 
+/// The triangles against the strips: a cone, a cylinder and a boat tail, at
+/// angles that leave each partly in the shadow. A polygon of N sides has an
+/// error of 1/N^2.
+TEST(AerodynamicsTests, TrianglesApproachTheStrips)
+{
+  const std::array<double, 4> stations {0.0, 3.0, 9.0, 13.0};
+  const std::array<double, 4> radii {1.2, 2.0, 2.0, 0.0};
+  const double density {0.05};
+  const double coefficient {1.8};
+  for (const double degrees : {10.0, 55.0, 100.0, 165.0})
+  {
+    const double angle {degrees * pi / 180.0};
+    const Vector velocity {{2000.0 * std::cos(angle),
+      -1200.0 * std::sin(angle), 1600.0 * std::sin(angle)}};
+    Load strips {Load::zero()};
+    for (const Strip& strip : strips_along_profile<double>(stations, radii))
+    {
+      strips = strips.add(strip.pressure_load(newtonian_strip_force(
+        strip, velocity, density, coefficient)).about_origin(strip.station));
+    }
+    // The triangles close the body with a disc at the flat end. It is lit when
+    // the body flies tail first.
+    const double onto {std::max(-velocity[0], 0.0)};
+    strips.force[0] +=
+      0.5 * density * coefficient * onto * onto * pi * 1.2 * 1.2;
+    double previous {0.0};
+    for (const int sides : {90, 180, 360})
+    {
+      const auto triangles = triangulate_body_of_revolution<double>(
+        stations, radii, sides);
+      const Load load {newtonian_surface_load(triangles.data(),
+        static_cast<int>(triangles.size()), velocity, density, coefficient)};
+      const double error {
+        norm(subtract(load.force, strips.force)) / norm(strips.force) +
+        norm(subtract(load.moment, strips.moment)) / norm(strips.moment)};
+      EXPECT_LT(error, 30.0 / (sides * sides)) << degrees << " " << sides;
+      if (previous > 0.0)
+      {
+        EXPECT_NEAR(previous / error, 4.0, 1.0) << degrees << " " << sides;
+      }
+      previous = error;
+    }
+  }
+}
+
 //------------------------------------------------------------------------------
 // Slender bodies and the axial force
 //------------------------------------------------------------------------------
@@ -445,15 +521,7 @@ TEST(AerodynamicsTests, PotentialForceIsTheMomentumOfTheDisplacedAir)
 /// This joins (12), (13), the first value of P in (17), and their signs.
 TEST(AerodynamicsTests, PotentialFlowSpendsItsWorkOnTheWake)
 {
-  auto coefficients = AerodynamicCoefficients<double>::published();
-  const std::vector<double> anywhere {0.0};
-  const std::vector<double> nothing {0.0};
-  coefficients.subcritical_crossflow_drag =
-    CoefficientTable<double>::from_knots(anywhere, nothing);
-  coefficients.supercritical_crossflow_drag =
-    coefficients.subcritical_crossflow_drag;
-  coefficients.base_suction = coefficients.subcritical_crossflow_drag;
-  const Body body {Body::create(3.0, 30.0, coefficients)};
+  const Body body {Body::create(3.0, 30.0, without_separation())};
   const Surroundings air {air_with_mean_free_path(6.6e-8)};
   const std::array<double, 4> stations {0.0, 20.0, 25.0, 30.0};
   const std::array<double, 4> radii {1.5, 1.5, 1.1, 0.0};
@@ -487,6 +555,98 @@ TEST(AerodynamicsTests, PotentialFlowSpendsItsWorkOnTheWake)
       EXPECT_NEAR(previous / error, 4.0, 0.3);
     }
     previous = error;
+  }
+}
+
+/// The lateral force is the momentum left behind per second, rho |u| kappa S W
+/// of the end that trails, whatever the shape of the end that leads: (14) and
+/// (12) have to give a blunt cylinder what they give a pointed one, and a body
+/// that closes to a point behind gets nothing, nose first or tail first.
+TEST(AerodynamicsTests, TheWakeDoesNotKnowTheShapeOfTheNose)
+{
+  const Body body {Body::create(3.0, 30.0, without_separation())};
+  const Surroundings air {air_with_mean_free_path(6.6e-8)};
+  const auto lateral = [&](const double aft_radius, const double nose_radius,
+    const Vector& velocity)
+  {
+    const std::array<double, 4> stations {0.0, 8.0, 22.0, 30.0};
+    const std::array<double, 4> radii {aft_radius, 1.5, 1.5, nose_radius};
+    Vector total {{0.0, 0.0, 0.0}};
+    for (const Strip& strip : strips_along_profile<double>(stations, radii))
+    {
+      total = add(total, body.strip_load(
+        strip, LocalFlow<double>::uniform(velocity), air).force);
+    }
+    for (const auto& [station, radius, facing] : {
+      std::tuple {0.0, aft_radius, Facing::Aft},
+      std::tuple {30.0, nose_radius, Facing::Forward}})
+    {
+      if (radius > 0.0)
+      {
+        total = add(total, body.end_face_load(
+          EndFace<double>::create(station, radius, facing), velocity,
+          EngineExhaust<double>::none(), air).force);
+      }
+    }
+    return total;
+  };
+  for (const double alpha : {0.1, 0.8})
+  {
+    const Vector forward {{200.0 * std::cos(alpha), -120.0 * std::sin(alpha),
+      160.0 * std::sin(alpha)}};
+    const Vector backward {reflected(forward)};
+    const double momentum {air.atmosphere.density * forward[0] *
+      std::cos(0.5 * alpha) * pi * 2.25};
+    for (const double nose : {0.0, 0.7, 1.5})
+    {
+      const Vector force {lateral(1.5, nose, forward)};
+      EXPECT_NEAR(force[1], -momentum * forward[1], 1.0e-11 * momentum * 200.0);
+      EXPECT_NEAR(force[2], -momentum * forward[2], 1.0e-11 * momentum * 200.0);
+      const Vector closing {lateral(nose, 0.0, backward)};
+      EXPECT_NEAR(closing[1], 0.0, 1.0e-11 * momentum * 200.0);
+      EXPECT_NEAR(closing[2], 0.0, 1.0e-11 * momentum * 200.0);
+    }
+  }
+}
+
+/// The velocity of a point of a turning body is V + omega x r, and the air
+/// resists the turning: a body that pitches or yaws about its middle in axial
+/// flight, in every regime, loses energy to it.
+TEST(AerodynamicsTests, TurningIsDampedAboutBothAxes)
+{
+  const Vector omega {{0.3, -0.7, 1.1}};
+  const Vector origin {{50.0, 3.0, -4.0}};
+  const LocalFlow<double> there {rigid_body_flow(origin, omega, 12.0)};
+  expect_close(there.velocity,
+    add(origin, cross(omega, Vector {{12.0, 0.0, 0.0}})), 1.0e-14);
+  const Vector ahead {rigid_body_flow(origin, omega, 13.0).velocity};
+  expect_close(there.velocity_gradient, subtract(ahead, there.velocity),
+    1.0e-13);
+
+  const Body body {starship_like_body()};
+  const std::array<double, 5> stations {0.0, 12.0, 24.0, 37.0, 50.0};
+  const std::array<double, 5> radii {4.5, 4.5, 4.5, 4.5, 0.0};
+  for (const Regime& regime : regimes)
+  {
+    const Surroundings air {air_with_mean_free_path(regime.mean_free_path)};
+    const double speed {regime.mach * air.atmosphere.speed_of_sound};
+    for (const int axis : {1, 2})
+    {
+      Vector rate {{0.0, 0.0, 0.0}};
+      rate[axis] = 1.0e-3 * speed / 50.0;
+      // The origin moves so that station 20 flies straight ahead.
+      const Vector velocity {subtract(Vector {{speed, 0.0, 0.0}},
+        cross(rate, Vector {{20.0, 0.0, 0.0}}))};
+      Load total {Load::zero()};
+      for (const Strip& strip : strips_along_profile<double>(stations, radii))
+      {
+        total = total.add(body.strip_load(
+          strip, rigid_body_flow(velocity, rate, strip.station), air)
+          .about_origin(strip.station - 20.0));
+      }
+      EXPECT_LT(total.moment[axis] * rate[axis], 0.0) <<
+        regime.mach << " axis " << axis;
+    }
   }
 }
 
@@ -564,6 +724,94 @@ TEST(AerodynamicsTests, ConePressureFollowsExactConicalFlow)
     }
   }
   EXPECT_GT(compared, 30);
+}
+
+/// What (18) does outside the range of the formula: held at Mach 1.5 below it,
+/// fading out to Mach 0.8, and never above the stagnation pressure.
+TEST(AerodynamicsTests, ConePressureIsHeldWhereTheFormulaFails)
+{
+  const double sine {std::sin(0.2)};
+  const double held {windward_slope_pressure_coefficient(1.5, sine, 1.4)};
+  EXPECT_DOUBLE_EQ(windward_slope_pressure_coefficient(1.3, sine, 1.4), held);
+  EXPECT_NEAR(
+    windward_slope_pressure_coefficient(1.0, sine, 1.4), 0.5 * held, 1.0e-15);
+  EXPECT_EQ(windward_slope_pressure_coefficient(0.8, sine, 1.4), 0.0);
+  EXPECT_LT(windward_slope_pressure_coefficient(1.6, sine, 1.4), held);
+  // A wall across the stream, s = 1: 2 (1 + ...) is more than C_s.
+  EXPECT_DOUBLE_EQ(windward_slope_pressure_coefficient(3.0, 1.0, 1.4),
+    stagnation_pressure_coefficient(3.0, 1.4));
+}
+
+/// The flat-faced cylinder of NASA TM X-1658, Fig. 3, and of NACA RM L57F25:
+/// the axial force stays as it is up to about 30 degrees, and is 0.75 and 0.90
+/// of the stagnation pressure below and above the speed of sound.
+TEST(AerodynamicsTests, ABluntFaceKeepsItsLoadToThirtyDegrees)
+{
+  const auto face = [](const double mach, const double degrees)
+  {
+    return leading_face_pressure_coefficient(
+      mach, std::cos(degrees * pi / 180.0), 1.4) /
+      stagnation_pressure_coefficient(mach, 1.4);
+  };
+  for (const double degrees : {0.0, 15.0, 29.0})
+  {
+    EXPECT_NEAR(face(0.6, degrees), 0.75, 1.0e-15);
+    EXPECT_NEAR(face(2.86, degrees), 0.90, 1.0e-15);
+  }
+  EXPECT_NEAR(face(1.2, 0.0), 0.825, 1.0e-15);
+  EXPECT_NEAR(face(2.86, 60.0), 0.90 * 1.15 * 0.5, 1.0e-15);
+  EXPECT_NEAR(face(2.86, 90.0), 0.0, 1.0e-15);
+}
+
+/// Uniform pressure on a cone pushes on its base area, however the cone is cut:
+/// F_x = -q C_p pi r_b^2, once the friction is taken off.
+TEST(AerodynamicsTests, AConeHasThePressureOfItsSlope)
+{
+  const Body body {Body::create(3.0, 30.0, without_separation())};
+  const Surroundings air {air_with_mean_free_path(1.0e-7)};
+  for (const double mach : {1.6, 2.5})
+  {
+    const double speed {mach * air.atmosphere.speed_of_sound};
+    const Vector velocity {{speed, 0.0, 0.0}};
+    const std::array<double, 4> stations {20.0, 23.0, 27.0, 30.0};
+    const std::array<double, 4> radii {1.5, 1.05, 0.45, 0.0};
+    double drag {0.0};
+    for (const Strip& strip : strips_along_profile<double>(stations, radii))
+    {
+      const LocalFlow<double> flow {LocalFlow<double>::uniform(velocity)};
+      drag -= body.strip_load(strip, flow, air).force[0] -
+        body.strip_load(Strip::create(0.0, strip.length, strip.radius, 0.0),
+          flow, air).force[0];
+    }
+    const double coefficient {windward_slope_pressure_coefficient(
+      mach, 0.15 / std::hypot(1.0, 0.15), 1.4)};
+    EXPECT_NEAR(drag / (0.5 * air.atmosphere.density * speed * speed),
+      coefficient * pi * 2.25, 1.0e-12) << mach;
+  }
+}
+
+/// Broadside there is no axial stream: what is left along the axis is the
+/// pressure of the crossflow on the slope, q_W P r r' L with P at the Mach
+/// number of the whole stream. Straight ahead a cylinder has friction alone,
+/// on its whole wall, with the Reynolds number of the whole length.
+TEST(AerodynamicsTests, AxialForceHasTheRightStreamInEachTerm)
+{
+  const Body body {starship_like_body()};
+  const Surroundings air {air_with_mean_free_path(1.0e-7)};
+  const double speed {0.9 * air.atmosphere.speed_of_sound};
+  const double pressure {0.5 * air.atmosphere.density * speed * speed};
+  const double expected {pressure * -4.9 * 2.0 * 0.3 * 1.5};
+  EXPECT_NEAR(body.strip_load(Strip::create(0.0, 1.5, 2.0, 0.3),
+    LocalFlow<double>::uniform(Vector {{0.0, speed, 0.0}}), air).force[0],
+    expected, 1.0e-12 * std::abs(expected));
+
+  const double friction {pressure * 2.0 * pi * 2.0 * 1.5 *
+    skin_friction_coefficient(0.9,
+      air.atmosphere.density * speed * 50.0 / air.atmosphere.dynamic_viscosity,
+      400.0 / 220.0, 220.0)};
+  EXPECT_NEAR(body.strip_load(Strip::create(0.0, 1.5, 2.0, 0.0),
+    LocalFlow<double>::uniform(Vector {{speed, 0.0, 0.0}}), air).force[0],
+    -friction, 1.0e-12 * friction);
 }
 
 /// Blasius' equation f''' + f f'' / 2 = 0 from the wall outward with f'' = 1.
@@ -659,6 +907,37 @@ TEST(AerodynamicsTests, BroadsideDragIsThatOfAFiniteCylinder)
     2.0 / 3.0 * stagnation_pressure_coefficient(7.0, 1.4), 1.0e-12);
 }
 
+/// (23): slender-body flow to Mach 3, Newton's from Mach 5, and half of each at
+/// Mach 4, for the lateral force of a sloping strip.
+TEST(AerodynamicsTests, NewtonTakesOverBetweenMachThreeAndFive)
+{
+  const Body body {starship_like_body()};
+  const Surroundings air {air_with_mean_free_path(1.0e-7)};
+  const AtmosphereState<double>& a {air.atmosphere};
+  const Strip strip {Strip::create(0.0, 2.0, 3.0, -0.3)};
+  for (const auto& [mach, share] : {
+    std::pair {2.9, 0.0}, std::pair {4.0, 0.5}, std::pair {6.0, 1.0}})
+  {
+    const double speed {mach * a.speed_of_sound};
+    const Vector velocity {{0.8 * speed, -0.36 * speed, 0.48 * speed}};
+    const LocalFlow<double> flow {LocalFlow<double>::uniform(velocity)};
+    // The ends cost nothing from a crossflow Mach number of 0.8 on.
+    const double drag {body.coefficients().crossflow_drag(0.6 * mach, 1.0e8)};
+    const Vector slender {add(
+      potential_strip_force(
+        strip, flow, a.density, ward_factor(velocity[0], speed)),
+      crossflow_strip_force(strip, velocity, a.density, drag))};
+    const Vector newton {newtonian_strip_force(strip, velocity, a.density,
+      stagnation_pressure_coefficient(mach, 1.4))};
+    const Vector force {body.strip_load(strip, flow, air).force};
+    for (const int i : {1, 2})
+    {
+      const double expected {(1.0 - share) * slender[i] + share * newton[i]};
+      EXPECT_NEAR(force[i], expected, 1.0e-12 * std::abs(expected)) << mach;
+    }
+  }
+}
+
 //------------------------------------------------------------------------------
 // Free-molecular flow
 //------------------------------------------------------------------------------
@@ -719,6 +998,56 @@ TEST(AerodynamicsTests, FreeMolecularStripAgreesWithTestParticles)
     expect_close(load.moment, sum.moment, 6.0e-3 * norm(sum.force));
     EXPECT_GT(norm(load.moment), 0.1 * norm(load.force));
   }
+}
+
+/// Speed ratio from pressure and density alone, S^2 = V^2 / (2 p / rho); and a
+/// thin plate, (34), is a wall with a front and a back, (25).
+TEST(AerodynamicsTests, AThinPlateIsAWallWithTwoSides)
+{
+  const Surroundings air {air_with_mean_free_path(50.0)};
+  Draws draws {31};
+  for (int i {0}; i < 100; ++i)
+  {
+    const Vector velocity {
+      scale(draws.direction(), draws.between(0.0, 9000.0))};
+    const auto stream = MolecularStream<double>::create(velocity, air);
+    const double ratio {dot(velocity, velocity) * air.atmosphere.density /
+      (2.0 * air.atmosphere.pressure)};
+    EXPECT_NEAR(dot(stream.speed_ratio, stream.speed_ratio), ratio,
+      1.0e-13 * ratio);
+    EXPECT_NEAR(stream.wall_root * stream.wall_root, 400.0 / 220.0, 1.0e-14);
+    const Vector normal {draws.direction()};
+    const Vector sides {
+      add(stream.traction(normal), stream.traction(scale(normal, -1.0)))};
+    // Each side alone has the momentum of the gas at rest, p, to cancel.
+    expect_close(stream.plate_traction(normal), sides,
+      4.0e-14 * air.atmosphere.pressure * (1.0 + ratio));
+  }
+}
+
+/// The constants of (28) one at a time, with x = limit - log10(Kn): the weight
+/// is 1 at x = 0, exp(-factor) at x = 1, and at x = 2 the logarithm is larger
+/// by 2^exponent.
+TEST(AerodynamicsTests, TheBridgeHasTheConstantsOfItsSource)
+{
+  const auto normal = [](const double x)
+  {
+    return bridging_weights(std::pow(10.0, 1.3849 - x)).normal;
+  };
+  const auto axial = [](const double x)
+  {
+    return bridging_weights(std::pow(10.0, 1.2042 - x)).axial;
+  };
+  EXPECT_EQ(normal(-1.0e-6), 1.0);
+  EXPECT_EQ(axial(-1.0e-6), 1.0);
+  EXPECT_LT(normal(1.0e-3), 1.0);
+  EXPECT_LT(axial(1.0e-3), 1.0);
+  EXPECT_NEAR(-std::log(normal(1.0)), 0.2998, 1.0e-13);
+  EXPECT_NEAR(-std::log(axial(1.0)), 0.2262, 1.0e-13);
+  EXPECT_NEAR(std::log2(std::log(normal(2.0)) / std::log(normal(1.0))),
+    1.7128, 1.0e-12);
+  EXPECT_NEAR(std::log2(std::log(axial(2.0)) / std::log(axial(1.0))),
+    1.8410, 1.0e-12);
 }
 
 /// The two sides of a plate at rest, colder than the gas, are pushed alike; a
@@ -821,6 +1150,56 @@ TEST(AerodynamicsTests, TheBridgeIsAConvexMixture)
     }
   }
   EXPECT_EQ(previous, 1.0);
+}
+
+/// (29) term by term, half way into rarefied flow, Kn on the diameter: B_A
+/// belongs to the force along the axis of a strip or a face and in the plane of
+/// a flap, B_N to the rest. The dense part comes from the same air with a mean
+/// free path of nothing, so that no other branch is asked twice.
+TEST(AerodynamicsTests, EachForceHasItsShareOfTheBridge)
+{
+  const Body body {starship_like_body()};
+  const Surroundings air {air_with_mean_free_path(9.0 * 0.3)};
+  Surroundings dense {air};
+  dense.atmosphere.mean_free_path = 0.0;
+  const BridgingWeights<double> share {bridging_weights(0.3)};
+  ASSERT_GT(share.axial - share.normal, 0.05);
+  const Vector velocity {{5000.0, 1500.0, 4000.0}};
+  const auto stream = MolecularStream<double>::create(velocity, air);
+  const auto mix = [&](const Vector& a, const Vector& b, const Vector& result)
+  {
+    const double size {1.0e-12 * (norm(a) + norm(b))};
+    EXPECT_NEAR(result[0],
+      (1.0 - share.axial) * a[0] + share.axial * b[0], size);
+    for (const int i : {1, 2})
+    {
+      EXPECT_NEAR(result[i],
+        (1.0 - share.normal) * a[i] + share.normal * b[i], size);
+    }
+  };
+  const Strip strip {Strip::create(0.0, 2.0, 3.0, -0.4)};
+  const LocalFlow<double> flow {LocalFlow<double>::uniform(velocity)};
+  mix(body.strip_load(strip, flow, dense).force, stream.strip_load(strip).force,
+    body.strip_load(strip, flow, air).force);
+  const auto face = EndFace<double>::create(0.0, 2.0, Facing::Forward);
+  const auto none = EngineExhaust<double>::none();
+  mix(body.end_face_load(face, velocity, none, dense).force,
+    scale(stream.traction(Vector {{1.0, 0.0, 0.0}}), face.area()),
+    body.end_face_load(face, velocity, none, air).force);
+
+  // The flap lies in the plane of y and z, so that its normal is x.
+  const auto flap = FlapSurface<double>::create(6.0, 2.0, 3.0, 1.0,
+    Vector {{0.0, 0.0, 0.0}}, Vector {{0.0, 1.0, 0.0}},
+    Vector {{0.0, 0.0, 1.0}});
+  const Vector a {body.flap_load(flap, 0.0, velocity, dense).load.force};
+  const Vector b {
+    scale(stream.plate_traction(Vector {{1.0, 0.0, 0.0}}), 6.0)};
+  const Vector both {body.flap_load(flap, 0.0, velocity, air).load.force};
+  const double size {1.0e-12 * (norm(a) + norm(b))};
+  EXPECT_NEAR(
+    both[0], (1.0 - share.normal) * a[0] + share.normal * b[0], size);
+  EXPECT_NEAR(both[1], share.axial * b[1], size);
+  EXPECT_NEAR(both[2], share.axial * b[2], size);
 }
 
 //------------------------------------------------------------------------------
@@ -1143,6 +1522,68 @@ TEST(AerodynamicsTests, SlowPlatesFollowTheFreeStreamline)
     EXPECT_LT(load.load.force[2], 0.0);
     const double distance {load.load.moment[1] / -load.load.force[2]};
     EXPECT_NEAR(distance, 2.0 - 2.0 * place, 2.0e-5) << alpha;
+  }
+}
+
+/// The limits of (32): Ackeret's slope 4 / sqrt(M^2 - 1) for a fast plate at a
+/// small angle, Newton's C_s sin^2 at any other, and never more than stagnation
+/// pressure in front of a vacuum.
+TEST(AerodynamicsTests, FastPlatesFollowLinearTheoryAndNewton)
+{
+  for (const double gamma : {1.29, 1.4})
+  {
+    const double stagnation {stagnation_pressure_coefficient(1.0e5, gamma)};
+    // kappa_p holds C_s of air, so the slope is 4 / M in air and 2 % more in
+    // carbon dioxide, whose C_s is as much larger.
+    const double mach {1000.0};
+    const double sine {1.0e-9};
+    const double slope {
+      plate_normal_force_coefficient(mach, sine, 1.0, gamma) / sine};
+    EXPECT_NEAR(slope * std::sqrt(mach * mach - 1.0),
+      4.0 * stagnation / stagnation_pressure_coefficient(1.0e5, 1.4),
+      1.0e-4) << gamma;
+    for (const double sine : {0.1, 0.5, 1.0})
+    {
+      EXPECT_NEAR(plate_normal_force_coefficient(1.0e5, sine, 1.0, gamma),
+        stagnation * sine * sine, 1.0e-4) << gamma << " " << sine;
+    }
+    EXPECT_DOUBLE_EQ(plate_normal_force_coefficient(2.0, 1.0, 1.9, gamma),
+      stagnation_pressure_coefficient(2.0, gamma) + 2.0 / (gamma * 4.0));
+  }
+}
+
+/// A rectangle does not know on which edge it is hinged. The same plate with
+/// chord and span exchanged, hinged on the edge next to the first, has the same
+/// load about the same point.
+TEST(AerodynamicsTests, ChordAndSpanAreTheSameToTheAir)
+{
+  const Body body {starship_like_body()};
+  Draws draws {37};
+  for (const Regime& regime : regimes)
+  {
+    const Surroundings air {air_with_mean_free_path(regime.mean_free_path)};
+    const double speed {regime.mach * air.atmosphere.speed_of_sound};
+    const double size {40.0 *
+      (air.atmosphere.density * speed * speed + air.atmosphere.pressure)};
+    for (int i {0}; i < 20; ++i)
+    {
+      const Vector velocity {scale(draws.direction(), speed)};
+      const Vector hinge {scale(draws.direction(), 3.0)};
+      const Vector axis {draws.direction()};
+      const Vector raw {cross(axis, draws.direction())};
+      const Vector edge {scale(raw, 1.0 / norm(raw))};
+      // Centroid 1 from the first hinge and 2.5 from the second.
+      const Vector next {
+        add_scaled(add_scaled(hinge, 1.0, edge), 2.5, axis)};
+      const Load one {body.flap_load(FlapSurface<double>::create(
+        10.0, 2.0, 5.0, 1.0, hinge, axis, edge), 0.0, velocity, air).load};
+      const Load other {body.flap_load(FlapSurface<double>::create(
+        10.0, 5.0, 2.0, 2.5, next, edge, scale(axis, -1.0)),
+        0.0, velocity, air).load};
+      expect_close(one.force, other.force, 2.0e-14 * size);
+      expect_close(one.about(hinge).moment, other.about(next).moment,
+        1.0e-13 * size);
+    }
   }
 }
 

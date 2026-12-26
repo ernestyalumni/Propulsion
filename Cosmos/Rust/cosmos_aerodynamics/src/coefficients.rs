@@ -235,6 +235,21 @@ mod tests
     assert_eq!(single.low_speed_end_factor.value(10.0_f32.ln()), 0.68);
   }
 
+  /// Fig. 18 (p. 11) of NTRS 20110013520, as in the table of the note: the peak
+  /// near Mach 1.1 is gone at 1.3, and the rest falls slowly.
+  #[test]
+  fn a_grid_fin_chokes_near_the_speed_of_sound()
+  {
+    let table = published();
+    for (mach, expected) in [
+      (0.5, 0.353), (0.9, 0.61), (1.1, 0.74), (1.2, 0.643), (1.3, 0.546),
+      (1.45, 0.546), (1.8, 0.475), (2.0, 0.437), (4.0, 0.406)]
+    {
+      let value = table.grid_fin_axial.value(mach);
+      assert!((value - expected).abs() < 1.0e-14, "Mach {mach}: {value}");
+    }
+  }
+
   #[test]
   fn the_boundary_layer_matters_only_at_low_crossflow_mach_number()
   {

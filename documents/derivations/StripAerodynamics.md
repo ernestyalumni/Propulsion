@@ -492,7 +492,8 @@ centre. Normalized to 1 at 90°,
   1 − w = (1 + κ_pB²)^{−1/2}, B² = M⁴/(1 + M²), κ_p = 0.67404.
 
 κ_p is not fitted. At large M the slope at s = 0 must be the 4/M of linear theory:
-C_s(1 − w)(4 + π)/4 = 4/M gives κ_p = [(4 + π)1.839371/16]². B² falls as M⁴ below Mach
+C_s(1 − w)(4 + π)/4 = 4/M gives κ_p = [(4 + π)1.839371/16]². That is C_s of air; in
+CO₂, γ = 1.29, the slope comes out 2 % above 4/M. B² falls as M⁴ below Mach
 1, so the subsonic law is g(s). The bound is stagnation pressure on one side and
 vacuum on the other. F sets the level at 90°:
 

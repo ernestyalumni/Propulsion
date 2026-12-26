@@ -192,6 +192,43 @@ mod tests
     }
   }
 
+  /// `sigma = 2 pi^5 k^4 / (15 h^3 c^2)` from the constants that define the SI.
+  #[test]
+  fn the_radiation_constant_follows_from_the_si()
+  {
+    let (k, h, c): (f64, f64, f64) =
+      (1.380_649e-23, 6.626_070_15e-34, 299_792_458.0);
+    let sigma = 2.0 * core::f64::consts::PI.powi(5) * k.powi(4)
+      / (15.0 * h.powi(3) * c * c);
+    assert!((STEFAN_BOLTZMANN_CONSTANT / sigma - 1.0).abs() < 1.0e-10);
+  }
+
+  /// The heat capacity belongs to the gas: `c_p T = a^2 / (gamma - 1)`. A wall
+  /// at rest takes `K sqrt(p / r) c_p (T - T_w)`.
+  #[test]
+  fn a_heavy_gas_has_a_small_heat_capacity()
+  {
+    // carbon dioxide on Mars
+    let (gamma, molar_mass, temperature) = (1.29, 0.044_01, 210.0);
+    let sound_squared =
+      gamma * MOLAR_GAS_CONSTANT * temperature / molar_mass;
+    let pressure = 600.0;
+    let gas = AtmosphereState {
+      temperature, pressure, molar_mass,
+      density: gamma * pressure / sound_squared,
+      heat_capacity_ratio: gamma,
+      speed_of_sound: sound_squared.sqrt(),
+      dynamic_viscosity: 1.1e-5,
+      mean_free_path: 6.0e-6,
+    };
+    let nose = StagnationPoint::new(
+      CARBON_DIOXIDE_HEATING_COEFFICIENT, 2.0, 0.85).unwrap();
+    let expected = 0.1210 * (pressure / 101_325.0 / 2.0).sqrt()
+      * sound_squared / (gamma - 1.0) * (1.0 - 300.0 / temperature);
+    let flux = nose.heat_flux(&gas, 0.0, 300.0);
+    assert!((flux / expected - 1.0).abs() < 1.0e-12, "{flux} {expected}");
+  }
+
   #[test]
   fn the_wall_radiates_what_it_receives()
   {
