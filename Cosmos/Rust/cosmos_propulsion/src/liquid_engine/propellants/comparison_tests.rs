@@ -456,6 +456,39 @@ fn an_enthalpy_inside_a_jump_is_refused()
   assert!(refused > 40, "{refused}");
 }
 
+/// Next to the critical point c_p is up to 1e5 R, so that rounding shows in the
+/// enthalpy of a temperature. A state that exists is found all the same.
+#[test]
+fn an_enthalpy_next_to_the_critical_point_is_found()
+{
+  fn check<R: ResidualHelmholtz<f64>>(
+    fluid: &HelmholtzFluid<f64, R>, pressure_ratio: f64)
+  {
+    let critical = fluid.residual().critical_temperature();
+    let pressure = pressure_ratio * fluid.residual().critical_pressure();
+    for distance in [-1.0e-3, -1.0e-5, -1.0e-6, 0.0, 1.0e-6, 1.0e-5, 1.0e-3]
+    {
+      let state = fluid.state(critical * (1.0 + distance), pressure).unwrap();
+      for found in [
+        fluid.state_at_enthalpy(state.specific_enthalpy, pressure).unwrap(),
+        fluid.state_at_entropy(state.specific_entropy, pressure).unwrap(),
+      ]
+      {
+        assert!((found.temperature() / state.temperature - 1.0).abs()
+          < 1.0e-10);
+        assert!(relative(found.density(), state.density).abs() < 1.0e-4);
+      }
+    }
+  }
+  // above the window in which the equation of oxygen still jumps
+  check(&oxygen().unwrap(), 1.001);
+  check(&methane().unwrap(), 1.0 + 1.0e-7);
+  check(&parahydrogen().unwrap(), 1.0 + 1.0e-7);
+  check(&cubic_oxygen().unwrap(), 1.0 + 1.0e-7);
+  check(&cubic_methane().unwrap(), 1.0 + 1.0e-7);
+  check(&cubic_parahydrogen().unwrap(), 1.0 + 1.0e-7);
+}
+
 #[test]
 fn single_precision_keeps_five_digits()
 {

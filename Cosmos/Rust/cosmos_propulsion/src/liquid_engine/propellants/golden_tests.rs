@@ -10,12 +10,12 @@
 //! - a density carries that error times R T / (dp/drho), and the heat capacity
 //!   and the speed of sound, which vary fastest at the critical point, about as
 //!   much again times (1 - T/T_c)^-1;
-//! - at the critical point itself p - p_c grows as the third power of the density
-//!   difference, so that rounding leaves the density open by the cube root of
-//!   the machine epsilon, 6e-6, times a factor of the order of one. Heat
-//!   capacity, speed of sound and conductivity mean nothing there;
-//! - a temperature found from h or s is within 1e-12 of the highest one, 1e-9 K,
-//!   and the other properties of that state follow it.
+//! - at the critical point itself p - p_c grows as the third power of the
+//!   density difference, so that rounding leaves the density open by the cube
+//!   root of the machine epsilon, 6e-6, times a factor of the order of one.
+//!   Heat capacity, speed of sound and conductivity mean nothing there;
+//! - a temperature found from h or s is within 1e-12 of the highest one, 1e-9
+//!   K, and the other properties of that state follow it.
 //!
 //! Enthalpies are compared over c_p T and entropies over c_p, since both can
 //! vanish. The tolerances are 14 to 100 times the largest difference seen,
@@ -277,15 +277,18 @@ fn states_match_cpp()
       with_fluid!(name, compute_state, temperature, pressure)
     };
     let place = format!("{name} {temperature} K {pressure} Pa");
-    assert_eq!(outcome, row.names[1], "{place}");
     let golden = &row.numbers[2..];
     let ratio = temperature / critical_temperature_of(name);
     if ratio == 1.0 && row.numbers[1] == critical_pressure_of(name)
     {
-      assert!((found[0] / golden[0] - 1.0).abs() < 1.0e-4, "{place}");
+      // The slope of the pressure is zero here, and rounding decides whether it
+      // is positive and the state accepted.
+      assert!(outcome == "NearCriticalPoint"
+        || (found[0] / golden[0] - 1.0).abs() < 1.0e-4, "{place}");
       critical_points += 1;
       continue;
     }
+    assert_eq!(outcome, row.names[1], "{place}");
     let heat_capacity = golden[5];
     let tolerance = state_tolerance(ratio);
     let worst =

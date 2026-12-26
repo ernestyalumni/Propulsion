@@ -579,5 +579,11 @@ mod tests
     assert!(refused(|c| c.vapor_pressure[1] = -1.0));
     assert!(refused(|c| c.limits.lowest_temperature = 560.0));
     assert!(refused(|c| c.limits.highest_pressure = f64::NAN));
+    // B(T) = 1e4 (T - 370 K)^2 is positive at both ends and zero between them
+    let mut constants = good;
+    constants.tait_pressure = [1.0e4 * 370.0 * 370.0, -2.0e4 * 370.0, 1.0e4];
+    assert!(matches!(
+      CompressedLiquid::new(constants),
+      Err(PropellantError::InvalidConstant { name: "Tait pressure", .. })));
   }
 }

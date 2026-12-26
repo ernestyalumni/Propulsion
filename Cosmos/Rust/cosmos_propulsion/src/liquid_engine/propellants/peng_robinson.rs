@@ -468,6 +468,17 @@ mod tests
   }
 
   #[test]
+  fn the_attraction_weakens_by_the_acentric_factor()
+  {
+    // Section 4.2 by hand at w = 0.5 and T = T_c / 4, where the bracket is
+    // 1 + m / 2: m = 0.37464 + 0.77113 - 0.06748 = 1.07829
+    let fluid = PengRobinson::new(200.0, 4.0e6, 0.5, 0.0).unwrap();
+    let ratio: f64 =
+      fluid.attraction(50.0).value / fluid.attraction(200.0).value;
+    assert!((ratio - (1.0 + 0.5 * 1.078_29_f64).powi(2)).abs() < 1.0e-12);
+  }
+
+  #[test]
   fn the_acentric_factor_returns_from_the_vapor_pressure()
   {
     // The definition of the acentric factor. The function m(w) was fitted to

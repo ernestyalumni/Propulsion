@@ -642,6 +642,28 @@ mod tests
   }
 
   #[test]
+  fn methane_conductivity_agrees_with_another_copy_of_the_paper()
+  {
+    // CoolProp 8.1.0, AbstractState("HEOS", "Methane"), conductivity() at a
+    // temperature in K and a density in mol/m^3. The critical enhancement,
+    // for which it has another viscosity, is below 0.4 percent here.
+    let fluid = methane().unwrap();
+    for (temperature, density, conductivity) in [
+      (100.0, 28_000.0, 0.213_347_611_3),
+      (150.0, 23_000.0, 0.138_380_730_4),
+      (150.0, 300.0, 0.016_327_794_69),
+      (300.0, 100.0, 0.034_492_032_16),
+      (600.0, 5_000.0, 0.099_259_179_88),
+      (800.0, 3_000.0, 0.138_385_746_3),
+    ]
+    {
+      assert_close(
+        at_density(&fluid, temperature, density).thermal_conductivity,
+        conductivity, 6.0e-5);
+    }
+  }
+
+  #[test]
   fn hot_dilute_methane_agrees_with_kinetic_theory()
   {
     // Cantera 3.2.0, gri30.yaml, multicomponent transport, pure CH4 at 101 325
