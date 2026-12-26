@@ -1,5 +1,6 @@
 //! Complete flights.
 
+pub mod booster_return;
 pub mod earth_ascent;
 pub mod mars_ascent;
 pub mod mars_entry;

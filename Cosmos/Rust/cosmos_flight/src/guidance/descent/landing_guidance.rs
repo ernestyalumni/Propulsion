@@ -152,6 +152,13 @@ pub struct LandingGuidance<T: RealField>
   /// rad, the angle between nose and demanded thrust at which the turn at the
   /// beginning of the burn is over.
   pub alignment_angle: T,
+  /// s, the same as `least_time_to_go` for the horizontal part alone, and not
+  /// below it: the gains on the horizontal position and velocity stop growing
+  /// when the time to go falls to this. Thrust is turned by turning the body,
+  /// so `sqrt(12)` over this time must stay well below the bandwidth of the
+  /// attitude loop; the vertical part goes through the throttle and may be
+  /// quicker. Section 8.8.
+  pub least_sideways_time: T,
 }
 
 impl<T: RealField> LandingGuidance<T>
@@ -178,7 +185,22 @@ impl<T: RealField> LandingGuidance<T>
       alignment_angle: within(
         positive(alignment_angle, "alignment_angle")?, T::zero(), T::pi(),
         "alignment_angle")?,
+      least_sideways_time: least_time_to_go,
     })
+  }
+
+  /// The same law with horizontal gains that stop growing `time` s before the
+  /// target, for a body that turns more slowly than the throttle answers.
+  /// `time` must be finite and not below `least_time_to_go`.
+  pub fn with_least_sideways_time(
+    self,
+    time: T) -> Result<Self, DescentError<T>>
+  {
+    if !(time >= self.least_time_to_go && time.is_finite())
+    {
+      return Err(DescentError::OutOfRange("least_sideways_time"));
+    }
+    Ok(Self { least_sideways_time: time, ..self })
   }
 }
 
@@ -429,7 +451,8 @@ impl<T: RealField> LandingGuidance<T>
       {
         let aim = self.reachable_aim(
           &to_site, &horizontal(velocity),
-          stop.deceleration - dot(&relative.gravity, up), greatest, stop.time);
+          stop.deceleration - dot(&relative.gravity, up), greatest,
+          stop.time.maximum(self.least_sideways_time));
         subtract(&aim, &to_site)
       }
       else
@@ -458,7 +481,10 @@ impl<T: RealField> LandingGuidance<T>
       (stop.deceleration, stop.time)
     };
     let mut demand = add_scaled(
-      &sideways_demand(&to_aim, &horizontal(velocity), time), climb, up);
+      &sideways_demand(
+        &to_aim, &horizontal(velocity),
+        time.maximum(self.least_sideways_time)),
+      climb, up);
     demand = subtract(&demand, &relative.gravity);
 
     // Equation (8.16).
