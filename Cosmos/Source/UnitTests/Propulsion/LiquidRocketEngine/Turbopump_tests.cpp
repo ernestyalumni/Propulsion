@@ -390,8 +390,13 @@ TEST(TurbopumpSuctionTests, ABoilingInletAllowsNoSpeed)
     cavitation_limited_speed(
       net_positive_suction_head(1.0e5, 1.1e5, 1141.0), 0.1, 16.0),
     0.0);
-  // The speed goes to zero with the head, so the clamp is no jump.
+  // The speed goes to zero with the head, so the clamp is no jump: a head 256
+  // times smaller allows a speed 256^(3/4) = 64 times smaller.
   EXPECT_LT(cavitation_limited_speed(1.0e-12, 0.1, 16.0), 1.0e-6);
+  EXPECT_RELATIVE(
+    64.0 * cavitation_limited_speed(0.05, 0.1, 16.0),
+    cavitation_limited_speed(12.8, 0.1, 16.0),
+    1.0e-14);
 }
 
 TEST(TurbopumpSuctionTests, AnInducerThatCannotBeIsRefused)
@@ -561,8 +566,11 @@ TEST(TurbopumpImpellerTests, AnImpellerThatCannotBeIsRefused)
   {
     EXPECT_THROW(slip_factor(12, 1.0, ratio), std::invalid_argument);
   }
-  // One radial blade: the correlation leaves no grip at all.
+  // One radial blade: the correlation leaves no grip at all. An inclined one
+  // has some.
   EXPECT_THROW(slip_factor(1, pi / 2.0, 0.0), std::invalid_argument);
+  EXPECT_RELATIVE(slip_factor(1, pi / 6.0, 0.0), 1.0 - 1.0 / std::sqrt(2.0),
+    1.0e-14);
   for (const double bad : {0.0, -1.0, nan_value, infinity})
   {
     EXPECT_THROW(
@@ -693,6 +701,94 @@ TEST(TurbopumpPumpTests, AClosedValvePassesNothing)
   }
 }
 
+/// A pump whose head rises with flow delivers a finite flow as soon as its
+/// check valve opens: here the head is 2 + q/2 - 3 q^2/2, which is 2 again at
+/// q = 1/3. When the pressures are equal the valve still holds.
+TEST(TurbopumpPumpTests, ACheckValveOpensOntoAFiniteFlow)
+{
+  const Pump<double> pump {
+    fuel_pump, PumpCharacteristic<double>{2.0, -2.5, 1.2}};
+  const double design_rise {
+    pressure_rise_from_head(fuel_pump.head, fuel_density)};
+  const auto flow_against = [&](const double static_pressure_rise)
+  {
+    return pump.flow_through(
+      fuel_pump.speed, {fuel_density, static_pressure_rise, 0.0});
+  };
+  EXPECT_EQ(flow_against(2.0 * design_rise), 0.0);
+  const double nearly {2.0 * design_rise * (1.0 - 1.0e-10)};
+  const double flow {flow_against(nearly)};
+  EXPECT_RELATIVE(flow, fuel_pump.volumetric_flow / 3.0, 2.0e-9);
+  EXPECT_RELATIVE(
+    pump.state(fuel_pump.speed, flow, fuel_density).pressure_rise,
+    nearly,
+    1.0e-14);
+}
+
+/// Below its peak the head rises with flow, which a feed system cannot hold.
+TEST(TurbopumpPumpTests, TheHeadPeaksWhereTheShapeSays)
+{
+  int humps {0};
+  for (const PumpCharacteristic<double>& shape : pump_shapes())
+  {
+    const auto head = [&](const double flow_ratio)
+    {
+      return shape.head_ratio(1.0, flow_ratio);
+    };
+    const double peak {shape.peak_head_flow_ratio()};
+    if (head(0.01) > head(0.0))
+    {
+      EXPECT_NEAR(peak, location_of_peak(head, 0.0, 2.0), 1.0e-7);
+      ++humps;
+    }
+    else
+    {
+      EXPECT_EQ(peak, 0.0);
+    }
+  }
+  EXPECT_EQ(humps, 3);
+}
+
+/// Liquid that comes back through the pump keeps the affinity laws. It brakes
+/// the rotor, at rest with the torque that the same flow forward has on it.
+TEST(TurbopumpPumpTests, FlowInReverseBrakesTheRotor)
+{
+  for (const PumpCharacteristic<double>& shape : pump_shapes())
+  {
+    const Pump<double> pump {fuel_pump, shape};
+    const PumpState<double> base {pump.state(2000.0, -0.015, fuel_density)};
+    const PumpState<double> twice {pump.state(4000.0, -0.03, fuel_density)};
+    EXPECT_RELATIVE(twice.head, 4.0 * base.head, 1.0e-14);
+    EXPECT_RELATIVE(twice.torque, 4.0 * base.torque, 1.0e-14);
+    const PumpState<double> shut {pump.state(2000.0, 0.0, fuel_density)};
+    EXPECT_GT(base.head, shut.head);
+    EXPECT_GE(base.torque, shut.torque);
+    for (const double flow : {0.01, 0.07})
+    {
+      EXPECT_RELATIVE(
+        pump.state(0.0, -flow, fuel_density).torque,
+        std::abs(pump.state(0.0, flow, fuel_density).torque),
+        1.0e-14);
+    }
+  }
+}
+
+/// Useful power over spent power has no meaning when the liquid gains nothing.
+TEST(TurbopumpPumpTests, APumpThatDoesNotPumpHasNoEfficiency)
+{
+  for (const PumpCharacteristic<double>& shape : pump_shapes())
+  {
+    const Pump<double> pump {fuel_pump, shape};
+    // Backward, shut, and so fast through the pump that the head is negative.
+    for (const double flow : {-0.01, 0.0, 0.2})
+    {
+      const PumpState<double> state {pump.state(3000.0, flow, fuel_density)};
+      EXPECT_LE(state.hydraulic_power, 0.0);
+      EXPECT_FALSE(state.efficiency().has_value());
+    }
+  }
+}
+
 /// The pump at rest is an orifice, and it is the limit of a pump that hardly
 /// turns. Nothing is 0/0.
 TEST(TurbopumpPumpTests, RestIsTheLimitOfSlowRotation)
@@ -803,8 +899,10 @@ TEST(TurbopumpPumpTests, APerfectPumpCanBeBuilt)
       shutoff_head,
       random.between(-4.0, 0.999 - shutoff_head),
       random.between(0.0, 2.5)};
-    EXPECT_GE(shape.minimum_dissipation(1.0), 0.0);
     EXPECT_LE(shape.minimum_dissipation(1.0), 1.0e-28);
+    PumpDesignPoint<double> perfect {fuel_pump};
+    perfect.efficiency = 1.0;
+    EXPECT_NO_THROW((Pump<double>{perfect, shape}));
   }
 }
 
@@ -932,6 +1030,7 @@ TEST(TurbopumpPumpTests, APumpThatCannotBeIsRefused)
   EXPECT_THROW(
     (Pump<double>{point, PumpCharacteristic<double>::generic_centrifugal()}),
     std::invalid_argument);
+  EXPECT_NO_THROW((PumpCharacteristic<double>{1.3, -0.9, 0.0}));
   for (const double torque : {-0.01, nan_value, infinity})
   {
     EXPECT_THROW(
@@ -1060,6 +1159,27 @@ TEST(TurbopumpTurbineStageTests, TheEnergyOfTheGasIsSpentExactlyOnce)
     }
   }
   EXPECT_GT(turned_away, 1000);
+}
+
+/// Gas and blades that are both k times as fast make a triangle k times as
+/// large, also when a part of the drop is left for the blades.
+TEST(TurbopumpTurbineStageTests, TheTriangleGrowsWithTheVelocities)
+{
+  RandomNumbers random {29};
+  for (int i {0}; i < 200; ++i)
+  {
+    const TurbineStage<double> stage {random_stage(random, 135.0)};
+    const double nu {random.between(0.0, 1.2)};
+    const double unit {stage.torque_coefficient(nu)};
+    for (const double spouting_velocity : {0.5, 1700.0})
+    {
+      EXPECT_NEAR(
+        stage.tangential_velocity_change(
+          spouting_velocity, nu * spouting_velocity),
+        spouting_velocity * unit,
+        1.0e-14 * spouting_velocity);
+    }
+  }
 }
 
 /// Torque falls with speed all the way, through zero at the runaway ratio, and
@@ -1420,6 +1540,15 @@ TEST(TurbopumpTurbineTests, DesignQuestionsLeadBackToTheirAnswers)
       EXPECT_RELATIVE(state.mass_flow, mass_flow, 1.0e-14);
       EXPECT_RELATIVE(state.efficiency, efficiency, 1.0e-13);
       EXPECT_RELATIVE(
+        turbine_power(
+          hydrogen,
+          mass_flow,
+          supply.inlet_temperature,
+          supply.pressure_ratio(),
+          efficiency),
+        state.power,
+        1.0e-13);
+      EXPECT_RELATIVE(
         turbine_pressure_ratio(
           hydrogen,
           mass_flow,
@@ -1481,6 +1610,7 @@ TEST(TurbopumpTurbineTests, ATurbineThatCannotBeIsRefused)
       shaft_work_fraction(stage, 1, 0.3, bad), std::invalid_argument);
   }
   EXPECT_THROW((WorkingGas<double>{4124.0, 1.0}), std::invalid_argument);
+  EXPECT_NO_THROW((WorkingGas<double>{4124.0, 1.001}));
   EXPECT_THROW(
     (Turbine<double>{hydrogen, stage, 0, 0.1, 1.0e-3, 0.9}),
     std::invalid_argument);
@@ -1491,6 +1621,12 @@ TEST(TurbopumpTurbineTests, ATurbineThatCannotBeIsRefused)
     turbine_nozzle_area(hydrogen, stage, 0, 1.0, expander_supply),
     std::invalid_argument);
   EXPECT_THROW(shaft_work_fraction(stage, 0, 0.3, 0.5), std::invalid_argument);
+  // What the triangles give and no more.
+  const double diagram {stage.diagram_efficiency(0.3)};
+  EXPECT_EQ(shaft_work_fraction(stage, 1, 0.3, diagram), 1.0);
+  EXPECT_THROW(
+    shaft_work_fraction(stage, 1, 0.3, 1.001 * diagram),
+    std::invalid_argument);
   // More than the triangles give, and beyond runaway.
   EXPECT_THROW(shaft_work_fraction(stage, 1, 0.1, 0.9), std::invalid_argument);
   EXPECT_THROW(shaft_work_fraction(stage, 1, 1.5, 0.5), std::invalid_argument);
@@ -1498,6 +1634,7 @@ TEST(TurbopumpTurbineTests, ATurbineThatCannotBeIsRefused)
   const double everything {hydrogen.specific_heat() * 300.0};
   EXPECT_NO_THROW(
     turbine_pressure_ratio(hydrogen, 1.0, 300.0, 0.999 * everything, 1.0));
+  EXPECT_EQ(turbine_pressure_ratio(hydrogen, 1.0, 300.0, 0.0, 1.0), 1.0);
   for (const double power : {everything, -1.0, nan_value})
   {
     EXPECT_THROW(
@@ -1636,6 +1773,7 @@ TEST(TurbopumpRotorTests, ThePowerOfTheTurbineIsAccountedFor)
       EXPECT_EQ(error > 0.0, share < 1.0);
     }
   }
+  EXPECT_EQ(power_balance_error(0.5, 0.375).value(), 0.25);
   EXPECT_FALSE(power_balance_error(0.0, 10.0).has_value());
   EXPECT_FALSE(power_balance_error(-5.0, 10.0).has_value());
   EXPECT_FALSE(power_balance_error(nan_value, 10.0).has_value());
@@ -1820,6 +1958,12 @@ TEST(TurbopumpRotorTests, AShaftThatHasNoSteadySpeedIsRefused)
   EXPECT_THROW(steady_speed(constant(-1.0), 1.0), std::invalid_argument);
   EXPECT_THROW(steady_speed(constant(nan_value), 1.0), std::invalid_argument);
   EXPECT_THROW(steady_speed(constant(1.0), 1.0), std::invalid_argument);
+  // Balanced at rest: it does not start, though it would run at 50 rad/s. The
+  // least torque at rest does start it.
+  EXPECT_THROW(
+    steady_speed([](const double w) { return w * (50.0 - w); }, 1.0),
+    std::invalid_argument);
+  EXPECT_EQ(steady_speed([](const double w) { return 0.5 - w; }, 1.0), 0.5);
   // A bound that is no bound is replaced, and one far too low is doubled.
   const auto falling = [](const double speed) { return 5000.0 - speed; };
   for (const double bound :

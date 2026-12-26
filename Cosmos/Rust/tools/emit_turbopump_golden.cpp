@@ -220,6 +220,13 @@ void emit_efficiency_functions()
 
 void emit_power_functions()
 {
+  const PumpCharacteristic<double> generic {
+    PumpCharacteristic<double>::generic_centrifugal()};
+  function_row(
+    "generic_shutoff_head_ratio", {}, generic.shutoff_head_ratio());
+  function_row("generic_head_slope", {}, generic.head_slope());
+  function_row(
+    "generic_shutoff_torque_ratio", {}, generic.shutoff_torque_ratio());
   function_row(
     "pump_shaft_power",
     {3.6, 4657958.0, 71.0, 0.8},

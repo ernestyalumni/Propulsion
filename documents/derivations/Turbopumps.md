@@ -901,7 +901,7 @@ through q = 0. Dissipation is non-negative over speeds and flows of both signs; 
 minimum agrees with a search over q = tan θ that uses t/η_d − hq directly; shapes that create
 energy are rejected, and a perfect pump is not. `flow_through` satisfies the line, and flow
 passes a stopped pump. The generic numbers against Fig. 4.1.9, also reversed, and against the
-measured H-1 efficiency within 0.035.
+measured H-1 efficiency within 0.035; the H-1 head needs its own a and s, within 0.015.
 
 *Temperature.* CoolProp enthalpies at 1 MPa. The enthalpy balance at constant properties.
 
@@ -931,7 +931,11 @@ pressures down to its own. A small pressure ratio makes a water wheel. Separate 
 real temperatures give the reheat of §8. A run-up takes ∫J dω/N. A geared pump equals a
 direct one of scaled speed, and two half pumps equal one. A NaN in any input stays visible.
 
-*Between the languages.* Golden vectors from C++, read by Rust.
+*Between the languages.* Six golden tables from C++, read by Rust: every function, and
+impellers, pumps, stages, turbines and shafts of two geared pumps with their steady speed,
+drawn at random over the legal domain. The tolerance is 2·10⁻¹⁴ of the size of the terms that a
+value is the sum of. It allows for another mathematical library: errors of two units in the
+last place on every `pow`, `exp` and trigonometric call moved no value by more than 6·10⁻¹⁵.
 
 *Books, as extra checks.* Humble §8.7.2, pump and turbine; Sutton Problem 10-4 and Table 11-3.
 

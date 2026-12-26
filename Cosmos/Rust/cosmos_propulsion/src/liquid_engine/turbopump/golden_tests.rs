@@ -96,6 +96,7 @@ fn function(name: &str, x: &[f64]) -> f64
 {
   let inducer = || Inducer::new(x[0], x[1]).expect("an inducer of the table");
   let gas = || WorkingGas::new(x[0], x[1]).expect("a gas of the table");
+  let generic = PumpCharacteristic::generic_centrifugal();
   match name
   {
     "head_from_pressure_rise" => head_from_pressure_rise(x[0], x[1]),
@@ -118,6 +119,9 @@ fn function(name: &str, x: &[f64]) -> f64
     "inlet_tip_diameter" => inducer().inlet_tip_diameter(x[2], x[3], x[4]),
     "slip_factor" => slip_factor(x[0] as usize, x[1], x[2]).unwrap(),
     "rotor_hydraulic_efficiency" => rotor_hydraulic_efficiency(x[0]).unwrap(),
+    "generic_shutoff_head_ratio" => generic.shutoff_head_ratio(),
+    "generic_head_slope" => generic.head_slope(),
+    "generic_shutoff_torque_ratio" => generic.shutoff_torque_ratio(),
     "pump_shaft_power" => pump_shaft_power(x[0], x[1], x[2], x[3]),
     "pump_temperature_rise" =>
     {
@@ -162,7 +166,7 @@ fn functions_agree_with_the_cpp_twin()
     worst.check(computed, x[6], x[6] / share, &fields.join(" "));
     checked += 1;
   }
-  assert_eq!(checked, 273);
+  assert_eq!(checked, 276);
   println!("{checked} rows, worst difference {:e}", worst.0);
 }
 
