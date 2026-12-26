@@ -266,9 +266,30 @@ mod tests
     (965_000.0, 1000.00, 4.06, 4.152e-15, 8.5039e-11),
   ];
 
-  /// Base altitude in km, density in kg/m^3 and scale height in km:
-  /// `EXPONENTIAL_ATMOSPHERE` of pious-squid, MIT licence, copyright (c) 2018
-  /// David RC Dayton.
+  // The table below is copied from pious-squid, under the MIT licence:
+  //
+  // Copyright (c) 2018 David RC Dayton
+  //
+  // Permission is hereby granted, free of charge, to any person obtaining a
+  // copy of this software and associated documentation files (the "Software"),
+  // to deal in the Software without restriction, including without limitation
+  // the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  // and/or sell copies of the Software, and to permit persons to whom the
+  // Software is furnished to do so, subject to the following conditions:
+  //
+  // The above copyright notice and this permission notice shall be included in
+  // all copies or substantial portions of the Software.
+  //
+  // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  // AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  // DEALINGS IN THE SOFTWARE.
+
+  /// `EXPONENTIAL_ATMOSPHERE` of pious-squid: base altitude in km, density in
+  /// kg/m^3 and scale height in km.
   const EXPONENTIAL_TABLE: [(f64, f64, f64); 28] = [
     (0.0, 1.225, 7.249),
     (25.0, 3.899e-2, 6.349),
