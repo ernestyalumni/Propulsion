@@ -39,9 +39,10 @@ use crate::guidance::descent::entry_guidance::{
   cross_range, entry_guidance, EntryGuidance, EntryMemory};
 use crate::guidance::descent::entry_prediction::{
   predict_entry, EntryBounds, EntryEnd, EntryProtection, EntryVehicle};
-use crate::guidance::descent::landing_burn::LandingBurn;
+use crate::guidance::descent::landing_burn::{
+  landing_ignition, predict_landing_burn, LandingBurn};
 use crate::guidance::descent::landing_guidance::{
-  can_finish, landing_guidance, natural_displacement, LandingGuidance,
+  landing_guidance, natural_displacement, LandingGuidance,
   LandingMemory};
 use crate::guidance::descent::landing_site::{
   relative_state, site_motion, turned_about_spin_axis, LandingSite};
@@ -210,6 +211,12 @@ pub const LATEST_TIME: f64 = 3000.0;
 const TABLE_MACH: [f64; TABLE_KNOTS] =
   [1.2, 1.6, 2.0, 3.0, 4.0, 6.0, 10.0, 40.0];
 const TABLE_ALTITUDE: f64 = 4.0e4;
+
+/// TEMPORARY
+fn tune(name: &str, or: f64) -> f64
+{
+  std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or)
+}
 
 /// Why a mission could not be prepared.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1131,9 +1138,9 @@ impl<T: RealField> MarsEntryPlan<T>
     });
 
     // Laws.
-    let speeds = [f(ENTRY_END_SPEED), f(2000.0), f(4000.0), f(8000.0)];
+    let speeds = [f(tune("ENTRY_END_SPEED", ENTRY_END_SPEED)), f(2000.0), f(4000.0), f(8000.0)];
     let bounds = EntryBounds::new(
-      f(ENTRY_END_SPEED), site_altitude + f(FLOOR_HEIGHT),
+      f(tune("ENTRY_END_SPEED", ENTRY_END_SPEED)), site_altitude + f(tune("FLOOR_HEIGHT", FLOOR_HEIGHT)),
       altitude_above_level_ellipsoid(f(CEILING_ALTITUDE)))?;
     let limits = EntryLimits::new(
       f(DYNAMIC_PRESSURE_LIMIT), f(LOAD_FACTOR_LIMIT), f(HEAT_FLUX_LIMIT),
@@ -1144,7 +1151,7 @@ impl<T: RealField> MarsEntryPlan<T>
       FixedTable::new(&speeds, &[f(1.0e3), f(5.0e3), f(2.5e4), f(6.0e4)])
         .map_err(DescentError::Table)?,
       f(LEAST_BANK_ANGLE), f(GREATEST_BANK_ANGLE), bounds, limits,
-      f(LIMIT_TIME), interface.final_range, f(GUIDANCE_UPDATE_PERIOD))?;
+      f(tune("LIMIT_TIME", LIMIT_TIME)), interface.final_range, f(tune("GUIDANCE_UPDATE_PERIOD", GUIDANCE_UPDATE_PERIOD)))?;
 
     let mut first_engines = [false; ENGINE_CAPACITY];
     let mut second_engines = [false; ENGINE_CAPACITY];
@@ -1166,7 +1173,7 @@ impl<T: RealField> MarsEntryPlan<T>
     // With one set of engines there is no switch.
     let switch_speed = if loading.second_engines < loading.first_engines
     {
-      f(SWITCH_SPEED)
+      f(tune("SWITCH_SPEED", SWITCH_SPEED))
     }
     else
     {
@@ -1183,12 +1190,13 @@ impl<T: RealField> MarsEntryPlan<T>
     let first = capability(&first_engines)?;
     let burn = LandingBurn::new(
       first, capability(&second_engines)?,
-      switch_speed, f(FIRST_THROTTLE), f(SECOND_THROTTLE), f(TURN_TIME),
+      switch_speed, f(tune("FIRST_THROTTLE", FIRST_THROTTLE)), f(tune("SECOND_THROTTLE", SECOND_THROTTLE)), f(tune("TURN_TIME", TURN_TIME)),
       first.minimum_throttle,
       CrossflowDrag::new(broadside, T::pi() * data.ship.radius * data.ship.radius)?,
       zero, f(TOUCHDOWN_SPEED))?;
     let [tilt, touchdown_tilt, tilt_rate, time_to_go, alignment] =
       LANDING_LAW.map(f);
+    let time_to_go = f(tune("TM", time_to_go.to_f64()));
     let landing_guidance = LandingGuidance::new(
       tilt, touchdown_tilt, tilt_rate, time_to_go, alignment)?;
 
@@ -1319,8 +1327,8 @@ impl<T: RealField> MarsEntryPlan<T>
       bank_authority: f(FLAP_AUTHORITY_SHARE)
         * (flap_authority[0] / angle_of_attack.cosine())
           .minimum(flap_authority[2] / angle_of_attack.sine()),
-      ignition_margin: f(IGNITION_MARGIN),
-      turn_time: f(TURN_TIME),
+      ignition_margin: f(tune("IGNITION_MARGIN", IGNITION_MARGIN)),
+      turn_time: f(tune("TURN_TIME", TURN_TIME)),
       ceiling_altitude: altitude_above_level_ellipsoid(f(CEILING_ALTITUDE)),
       heating_radius,
       heating_coefficient,
@@ -1529,7 +1537,7 @@ impl<T: RealField> MarsEntryPlan<T>
     let steers = phase != MarsEntryPhase::Coast;
     let falls = phase == MarsEntryPhase::Fall;
     let (mut wanted_bank, mut wanted_angle) =
-      (zero, T::from_f64(FALL_ANGLE_OF_ATTACK));
+      (zero, T::from_f64(tune("FALL_ANGLE_OF_ATTACK", FALL_ANGLE_OF_ATTACK)));
     if !falls
     {
       let (command, entry) = entry_guidance(
@@ -1639,20 +1647,13 @@ impl<T: RealField> MarsEntryPlan<T>
       memory.burn_is_due = false;
       return;
     }
-    let relative =
-      relative_state(&self.environment.planet, &self.site, navigation);
-    let up = &relative.up;
-    let descent_speed = -dot(&relative.velocity, up);
-    let gravity = -dot(&relative.gravity, up);
-    let sideways_speed =
-      norm(&add_scaled(&relative.velocity, descent_speed, up));
-    let time = self.turn_time;
-    let height = relative.height - descent_speed * time
-      - T::from_f64(0.5) * gravity * time * time - self.ignition_margin;
-    memory.burn_is_due = descent_speed > T::zero()
-      && !can_finish(
-        height, descent_speed + gravity * time, sideways_speed,
-        burn.touchdown_speed, gravity, thrust);
+    let planet = &self.environment.planet;
+    let relative = relative_state(planet, &self.site, navigation);
+    let descent_speed = -dot(&relative.velocity, &relative.up);
+    let prediction = predict_landing_burn(
+      burn, planet, &self.expected_atmosphere, &self.site, navigation);
+    memory.burn_is_due =
+      landing_ignition(&prediction, descent_speed, self.ignition_margin);
   }
 
   /// The command of the landing burn.
@@ -1677,7 +1678,7 @@ impl<T: RealField> MarsEntryPlan<T>
         &relative.up);
       let from_site = add(&to_site, &natural);
       memory.record.natural_miss = norm(&from_site);
-      if memory.record.natural_miss > T::from_f64(SITE_REACH)
+      if memory.record.natural_miss > T::from_f64(tune("SITE_REACH", SITE_REACH))
       {
         let site = site_motion(planet, &self.site, navigation.time);
         let fixed = turned_about_spin_axis(

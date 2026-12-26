@@ -7,7 +7,7 @@ use cosmos_flight::guidance::attitude_reference::bank_angle;
 
 fn main()
 {
-  let configuration = MarsEntryConfiguration::<f64>::nominal();
+  let mut configuration = MarsEntryConfiguration::<f64>::nominal(); if let Ok(v) = std::env::var("FINAL") { configuration.interface.final_range = v.parse::<f64>().unwrap() * 1e3; }
   let started = std::time::Instant::now();
   let mission = MarsEntryMission::nominal(&configuration).unwrap();
   println!("built in {:.2} s", started.elapsed().as_secs_f64());
