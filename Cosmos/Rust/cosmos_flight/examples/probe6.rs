@@ -4,8 +4,11 @@ use cosmos_flight::guidance::descent::landing_site::relative_state;
 use cosmos_flight::guidance::descent::belly_flop::glide_fall_miss;
 use cosmos_numerical::linear_algebra::fixed_size::norm;
 use cosmos_flight::guidance::attitude_reference::closest_perpendicular;
-struct R<'a>{ m:&'a ShipEntryMission<f64,9>, k:usize, last:f64, every:f64 }
+struct R<'a>{ m:&'a ShipEntryMission<f64,9>, k:usize, last:f64, every:f64, ig:f64,d:[f64;3] }
 impl FlightRecorder<f64,9> for R<'_> { fn record(&mut self, s:&FlightSample<f64,9>) {
+  if s.thrust[0]==0.0 && norm(&s.thrust)==0.0 && s.navigation.altitude<1500.0 { let n=&s.navigation; let r=relative_state(&self.m.environment.planet,&self.m.site,n);
+    let mi=glide_fall_miss(&self.m.burn,&self.m.glide.body_at(n.mach),&self.m.environment.planet,&self.m.environment.atmosphere,&self.m.site,n);
+    let t=closest_perpendicular(&r.up,&cosmos_numerical::linear_algebra::fixed_size::scale(&r.position,-1.0)); self.ig=cosmos_numerical::linear_algebra::fixed_size::dot(&mi,&t);}
   if self.every<=0.0 || s.state.time < self.last+self.every {return}
   self.last=s.state.time; self.k+=1;
   let n=&s.navigation; let r=relative_state(&self.m.environment.planet,&self.m.site,n);
@@ -19,11 +22,11 @@ impl FlightRecorder<f64,9> for R<'_> { fn record(&mut self, s:&FlightSample<f64,
   let e=hamilton_product(&conjugate(&n.quaternion),q); let sg=if e[0]<0.0{-2.0}else{2.0}; let e=[1,2,3].map(|i|(sg*e[i]).to_degrees().round());
   let up=r.up; let tosite=closest_perpendicular(&up,&scale(&r.position,-1.0)); let side=cross(&up,&tosite);
   let nose=matrix_vector_product(&rotation_matrix(&n.quaternion),&[1.0,0.0,0.0]);
-  let hdg=dot(&nose,&side).atan2(dot(&nose,&tosite)).to_degrees(); let el=dot(&nose,&up).asin().to_degrees();
-  let vt=dot(&r.velocity,&tosite); let vs=dot(&r.velocity,&side);
-  print!("err{:4.0}{:4.0}{:4.0} hdg{:6.1} el{:5.1} vt{:6.1} vs{:6.1} ",e[0],e[1],e[2],hdg,el,vt,vs);
-  println!("t{:7.1} h{:7.0} hz{:7.0} V{:6.1} vz{:6.1} M{:4.2} q{:5.0} a{:5.1}/{:5.1} b{:5.1}/{:5.1} w {:5.2} {:5.2} {:5.2} f{:?} miss{:6.0} T{:5.0} g {:4.1} {:4.1} BM{:4.1} eta{:5.2}{:5.2}{:5.2}{:5.2} ho{}", n.time,r.height,norm(&cosmos_numerical::linear_algebra::fixed_size::add_scaled(&r.position,-r.height,&r.up)),norm(&n.air_relative_velocity),cosmos_numerical::linear_algebra::fixed_size::dot(&r.velocity,&r.up),n.mach,n.dynamic_pressure,
-   s.aerodynamic_angles.angle_of_attack.to_degrees(), v[2].atan2(v[0]).to_degrees(), s.aerodynamic_angles.sideslip.to_degrees(), (v[1]/norm(&v)).asin().to_degrees(), w[0],w[1],w[2], d, miss, norm(&s.thrust)/1e3, s.state.gimbal[0].pitch.to_degrees(), s.state.gimbal[0].yaw.to_degrees(), s.bending_moment/1e6, s.state.motion.generalized_displacement[0],s.state.motion.generalized_displacement[1],s.state.motion.generalized_displacement[2],s.state.motion.generalized_displacement[3], s.slosh_is_held as u8);
+  let cn=matrix_vector_product(&rot,&[1.0,0.0,0.0]);
+  // tilt from the vertical in the plane of the first heading, positive away from the site approach
+  if self.d==[0.0;3] || norm(&s.thrust)==0.0 { self.d=closest_perpendicular(&up,&nose); } let f=closest_perpendicular(&up,&self.d);
+  let tl=|x:&[f64;3]| dot(x,&f).atan2(dot(x,&up)).to_degrees(); let _=(side,v,e,miss,d);
+  println!("t{:7.1} h{:7.1} x{:7.1} vx{:6.1} vz{:6.1} tilt{:6.1} cmd{:6.1} w{:6.3} T{:5.0} g{:5.1} {:5.1} thr{:.2} {:.2} q{:5.0} BM{:4.1} s{:5.2}{:5.2} ho{} m{:.0}",n.time,r.height,dot(&r.position,&f),dot(&r.velocity,&f),dot(&r.velocity,&up),tl(&nose),tl(&cn),w[1],norm(&s.thrust)/1e3,s.state.gimbal[0].pitch.to_degrees(),s.state.gimbal[0].yaw.to_degrees(),s.command.throttle[0],s.command.throttle[1],n.dynamic_pressure,s.bending_moment/1e6,s.state.motion.generalized_displacement[1],s.state.motion.generalized_displacement[3],s.slosh_is_held as u8,s.mass);
 }}
 fn set(d:&mut ShipEntryDesign<f64>, k:&str, v:f64) { match k {
  "grate"=>d.glide_rate=[v;3], "gratep"=>d.glide_rate[1]=v, "gratey"=>d.glide_rate[2]=v,
@@ -32,7 +35,7 @@ fn set(d:&mut ShipEntryDesign<f64>, k:&str, v:f64) { match k {
  "sw"=>d.switch_speed=v,"th1"=>d.first_throttle=v,"th2"=>d.second_throttle=v,"turn"=>d.turn_time=v,"tth"=>d.turn_throttle=v,"igm"=>d.ignition_margin=v,
  "ltilt"=>d.landing_tilt=v,"tdtilt"=>d.touchdown_tilt=v,"trate"=>d.tilt_rate=v,"ltgo"=>d.least_time_to_go=v,"align"=>d.alignment_angle=v,
  "lrate"=>d.landing_rate=v,"lacc"=>d.landing_acceleration=v,"lwn"=>d.landing_gains.natural_frequency=v,"lz"=>d.landing_gains.damping_ratio=v,"vtd"=>d.touchdown_speed=v,
- "fr"=>d.final_range=v,"end"=>d.end_speed=v, _=>panic!("{k}")}}
+ "n2"=>d.second_engine_count=v as usize, "fr"=>d.final_range=v,"end"=>d.end_speed=v, _=>panic!("{k}")}}
 fn main(){
  let args:Vec<String>=std::env::args().skip(1).collect();
  let every:f64=args[0].parse().unwrap();
@@ -42,11 +45,11 @@ fn main(){
  let m=ShipEntryMission::starship(&c).unwrap();
  let mut f=m.start;
  while f.phase.index()<2 { let s=fly_ship_entry(&m,&FlightDispersions::none(),&mut f,&mut NoRecorder,50); if s!=ShipEntryStatus::Paused {println!("{s:?}");return} }
- for a in &args[1..] { if a.starts_with("E:"){continue}
+ std::thread::scope(|sc| { for a in &args[1..] { if a.starts_with("E:"){continue} sc.spawn(move || {
   let mut c2=c; if a!="-" {for kv in a.split(','){let (k,v)=kv.split_once('=').unwrap(); set(&mut c2.design,k,v.parse().unwrap());}}
-  let m2=match ShipEntryMission::starship(&c2){Ok(m)=>m,Err(e)=>{println!("{a}: {e:?}");continue}};
-  let mut g=f; let mut r=R{m:&m2,k:0,last:0.0,every};
+  let m2=match ShipEntryMission::starship(&c2){Ok(m)=>m,Err(e)=>{println!("{a}: {e:?}");return}};
+  let mut g=f; let mut r=R{m:&m2,k:0,last:0.0,every,ig:0.0,d:[0.0;3]};
   let o=fly_to_the_end(&m2,&FlightDispersions::none(),&mut g,&mut r);
   let e=&o.touchdown; let p=|i:usize|o.record.phase_start[i].map(|x|(x.time.round(),x.altitude.round(),x.distance_to_site.round(),x.airspeed.round())).unwrap_or_default();
-  println!("== {a}: {:?} glide{:?} land{:?} t{:.1} h{:.2} miss{:.1} down{:.2} side{:.2} tilt{:.1} rate{:.1} left{:.0} err{:?} bm{:.2}@{:.0} sl{:.2} gim{:.1} lim{:?}",o.status,p(2),p(3),e.time,e.height,e.miss,e.descent_speed,e.sideways_speed,e.tilt.to_degrees(),e.angular_rate.to_degrees(),e.usable_propellant,o.record.attitude_error.map(|x|x.value.to_degrees().round()),o.summary.bending_moment.value/1e6,o.summary.bending_moment.time,o.record.free_slosh.value,o.record.gimbal_angle.value.to_degrees(),o.exceeded_limits(&FlightLimits::of(&c2.design,4.5)));
- }}
+  println!("== {a}: ig{:.0} {:?} glide{:?} land{:?} t{:.1} h{:.2} miss{:.1} down{:.2} side{:.2} tilt{:.1} rate{:.1} left{:.0} err{:?} bm{:.2}@{:.0} sl{:.2} gim{:.1} lim{:?}",r.ig,o.status,p(2),p(3),e.time,e.height,e.miss,e.descent_speed,e.sideways_speed,e.tilt.to_degrees(),e.angular_rate.to_degrees(),e.usable_propellant,o.record.attitude_error.map(|x|x.value.to_degrees().round()),o.summary.bending_moment.value/1e6,o.summary.bending_moment.time,o.record.free_slosh.value,o.record.gimbal_angle.value.to_degrees(),o.exceeded_limits(&FlightLimits::of(&c2.design,4.5)));
+ }); } }); }

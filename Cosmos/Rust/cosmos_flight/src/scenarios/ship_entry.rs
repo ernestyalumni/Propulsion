@@ -419,7 +419,9 @@ pub struct ShipEntryDesign<T: RealField>
   /// s and rad: the response time and the heading threshold of the fall.
   pub glide_response_time: T,
   pub glide_heading_threshold: T,
-  /// m/s, at which one engine takes over from three.
+  /// Engines that end the burn, from the first centre engine on.
+  pub second_engine_count: usize,
+  /// m/s, at which they take over from all three.
   pub switch_speed: T,
   pub first_throttle: T,
   pub second_throttle: T,
@@ -1289,6 +1291,7 @@ impl ShipEntryDesign<f64>
       glide_reference_tilt: 0.46,
       glide_response_time: 6.0,
       glide_heading_threshold: 0.02,
+      second_engine_count: 1,
       switch_speed: 15.0,
       first_throttle: 0.6,
       second_throttle: 0.75,
@@ -1569,7 +1572,8 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     let engine_set = |count: usize| core::array::from_fn(|i| i < count);
     let first_engines: [bool; ENGINE_CAPACITY] =
       engine_set(data.ship.sea_level_engines.len());
-    let second_engines: [bool; ENGINE_CAPACITY] = engine_set(1);
+    let second_engines: [bool; ENGINE_CAPACITY] =
+      engine_set(design.second_engine_count);
     let capability = |burns: &[bool; ENGINE_CAPACITY]| {
       vehicle.engine_capability(burns)
         .ok_or(ShipEntryError::OutOfRange("engines"))
