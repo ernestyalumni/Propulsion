@@ -170,7 +170,8 @@ little for helium.
 
 **The two gas models.** For propellant vapor the reference equation of
 state is used. A warm autogenous gas is nearly perfect, but at 5 bar and
-saturation oxygen has a compressibility factor of 0.89 and methane 0.88. For helium
+saturation oxygen has a compressibility factor of 0.899 and methane 0.891
+(CoolProp 8.1.0). For helium
 the *covolume gas* p(1/ρ − β) = R_gT is used. Its energy depends on temperature
 only:
 
@@ -197,7 +198,7 @@ a few percent of its sound speed):
 
 h̄ = Σm_ih_i/m the enthalpy of the mixed gas that is vented. Vapor that condenses leaves as saturated
 vapor at the surface temperature T_s: whatever it lost on its way through the
-boundary layer is in q_g, which is the heat flux *at the surface*. Its flow
+boundary layer is in q_g, which is the heat conducted *at the surface*. Its flow
 work p·(volume) is in h_v; the work of the moving surface is in pV̇.
 
 Masses: ṁ_g and ṁ_v follow from the inflow of each species, the vent in
@@ -226,13 +227,38 @@ of (3.6) and (3.7), at zero and at one kilogram per second, without iteration:
 
 ### 3.3 Heat to the wall and to the liquid, and condensation
 
-  q_w = α_wA_w(T − T_w),  q_g = α_gA_s(T − T_s),  q_l = α_lA_s(T_s − T_l).       (3.9)
+  q_w = α_wA_w(T − T_w),  q_l = α_lA_s(T_s − T_l),  q_g = α_gA_s(T − T_s) B(φ).       (3.9)
 
 **Assumption U3.** The surface of the liquid is in equilibrium with its
 vapor: T_s = T_sat(p_v), p_v the partial pressure of the vapor. The mass that crosses is what the
 heat balance of the surface requires,
 
-  q_g + ṁ_ch_v(T_s) = q_l + ṁ_ch_l(T_s)  ⇒  **ṁ_c = (q_l − q_g)/(h_v − h_l)(T_s)**.   (3.10)
+  q_g + ṁ_ch_v(T_s) = q_l + ṁ_ch_l(T_s)  ⇒  **ṁ_cΛ = q_l − q_g**,  Λ = (h_v − h_l)(T_s).   (3.10)
+
+**The factor B.** α_g is measured, or correlated, at a surface that lets nothing through. Vapor that condenses
+flows through the boundary layer and carries its own heat with it. Take the layer as a stagnant
+film with the flux j = ṁ_c/A_s of vapor toward the surface, at y = 0. In steady state the total energy flux is the same at every y,
+
+  k dT/dy + j(h(y) − h_v(T_s)) = k dT/dy|₀ = q_g/A_s.
+
+With a mean heat capacity c̄ = (h_v(T, p_v) − h_v(T_s))/(T − T_s) this is a linear equation for T − T_s. Its solution between T_s at y = 0 and T at the edge
+of a film with k/δ = α_g gives
+
+  B(φ) = φ/(1 − e^{−φ}),  φ = ṁ_cc̄/(α_gA_s).                       (3.10a)
+
+B(0) = 1. For strong condensation q_g → ṁ_c(h_v(T) − h_v(T_s)): the vapor leaves the *gas* with the enthalpy it had
+there, as it must. For strong evaporation B → 0: the vapor that streams away shields the surface.
+
+Without B the model breaks the second law. The gas would lose only cold vapor, and an oxygen ullage fed at 300 K, with α_g = 5 and α_l = 2000 W/(m² K), would warm to 316 K
+with no source of heat above 300 K. This was seen in a calculation before the factor was put in.
+
+(3.9) and (3.10) give one equation for φ,
+
+  (Λ/c̄)φ + (T − T_s)B(φ) = q_l/(α_gA_s),                          (3.10b)
+
+whose left side grows with φ as long as T_s − T < Λ/c̄, about 200 K. Because max(0, φ) ≤ B ≤ 1 + max(0, φ), the root lies between the solutions with B
+replaced by these two bounds, and Brent's method finds it. With α_g = 0 the limit is explicit: ṁ_c = q_l/(Λ + h_v(T) − h_v(T_s)) for
+condensation, ṁ_c = q_l/Λ and q_g = 0 for evaporation.
 
 This is why an autogenous tank loses its pressurant. At 5 bar oxygen condenses at 108.8 K. Under it
 the bulk liquid is at 90 K or, subcooled, at 67 K; heat runs from the surface into
@@ -259,6 +285,10 @@ T_l. Let E_w = c_w″A_w(T_w − T_l) be the *excess* energy of the dry wall. Ne
 excess, so
 
   Ė_w = q_w,  T_w = T_l + E_w/(c_w″A_w).                        (3.13)
+
+**Not modeled:** vapor that condenses on wall that the falling liquid has just uncovered. It warms that wall from T_l to T_s and
+takes c_w″(T_s − T_l)/Λ per area: for 4 mm of steel (8 kJ/(m² K), estimated from 7900 kg/m³ and 250 J/(kg K) near 100 K) under oxygen at 5 bar, 0.8 kg/m². In a tank of 9 m diameter that is about 5 percent of the
+pressurant. The mean T_w of this model cannot see it.
 
 No derivative of the area is needed. If the level rises, warm wall is covered and
 its heat goes to the liquid; this model leaves it in the wall that is still
@@ -293,9 +323,9 @@ state in the bottle and passes a regulator. The regulator does no work and is to
 short for heat transfer, so it keeps the enthalpy: h_in = h(T, ρ) of the bottle.
 Energy balance, with heat from surroundings at T_e through a conductance G (W/K):
 
-  ṁ_b = −ṁ_in,  m c_vṪ = −ṁ_in(h − u + ρu_ρ) + G(T_e − T) = −ṁ_in T p_T/ρ + G(T_e − T).   (4.1)
+  ṁ_b = −ṁ_in,  m c_vṪ = −ṁ_in(h − u − ρu_ρ) + G(T_e − T) = −ṁ_in T p_T/ρ + G(T_e − T).   (4.1)
 
-(The bracket is h_i − Tp_T/ρ_i of (3.5) taken from h.) With G = 0 the gas that stays expands isentropically, T(1/ρ − β)^{γ−1} = const,
+(The second form uses u_ρ from §3.2.) With G = 0 the gas that stays expands isentropically, T(1/ρ − β)^{γ−1} = const,
 although the process as a whole is irreversible. With G → ∞ it stays at T_e.
 
 **How much gas is needed**, perfect gas, adiabatic. The enthalpy that left the
