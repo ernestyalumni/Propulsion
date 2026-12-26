@@ -149,9 +149,10 @@ class Inducer
       const Field speed,
       const Field flow_coefficient) const
     {
-      return std::cbrt(static_cast<Field>(8) * volumetric_flow /
+      const Field cube {static_cast<Field>(8) * volumetric_flow /
         (std::numbers::pi_v<Field> * flow_coefficient * speed *
-          open_area_fraction()));
+          open_area_fraction())};
+      return std::pow(cube, static_cast<Field>(1) / static_cast<Field>(3));
     }
 
   private:

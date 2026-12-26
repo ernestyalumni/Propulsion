@@ -114,9 +114,13 @@ bool is_clear_of_critical_speed(const Field speed, const Field critical_speed)
     static_cast<Field>(critical_speed_margin) * critical_speed;
 }
 
-/// The speed, rad/s, at which the net torque on a rotor that starts from rest
-/// changes sign. Throws std::invalid_argument when the rotor does not start and
-/// when its net torque stays positive at every speed.
+/// A speed, rad/s, at which the net torque turns from positive to negative, so
+/// that the rotor returns to it from both sides. The first bound is a guess of
+/// its size, not a limit. If there are several such speeds this is one of them,
+/// not always the one that a rotor reaches from rest (section 10 of the note).
+/// Throws std::invalid_argument when the rotor does not start, when its net
+/// torque stays positive at every speed, and when the net torque is not a
+/// number.
 template <std::floating_point Field, typename NetTorque>
 Field steady_speed(
   const NetTorque& net_torque,
@@ -126,7 +130,9 @@ Field steady_speed(
   require(net_torque(zero) > zero, "the rotor does not start");
   const std::optional<Field> speed {sign_change(
     net_torque,
-    first_upper_bound > zero ? first_upper_bound : static_cast<Field>(1))};
+    is_positive_and_finite(first_upper_bound) ?
+      first_upper_bound :
+      static_cast<Field>(1))};
   require(speed.has_value(), "the rotor has no steady speed");
   return *speed;
 }
@@ -220,10 +226,9 @@ class Turbopump
       return result;
     }
 
-    /// The speed, rad/s, at which turbine, pumps, lines and drag balance.
-    /// Throws std::invalid_argument when the rotor does not start. Read state()
-    /// there: if a check valve opens exactly at this speed the net torque jumps
-    /// across zero and is not zero.
+    /// A speed, rad/s, at which turbine, pumps, lines and drag balance, as the
+    /// free function describes it. Read state() there: if a check valve opens
+    /// exactly at this speed the net torque jumps across zero and is not zero.
     Field steady_speed(
       const TurbineSupply<Field>& supply,
       const std::array<DischargeLine<Field>, PUMPS>& lines) const

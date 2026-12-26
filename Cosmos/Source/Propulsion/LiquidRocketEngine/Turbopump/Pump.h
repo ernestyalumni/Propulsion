@@ -89,6 +89,7 @@ class PumpCharacteristic
       const Field head_slope,
       const Field shutoff_torque_ratio
       ):
+      head_slope_{head_slope},
       head_coefficients_{
         shutoff_head_ratio,
         static_cast<Field>(2) *
@@ -120,6 +121,21 @@ class PumpCharacteristic
         static_cast<Field>(generic_centrifugal_shape[0]),
         static_cast<Field>(generic_centrifugal_shape[1]),
         static_cast<Field>(generic_centrifugal_shape[2])};
+    }
+
+    Field shutoff_head_ratio() const
+    {
+      return head_coefficients_[0];
+    }
+
+    Field head_slope() const
+    {
+      return head_slope_;
+    }
+
+    Field shutoff_torque_ratio() const
+    {
+      return torque_coefficients_[0];
     }
 
     /// a, b, c.
@@ -215,6 +231,7 @@ class PumpCharacteristic
           (torque_coefficients_[0] - head_coefficients_[2] * x);
     }
 
+    Field head_slope_;
     std::array<Field, 3> head_coefficients_;
     std::array<Field, 3> torque_coefficients_;
 };
@@ -235,7 +252,8 @@ struct DischargeLine
 {
   Field density; ///< kg/m^3, of the liquid
   Field static_pressure_rise; ///< Pa; negative when the tank is above
-  Field resistance; ///< Pa/(m^3/s)^2
+  /// Pa/(m^3/s)^2, not negative. Infinite when a valve in the line is closed.
+  Field resistance;
 };
 
 template <std::floating_point Field = double>
@@ -333,8 +351,8 @@ class Pump
     }
 
     /// The flow, m^3/s, at which the pressure rise is what the line asks. Zero
-    /// while the check valve is shut: it opens when the pressure at no flow
-    /// exceeds the static pressure rise.
+    /// while the check valve is shut, which opens when the pressure at no flow
+    /// exceeds the static pressure rise, and through an infinite resistance.
     Field flow_through(
       const Field speed,
       const DischargeLine<Field>& line) const
@@ -352,7 +370,7 @@ class Pump
         line.resistance * design_flow * design_flow / design_pressure_rise - c};
       const Field surplus {a * speed_ratio * speed_ratio -
         line.static_pressure_rise / design_pressure_rise};
-      if (surplus <= zero)
+      if (surplus <= zero || std::isinf(line.resistance))
       {
         return zero;
       }

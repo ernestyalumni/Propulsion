@@ -185,18 +185,17 @@ class Impeller
     {
       const Field tip_speed {speed * exit_radius_};
       const Field meridional_velocity {volumetric_flow / exit_flow_area_};
-      const Field cotangent {
-        std::cos(exit_blade_angle_) / std::sin(exit_blade_angle_)};
-      const Field tangential_velocity {
-        slip_factor_ * tip_speed - meridional_velocity * cotangent};
-      const Field gain_of_swirl {
-        exit_radius_ * tangential_velocity - inlet_swirl};
+      const Field tangential_velocity {slip_factor_ * tip_speed -
+        meridional_velocity * std::cos(exit_blade_angle_) /
+          std::sin(exit_blade_angle_)};
       return ImpellerFlow<Field>{
         tip_speed,
         meridional_velocity,
         tangential_velocity,
-        speed * gain_of_swirl / static_cast<Field>(standard_gravity),
-        density * volumetric_flow * gain_of_swirl};
+        (tip_speed * tangential_velocity - speed * inlet_swirl) /
+          static_cast<Field>(standard_gravity),
+        density * volumetric_flow *
+          (exit_radius_ * tangential_velocity - inlet_swirl)};
     }
 
   private:

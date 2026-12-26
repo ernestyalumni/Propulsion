@@ -69,6 +69,14 @@ class WorkingGas
         (heat_capacity_ratio_ - static_cast<Field>(1));
     }
 
+    /// (gamma - 1) / gamma, the exponent of pressure in the temperature of an
+    /// isentropic expansion.
+    Field isentropic_exponent() const
+    {
+      return (heat_capacity_ratio_ - static_cast<Field>(1)) /
+        heat_capacity_ratio_;
+    }
+
     /// 1 - Pi^(-(gamma - 1) / gamma): the isentropic drop over c_p T_01. Zero
     /// without a pressure ratio.
     Field isentropic_drop_fraction(const Field pressure_ratio) const
@@ -78,9 +86,7 @@ class WorkingGas
       {
         return static_cast<Field>(0);
       }
-      return one - std::pow(
-        pressure_ratio,
-        -(heat_capacity_ratio_ - one) / heat_capacity_ratio_);
+      return one - std::pow(pressure_ratio, -isentropic_exponent());
     }
 
     /// Delta h_s, J/kg, from total to static conditions.
@@ -131,13 +137,12 @@ Field turbine_pressure_ratio(
   const Field efficiency)
 {
   const Field one {static_cast<Field>(1)};
-  const Field gamma {gas.heat_capacity_ratio()};
   const Field drop {power /
     (efficiency * mass_flow * gas.specific_heat() * inlet_temperature)};
   require(
     drop >= static_cast<Field>(0) && drop < one,
     "the gas does not carry this power at any pressure ratio");
-  return std::pow(one - drop, -gamma / (gamma - one));
+  return std::pow(one - drop, -one / gas.isentropic_exponent());
 }
 
 /// kappa, the part of the blade work that reaches the shaft, from an efficiency
@@ -207,16 +212,17 @@ NozzleMassFlux<Field> nozzle_mass_flux(
   const Field one {static_cast<Field>(1)};
   const Field two {static_cast<Field>(2)};
   const Field gamma {gas.heat_capacity_ratio()};
-  const Field drop {(one - stage.degree_of_reaction()) *
-    gas.isentropic_drop_fraction(supply.pressure_ratio()) /
-    static_cast<Field>(stage_count)};
+  const Field drop {
+    (one - stage.degree_of_reaction()) / static_cast<Field>(stage_count) *
+      gas.isentropic_drop_fraction(supply.pressure_ratio())};
   if (drop <= static_cast<Field>(0))
   {
     return NozzleMassFlux<Field>{static_cast<Field>(0), false};
   }
   const Field flux_unit {supply.inlet_pressure /
     std::sqrt(gas.specific_gas_constant() * supply.inlet_temperature)};
-  const Field row_pressure_ratio {std::pow(one - drop, gamma / (gamma - one))};
+  const Field row_pressure_ratio {
+    std::pow(one - drop, one / gas.isentropic_exponent())};
   if (row_pressure_ratio <= SolidRocketMotor::critical_pressure_ratio(gamma))
   {
     return NozzleMassFlux<Field>{
@@ -339,8 +345,11 @@ class Turbine
     /// The speed, rad/s, at which the torque is zero.
     Field runaway_speed(const TurbineSupply<Field>& supply) const
     {
-      return stage_.runaway_velocity_ratio() * stage_spouting_velocity(supply) /
-        mean_radius_;
+      return stage_.runaway_velocity_ratio() *
+        gas_.spouting_velocity(
+          supply.inlet_temperature,
+          supply.pressure_ratio()) /
+        (std::sqrt(static_cast<Field>(stage_count_)) * mean_radius_);
     }
 
     /// The turbine at any speed >= 0. Every stage has the isentropic drop
@@ -362,34 +371,29 @@ class Turbine
       const NozzleMassFlux<Field> flux {
         nozzle_mass_flux(gas_, stage_, stage_count_, supply)};
       const Field mass_flow {effective_nozzle_area_ * flux.value};
-      // Torque per mass flow, then work per mass: no division by either.
-      const Field specific_torque {shaft_work_fraction_ *
-        static_cast<Field>(stage_count_) * mean_radius_ *
+      const Field stages {static_cast<Field>(stage_count_)};
+      const Field spouting_velocity {
+        std::sqrt(static_cast<Field>(2) * enthalpy_drop)};
+      const Field blade_speed {speed * mean_radius_};
+      // Torque over mass flow and radius, m/s, of all stages. Neither work per
+      // mass nor torque needs a division by the flow or by the speed.
+      const Field shaft_velocity_change {shaft_work_fraction_ * stages *
         stage_.tangential_velocity_change(
-          stage_spouting_velocity(supply),
-          speed * mean_radius_)};
-      const Field specific_work {speed * specific_torque};
-      const Field torque {mass_flow * specific_torque};
+          spouting_velocity / std::sqrt(stages),
+          blade_speed)};
+      const Field specific_work {blade_speed * shaft_velocity_change};
+      const Field torque {mass_flow * mean_radius_ * shaft_velocity_change};
       return TurbineState<Field>{
         mass_flow,
-        std::sqrt(static_cast<Field>(2) * enthalpy_drop),
+        spouting_velocity,
         torque,
-        speed * torque,
+        torque * speed,
         supply.inlet_temperature - specific_work / gas_.specific_heat(),
         specific_work / enthalpy_drop,
         flux.choked};
     }
 
   private:
-
-    /// C_0 / sqrt(N), m/s.
-    Field stage_spouting_velocity(const TurbineSupply<Field>& supply) const
-    {
-      return gas_.spouting_velocity(
-        supply.inlet_temperature,
-        supply.pressure_ratio()) /
-        std::sqrt(static_cast<Field>(stage_count_));
-    }
 
     WorkingGas<Field> gas_;
     TurbineStage<Field> stage_;

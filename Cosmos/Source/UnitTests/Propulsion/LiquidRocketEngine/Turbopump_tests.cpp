@@ -667,6 +667,32 @@ TEST(TurbopumpPumpTests, ALiquidColumnComesToRestWhereTheClosedFormSays)
   EXPECT_EQ(shut, 10);
 }
 
+/// A valve that closes throttles the flow to nothing, at rest and at speed,
+/// also when the head of the pump rises with flow.
+TEST(TurbopumpPumpTests, AClosedValvePassesNothing)
+{
+  for (const PumpCharacteristic<double>& shape : pump_shapes())
+  {
+    const Pump<double> pump {fuel_pump, shape};
+    for (const double speed : {0.0, 1400.0, 3000.0})
+    {
+      DischargeLine<double> line {fuel_density, -3.0e5, 1.0e10};
+      double wider {pump.flow_through(speed, line)};
+      EXPECT_GT(wider, 0.0);
+      for (int i {0}; i < 4; ++i)
+      {
+        line.resistance *= 1.0e4;
+        const double flow {pump.flow_through(speed, line)};
+        EXPECT_GT(flow, 0.0);
+        EXPECT_LT(flow, 0.02 * wider);
+        wider = flow;
+      }
+      line.resistance = infinity;
+      EXPECT_EQ(pump.flow_through(speed, line), 0.0);
+    }
+  }
+}
+
 /// The pump at rest is an orifice, and it is the limit of a pump that hardly
 /// turns. Nothing is 0/0.
 TEST(TurbopumpPumpTests, RestIsTheLimitOfSlowRotation)
@@ -1734,6 +1760,56 @@ TEST(TurbopumpRotorTests, AShaftHangsWhereACheckValveOpens)
     1.0e-14);
 }
 
+/// A pump that takes more torque at no flow than at its best flow can leave a
+/// shaft two stable speeds. With n = omega/omega_d and a turbine torque of
+/// 0.9 (2 - n) tau_d, the balance behind the shut check valve is
+/// 1.8 n^2 = 0.9 (2 - n), so n = (sqrt(17) - 1) / 4. A rotor that starts from
+/// rest stays there; one that comes from above delivers. The first bound
+/// decides which of the two the search returns.
+TEST(TurbopumpRotorTests, AShaftCanHaveTwoStableSpeeds)
+{
+  const Pump<double> pump {
+    fuel_pump, PumpCharacteristic<double>{1.5, -1.5, 1.8}};
+  const DischargeLine<double> line {
+    fuel_density,
+    pressure_rise_from_head(fuel_pump.head, fuel_density),
+    0.0};
+  const double design_torque {pump.design_torque(fuel_density)};
+  const Rotor<double> rotor {8.8e-3, 0.0};
+  const auto turbine_torque = [&](const double speed)
+  {
+    return 0.9 * design_torque * (2.0 - speed / fuel_pump.speed);
+  };
+  const auto load = [&](const double speed)
+  {
+    return pump.state(speed, pump.flow_through(speed, line), fuel_density)
+      .torque;
+  };
+  const auto net_torque = [&](const double speed)
+  {
+    return turbine_torque(speed) - load(speed);
+  };
+  const auto acceleration = [&](const double speed)
+  {
+    return rotor.angular_acceleration(
+      speed, turbine_torque(speed), load(speed));
+  };
+  const double idle {(std::sqrt(17.0) - 1.0) / 4.0 * fuel_pump.speed};
+  EXPECT_RELATIVE(integrate(acceleration, 0.0, 8.0, 8000), idle, 1.0e-11);
+  EXPECT_EQ(pump.flow_through(idle, line), 0.0);
+
+  const double delivering {
+    integrate(acceleration, 1.5 * fuel_pump.speed, 8.0, 8000)};
+  EXPECT_GT(delivering, 1.2 * idle);
+  EXPECT_GT(
+    pump.flow_through(delivering, line), 0.8 * fuel_pump.volumetric_flow);
+
+  EXPECT_RELATIVE(
+    steady_speed(net_torque, 0.8 * fuel_pump.speed), idle, 1.0e-13);
+  EXPECT_RELATIVE(
+    steady_speed(net_torque, 2.0 * fuel_pump.speed), delivering, 1.0e-11);
+}
+
 TEST(TurbopumpRotorTests, AShaftThatHasNoSteadySpeedIsRefused)
 {
   const auto constant = [](const double torque)
@@ -1746,7 +1822,8 @@ TEST(TurbopumpRotorTests, AShaftThatHasNoSteadySpeedIsRefused)
   EXPECT_THROW(steady_speed(constant(1.0), 1.0), std::invalid_argument);
   // A bound that is no bound is replaced, and one far too low is doubled.
   const auto falling = [](const double speed) { return 5000.0 - speed; };
-  for (const double bound : {-3.0, 0.0, nan_value, 1.0e-9, 5000.0, 1.0e9})
+  for (const double bound :
+    {-3.0, 0.0, nan_value, infinity, 1.0e-9, 5000.0, 1.0e9})
   {
     EXPECT_RELATIVE(steady_speed(falling, bound), 5000.0, 1.0e-15);
   }

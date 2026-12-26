@@ -30,7 +30,9 @@ inline constexpr int maximum_bisections {200};
 
 /// Doubles the upper bound until the function is no longer positive there, then
 /// bisects. Empty when the function stays positive through every doubling, and
-/// when a value of it is not a number, which has no sign.
+/// when a value of it is not a number, which has no sign. A function that
+/// changes sign several times gives one of the places where it turns negative,
+/// not always the first.
 template <std::floating_point Field, typename Function>
 std::optional<Field> sign_change(
   const Function& function,
