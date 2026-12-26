@@ -1,0 +1,158 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::thermochemistry",
+  "derivation": "documents/derivations/ChemicalEquilibrium.md",
+  "sources": [
+    {
+      "url": "https://www.shepherd.caltech.edu/EDL/PublicResources/sdt/refs/NASA-RP-1311-1.pdf",
+      "title": "Gordon and McBride, Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications, I. Analysis, NASA RP-1311, 1994 (NTRS 19950013764)",
+      "accessed": "2026-12-25",
+      "supports": "equilibrium: reduced Newton iteration, Eqs. 2.24-2.28 (p. 7); step control, Eqs. 3.1, 3.2 (p. 14); start at 3800 K (p. 13); derivatives, Eqs. 2.50-2.74 (pp. 10-12). rocket_performance: throat iteration, Eqs. 6.15-6.17 (p. 28), first guess of the exit, Eqs. 6.21, 6.22 (p. 29). reactants: Eqs. 9.1-9.7 (pp. 41-42)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/20020085330/downloads/20020085330.pdf",
+      "title": "McBride, Zehe and Gordon, NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species, NASA/TP-2002-211556, 2002",
+      "accessed": "2026-12-25",
+      "supports": "nasa_polynomial: Eqs. 1-3 and the standard pressure (p. 2); agreement of neighbouring intervals (p. 3); gas constant of the fits (p. 7). reactants: assigned enthalpies of the cryogenic liquids and RP-1, Table B3 (p. 40 ff.)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/nasa/cea/7640d8fc756a503db60090ede94a7079209ce305/data/thermo.inp",
+      "title": "thermo.inp of NASA's CEA, commit 7640d8fc, Apache License 2.0",
+      "accessed": "2026-12-25",
+      "supports": "species: coefficients of 26 gases, graphite and liquid water; reactants: O2(L), CH4(L), H2(L), RP-1"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/nasa/cea/7640d8fc756a503db60090ede94a7079209ce305/test/main_interface/reference_output/example8.out",
+      "title": "Reference output of CEA2 for example 8 of RP-1311 part II, commit 7640d8fc",
+      "accessed": "2026-12-25",
+      "supports": "tests only: oxygen/hydrogen rocket problem with an infinite-area combustor"
+    },
+    {
+      "url": "https://pypi.org/project/cea/3.3.4/",
+      "title": "cea 3.3.4, NASA's Chemical Equilibrium with Applications for Python",
+      "accessed": "2026-12-25",
+      "supports": "tests only: rocket problems for methane, hydrogen and RP-1, computed with the package installed from here"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19900009152/downloads/19900009152.pdf",
+      "title": "Bossard, Burkhardt, Niiya and Braam, Effect of Propellant Flowrate and Purity on Carbon Deposition in LO2/Methane Gas Generators, N90-18468",
+      "accessed": "2026-12-25",
+      "supports": "preburner: measured gas temperatures of 29 tests read from Fig. 17 (p. 143) and what the text says of them (pp. 133-134); they bound METHANE_CORE_MIXTURE_RATIO, an estimate"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19880017870/downloads/19880017870.pdf",
+      "title": "Hernandez, Ito and Niiya, Carbon Deposition Model for Oxygen-Hydrocarbon Combustion, Volume I, Interim Final Report 2427-1FR, 1987",
+      "accessed": "2026-12-25",
+      "supports": "derivation note, section 8: measured c* of methane gas generators (p. 104), temperatures against equilibrium (p. 105), fits for RP-1 generators (p. 119)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/005-5-chemical-rocket-propellant-performance-analysis.md",
+      "equations": [
+        "5-17",
+        "5-18",
+        "5-21"
+      ],
+      "printed_pages": "161-166",
+      "supports": "gas_state: entropy of a gas in a mixture; reactants: energy and element balances of a chamber"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/005-5-chemical-rocket-propellant-performance-analysis.md",
+      "equations": [
+        "5–13",
+        "5-23"
+      ],
+      "printed_pages": "161-166",
+      "supports": "not used: both set the Gibbs energy of the products equal to that of the reactants, which is not the condition of equilibrium (derivation note, section 16)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/005-5-chemical-rocket-propellant-performance-analysis.md",
+      "printed_pages": "166-171",
+      "supports": "ExpansionChemistry: frozen and shifting flow"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/005-5-chemical-rocket-propellant-performance-analysis.md",
+      "printed_pages": "172-189",
+      "supports": "tests only: computed performance, Table 5-5, whose two mixture ratios for methane are exchanged, and gas generators, Table 5-10"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-30"
+      ],
+      "printed_pages": "62",
+      "supports": "effective_gamma: ideal thrust coefficient, the form the module's own is tested against"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "printed_pages": "401-403",
+      "supports": "tests only: delivered impulse of oxygen/hydrogen engines, Table 11-2"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0178.md",
+      "printed_pages": "158",
+      "supports": "not used: heats of formation of liquid hydrogen and oxygen, Table 4.2, differ from NASA's (derivation note, section 16)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0184.md",
+      "printed_pages": "164",
+      "supports": "tests only: equilibrium constants, Table 4.3"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0186.md",
+      "equations": [
+        "4.45",
+        "4.46"
+      ],
+      "printed_pages": "166",
+      "supports": "the free-energy method, compared in the derivation note, section 0"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0187.md",
+      "equations": [
+        "4.51"
+      ],
+      "printed_pages": "167",
+      "supports": "not used: the change of Gibbs energy between reactants and products set to zero (derivation note, section 16)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0188.md",
+      "equations": [
+        "4.52",
+        "4.53"
+      ],
+      "printed_pages": "168",
+      "supports": "the available-heat method, compared in the derivation note, section 0"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0197.md",
+      "equations": [
+        "4.59"
+      ],
+      "printed_pages": "177",
+      "supports": "not used: a ratio of heat capacities defined in a third way (derivation note, section 16)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0198.md",
+      "printed_pages": "178",
+      "supports": "ExpansionChemistry::FrozenFromThroat: freezing at the throat, recommended for concept design"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0715.md",
+      "printed_pages": "695",
+      "supports": "derivation note, section 6.4: how far delivered impulse lies from frozen and equilibrium flow; assumptions of the charts of appendix B"
+    }
+  ]
+}
