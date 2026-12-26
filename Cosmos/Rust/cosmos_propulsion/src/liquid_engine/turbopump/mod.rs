@@ -22,6 +22,9 @@ pub mod suction;
 pub mod turbine;
 pub mod turbine_stage;
 
+#[cfg(test)]
+mod golden_tests;
+
 /// A parameter outside its physical domain, or a shaft with no steady speed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TurbopumpError
