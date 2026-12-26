@@ -335,8 +335,8 @@ pub struct BoosterData<T>
   pub skirt_height: T,
   /// Of the plate that carries the engines and closes the oxygen tank, m.
   pub thrust_plate_height: T,
-  /// Of the top plates of the outer engines, m. The origin of the body frame of
-  /// the booster and of the full stack.
+  /// Mean height of the points about which the thirteen inner engines turn, m.
+  /// The origin of the body frame of the booster and of the full stack.
   pub gimbal_plane_height: T,
   /// Of the edge of the methane tank's upper dome, where the wall ends, m.
   pub wall_top_height: T,
@@ -397,8 +397,9 @@ impl<T: RealField> BoosterData<T>
       // Estimate between the 2.8 m measured at the inner ring and the 2.5 m at
       // the centre [GH-DIM].
       thrust_plate_height: f(2.7),
-      // Measured on the engine [GH-DIM].
-      gimbal_plane_height: f(2.58),
+      // The top plates are 2.58 m above exits at -0.2 m (ten) and -0.5 m
+      // (three) [GH-DIM].
+      gimbal_plane_height: f(2.58 - (10.0 * 0.2 + 3.0 * 0.5) / 13.0),
       // Measured, 0.3 m either way: 3.0 m below the top of the truss [GH-DIM].
       wall_top_height: f(69.3),
       // Official to the metre (72 m); 72.3 m [GH-DIM].
@@ -523,11 +524,12 @@ pub struct UnpublishedData<T>
   pub gimbal_angle_limit: T,
   /// rad/s.
   pub gimbal_rate_limit: T,
-  /// Of the closed loop of a flap or grid fin actuator, rad/s.
-  pub surface_natural_frequency: T,
-  pub surface_damping_ratio: T,
+  /// First-order lag of a flap or grid fin behind its command, s.
+  pub surface_time_constant: T,
   /// rad/s.
   pub surface_rate_limit: T,
+  /// Hottest skin, K. Rarefied flow and friction feel it.
+  pub maximum_wall_temperature: T,
 }
 
 impl<T: RealField> UnpublishedData<T>
@@ -554,10 +556,11 @@ impl<T: RealField> UnpublishedData<T>
       gimbal_damping_ratio: f(0.7),
       gimbal_angle_limit: f(15.0_f64.to_radians()),
       gimbal_rate_limit: f(20.0_f64.to_radians()),
-      // Flaps of 2.5 t on electric motors: slower than an engine.
-      surface_natural_frequency: f(6.0),
-      surface_damping_ratio: f(0.7),
+      // Electric motors turn flaps of 2.5 t: slower than an engine.
+      surface_time_constant: f(0.2),
       surface_rate_limit: f(20.0_f64.to_radians()),
+      // Between bare steel and the 1650 K of a glassy tile.
+      maximum_wall_temperature: f(1200.0),
     }
   }
 }
