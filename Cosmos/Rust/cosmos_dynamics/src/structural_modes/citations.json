@@ -1,0 +1,127 @@
+{
+  "module": "cosmos_dynamics::structural_modes",
+  "derivation": "documents/derivations/FreeFreeBeamModes.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.19", "8.21"],
+      "printed_pages": "495-496",
+      "supports": "lumped and consistent mass matrices of a free bar in axial vibration; the method of section 5.5"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.32", "8.36a", "8.36c", "8.37"],
+      "printed_pages": "499-500",
+      "supports": "the uniform free-free beam: equation of motion, end conditions, and frequencies 22.373 and 61.672 for the first two modes; note (12) and (13)"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.45"],
+      "printed_pages": "502",
+      "supports": "stiffness and consistent mass of one Hermite element with free ends, from which 720 and 8400 EI/(m l^4) follow: test T2"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.57", "8.64"],
+      "printed_pages": "506-508",
+      "supports": "damping proportional to the strain rate and structural damping: why the damping ratio is an input. The sign of the term with y'' in (8.57) is wrong, note D2"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/008-8-structural-dynamics.md",
+      "equations": ["8.85", "8.88c", "8.105"],
+      "printed_pages": "514-517",
+      "supports": "a beam under axial load, its loss of stiffness and its buckling. The printed critical load is wrong, note D1"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/001-1-dynamic-systems-modeling-and-analysis.md",
+      "equations": ["1.219", "1.226", "1.235"],
+      "printed_pages": "111-114",
+      "supports": "modal analysis with unit modal mass and modal damping: note, section 8"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/015-15-solid-rocket-motor-components-and-design.md",
+      "equations": ["15-1", "15-3"],
+      "printed_pages": "557-558",
+      "supports": "membrane stresses of a closed cylinder under pressure, the check of (25) and (30). The printed growth of the diameter is that of the radius, note D4"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/009-9-liquid-propellant-combustion-and-its-stability.md",
+      "printed_pages": "351-353",
+      "supports": "qualitative only: axial vibration of the vehicle can couple with the feed lines and the engines (pogo)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19660023496/downloads/19660023496.pdf",
+      "title": "Dynamic Stability of a Uniform Free-Free Beam Under a Gimbaled Thrust of Periodically Varying Magnitude, T. R. Beal, Stanford University SUDAER 161, 1963",
+      "accessed": "2026-12-25",
+      "supports": "critical thrust of the uniform free beam with and without control, note (47) and section 7.3. Two printed numbers are recomputed there: 25.67 is 25.638, and 109.9 is 109.689"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19680000812/downloads/19680000812.pdf",
+      "title": "NASA CR-936, Dynamic Stability of Space Vehicles, Volume II - Determination of Longitudinal Vibration Modes, J. A. Staley",
+      "accessed": "2026-12-25",
+      "supports": "flexibility of a tank that holds liquid in two coordinates, eq. (51): the check (34) of the axial equations"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19650001031/downloads/19650001031.pdf",
+      "title": "NASA TN D-2220, Longitudinal Spring Constants for Liquid-Propellant Tanks With Ellipsoidal Ends, L. D. Pinson, 1964",
+      "accessed": "2026-12-25",
+      "supports": "a worked example of a tank with liquid, reproduced to four figures by (33): note, section 5.4"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19690013567/downloads/19690013567.pdf",
+      "title": "NASA TN D-5159, Longitudinal Vibration Characteristics of 1/10-Scale Apollo/Saturn V Replica Model, L. D. Pinson and H. W. Leonard, 1969",
+      "accessed": "2026-12-25",
+      "supports": "the factor 1.2 between the kinetic mass of a column and its mass when its shape is a parabola: note, section 5.4"
+    },
+    {
+      "url": "https://github.com/spacecraft-models/starship/blob/main/dimensions.md",
+      "title": "Starship and Super Heavy dimensions, spacecraft-models on GitHub, not affiliated with SpaceX",
+      "accessed": "2026-12-25",
+      "supports": "stations, radius, ring thickness and nose of the stack of section 13: measurements on photographs"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/SpaceX_Starship_(spacecraft)",
+      "title": "SpaceX Starship (spacecraft), Wikipedia",
+      "accessed": "2026-12-25",
+      "supports": "ring thickness of 3.97 mm and the material 304L, section 13"
+    },
+    {
+      "url": "https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm",
+      "title": "Material Properties: 304 Stainless (UNS S30400), NIST",
+      "accessed": "2026-12-25",
+      "supports": "Young's modulus of 304 steel between 57 and 293 K, section 13"
+    },
+    {
+      "url": "https://elib.dlr.de/214509/1/s12567-025-00625-8.pdf",
+      "title": "Comparison of SpaceX's Starship with winged heavy-lift launcher options for Europe, M. Herberhold, L. Bussler, M. Sippel, J. Wilken, CEAS Space Journal, 2025",
+      "accessed": "2026-12-25",
+      "supports": "estimated dry masses of 319 t and 126 t, section 13"
+    },
+    {
+      "url": "https://www.spacex.com/vehicles/starship/",
+      "title": "SpaceX - Starship, vehicle page",
+      "accessed": "2026-12-25",
+      "supports": "propellant of both stages and thrust of the booster, section 13"
+    },
+    {
+      "url": "https://x.com/SpaceX/status/1819772716339339664",
+      "title": "SpaceX on X, 2024-08-03: Raptor 3, sea level variant",
+      "accessed": "2026-12-25",
+      "supports": "1720 kg for an engine with its hardware on the vehicle, section 13"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/2022-06/PEA_for_SpaceX_Starship_Super_Heavy_at_Boca_Chica_FINAL.pdf",
+      "title": "Final Programmatic Environmental Assessment, Starship/Super Heavy at Boca Chica, FAA, 2022",
+      "accessed": "2026-12-25",
+      "supports": "mixture ratio of 3.6, section 13"
+    }
+  ]
+}

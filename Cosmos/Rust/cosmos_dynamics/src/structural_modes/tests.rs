@@ -398,6 +398,26 @@ fn timoshenko_frequencies_match_the_exact_ones_with_fourth_order()
 }
 
 #[test]
+fn a_pinned_beam_vibrates_as_the_wave_that_fits_it()
+{
+  // v = sin kx and psi = b cos kx satisfy v = psi' = 0 at both pins for
+  // k = n pi: a closed form for shear and rotary inertia together.
+  let section = deep_section();
+  let beam = uniform_beam(section, 1.0);
+  let with = |length: f64| {
+    frequencies(&beam, &model(Timoshenko, Pinned, Pinned, length), 3)
+  };
+  let (coarse, fine) = (with(0.125), with(0.0625));
+  for mode in 0..3
+  {
+    let wave_number = (mode + 1) as f64 * PI;
+    let exact = beam_wave(&section, 0.0, wave_number).sqrt();
+    assert_fourth_order(
+      coarse[mode], fine[mode], exact, wave_number * 0.0625, "pinned");
+  }
+}
+
+#[test]
 fn the_transfer_matrices_of_the_tests_agree_with_the_oracle()
 {
   let piece = Piece::Uniform
@@ -2014,9 +2034,8 @@ const SHIP: f64 = 69.85;
 
 /// Both stages full, or the booster with a fraction of its propellant left.
 ///
-/// Every number is an estimate: section 13 of the note lists them with their
-/// sources. Nothing here is a figure of the maker except propellant, thrust,
-/// engine mass and thickness of the rings.
+/// An estimate throughout: section 13 of the note lists the numbers with their
+/// sources. Only propellant, thrust and engine mass are the maker's figures.
 fn starship_like_stack(booster_fill: f64, payload: f64) -> VehicleBeam<f64>
 {
   let shell = |radius: f64, youngs_modulus: f64, density: f64| {
@@ -2191,17 +2210,21 @@ fn a_stack_like_starship_bends_at_seven_tenths_of_a_hertz()
     slender.angular_frequencies()[0] / hertz, 0.7381, 5.0e-4, "no shear");
 
   // Lift-off: thrust over the load of static divergence, and the first
-  // frequency with the compression alone and with the thrust that follows.
+  // frequency with the compression alone, with the thrust that turns with its
+  // mount alone, and with both. Half of the truth is worse than none.
   let thrust = 80.806796e6;
   let load = AxialLoad::from_acceleration(thrust / full.total_mass());
   let factor = critical_load_factor(&full, &model, &load).unwrap().unwrap();
   assert_close(1.0 / factor, 0.132, 5.0e-3, "thrust over critical");
-  let load_matrix = modes.geometric_stiffness(&full, &load).unwrap();
-  for (following, expected) in [(0.0, 0.654), (thrust, 0.7005)]
+  let softening = modes.geometric_stiffness(&full, &load).unwrap();
+  let nothing = DenseMatrix::zeros(5, 5);
+  for (load_matrix, following, expected) in [
+    (&softening, 0.0, 0.654), (&nothing, thrust, 0.759),
+    (&softening, thrust, 0.7005)]
   {
     let squares = roots_between(
       |lambda| {
-        follower_determinant(&modes, &load_matrix, following, 0.0, lambda)
+        follower_determinant(&modes, load_matrix, following, 0.0, lambda)
       },
       1.0, 50.0, 5.0);
     assert_close(squares[0].sqrt() / hertz, expected, 1.0e-3, "loaded");
