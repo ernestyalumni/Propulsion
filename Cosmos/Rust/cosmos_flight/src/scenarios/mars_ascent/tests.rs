@@ -124,6 +124,10 @@ fn the_ship_is_released_when_its_thrust_carries_it()
   let before: f64 = mission.configuration.propellant.iter().sum();
   let after: f64 = release.propellant.iter().sum();
   close(before - after, used, 1.0e-6 * used);
+  // All six engines burn the same mixture, so it leaves the tanks.
+  let [oxygen, methane] = [0, 1].map(|tank|
+    mission.configuration.propellant[tank] - release.propellant[tank]);
+  close(oxygen / methane, vehicle.engines[0].engine.mixture_ratio, 1.0e-9);
 }
 
 #[test]

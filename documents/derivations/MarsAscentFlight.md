@@ -160,7 +160,8 @@ AG proposes 10 s, for a vehicle that follows its command at once. The ship does 
 attitude loop has 0.3 rad/s because of the two slosh waves (SC 10.4), a lag of about
 2ζ/ω_n = 4.7 s. With 10 s, a thrust that is 3 % high made the solution turn the command
 faster and faster in the last 20 s (1.9°/s, near the limit), and the ship fell behind by 5°.
-Of 20 flights of seed 2026 one missed the angle, with 0.146° against the 0.1° allowed.
+Of 20 flights of seed 2026 seven missed the orbit: six the flight-path angle, by 0.105 to
+0.161° against the 0.1° allowed, one the plane, by 0.1015°.
 Position can then not be corrected in the time the loop needs, so the steering must freeze
 earlier. **20 s**, four lags, is the choice. The same 20 flights then all arrive, and so do 20
 of a seed that had no part in the choice, section 11.
@@ -274,6 +275,7 @@ no margin. Flights show how well:
 | 100 | 520 | 579.0 | 300.2 | 520 | 153.4 |
 | 150 | 36 | 596.0 | 267.2 | 525 | 154.2 |
 | 200 | −368 | 612.8 | 234.0 | 529 | 154.8 |
+| 300 | −1,015 | 645.6 | 166.9 | 536 | 155.4 |
 
 So the ship of SC lifts **about 154 t** from Arcadia Planitia and has just enough for the
 Hohmann transfer. It reaches the orbit with far more. This is a property of the masses of SC,
@@ -313,7 +315,7 @@ And of 20 flights at least 18 succeed and none runs away.
 
 | Seed | success | margin, m/s | remark |
 |---|---|---|---|
-| 2026 | 20 of 20 | 893 to 1,367, mean 1,093, deviation 140 | had one failure with a freeze time of 10 s; it led to 6.2 |
+| 2026 | 20 of 20 | 893 to 1,367, mean 1,093, deviation 140 | 13 of 20 with a freeze time of 10 s; that led to 6.2 |
 | 90125 | 20 of 20 | 830 to 1,323 | flown once, after all choices |
 
 The largest errors of seed 90125 are 211 m, 1.3 m/s and 0.058°. With 20 successes of 20 the
@@ -335,8 +337,8 @@ navigation errors. Gimbals reach 12° when two engines fail.
 | heat flux on the nose | 3.6 kW/m² | 146 | 5 kW/m² | ESTIMATE; steel stays below 600 K |
 | slosh held | 0.02 s | – | – | one control period |
 
-The heat flux is that of `cosmos_aerodynamics::stagnation_heating` for a nose radius of 1 m, ESTIMATE; no
-drawing is public. The bending moment comes from the pitch-over, not from the air.
+The heat flux is that of `cosmos_aerodynamics::stagnation_heating` for a nose radius of 1 m,
+ESTIMATE; no drawing is public. The bending moment comes from the pitch-over, not from the air.
 
 **Against flights on the Earth.** Not comparable point by point: no ship has flown from Mars.
 What can be compared is the ship. Its 15.8 MN lift 1,776 t at 2.4 times the Martian weight. On
