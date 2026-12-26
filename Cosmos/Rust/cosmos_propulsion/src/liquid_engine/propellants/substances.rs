@@ -69,7 +69,8 @@ struct Substance
 /// extrapolated in density (assumption F3 of the note).
 const HIGHEST_TEMPERATURE: f64 = 1000.0;
 
-/// Stewart, Jacobsen and Wagner 1991, Eq. 11 and Table 4.
+/// Stewart, Jacobsen and Wagner 1991, Eq. 11 and Table 4; melting line of
+/// Younglove 1982.
 const OXYGEN: Substance = Substance {
   critical_temperature: 154.581,
   critical_pressure: 5.0430e6,
@@ -87,7 +88,7 @@ const OXYGEN: Substance = Substance {
   gaussian_terms: &[],
   liquid_guess: &OXYGEN_LIQUID_GUESS,
   vapor_guess: &OXYGEN_VAPOR_GUESS,
-  melting: &[(54.361, -266_999_247.652, 1.0, &[(227_606.348, 1.769)])],
+  melting: &[(54.361, -267_226_854.0, 1.0, &[(227_606.348, 1.769)])],
   acentric_factor: 0.022_177_687,
   boiling_temperature: 90.187_808,
   boiling_molar_density: 35_662.966_207,
@@ -129,7 +130,7 @@ const METHANE: Substance = Substance {
   transport: TransportCorrelation::Methane,
 };
 
-/// Leachman et al. 2009, Tables 4 to 6.
+/// Leachman et al. 2009, Tables 4 to 6; melting line of Younglove 1982.
 const PARAHYDROGEN: Substance = Substance {
   critical_temperature: 32.938,
   critical_pressure: 1.2858e6,
@@ -154,8 +155,8 @@ const PARAHYDROGEN: Substance = Substance {
   liquid_guess: &PARAHYDROGEN_LIQUID_GUESS,
   vapor_guess: &PARAHYDROGEN_VAPOR_GUESS,
   melting: &[
-    (13.8033, -21_155_737.752, 1.0, &[(125_746.643, 1.955)]),
-    (22.0, -26_280_332.904, 1.0, &[(248_578.596, 1.764_739)]),
+    (13.8033, -21_281_484.395, 1.0, &[(125_746.643, 1.955)]),
+    (22.0, -26_528_911.5, 1.0, &[(248_578.596, 1.764_739)]),
   ],
   acentric_factor: -0.218_603_652,
   boiling_temperature: 20.271_251,
@@ -292,7 +293,7 @@ pub fn cubic_methane<T: RealField>()
 }
 
 /// Parahydrogen with the translated Peng-Robinson equation, for gas above
-/// 150 K. A cubic knows nothing of quantum effects.
+/// 150 K and to 300 bar. A cubic knows nothing of quantum effects.
 pub fn cubic_parahydrogen<T: RealField>()
   -> Result<CubicFluid<T>, PropellantError<T>>
 {

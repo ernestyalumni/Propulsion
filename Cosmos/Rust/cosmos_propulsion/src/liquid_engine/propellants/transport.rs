@@ -524,3 +524,181 @@ pub fn rocket_propellant_1_conductivity<T: RealField>(
   scale * reduced.power(-fall) * (T::one()
     + slope * pressure * T::from_f64(MICRO) * reduced.power(rise))
 }
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+  use crate::liquid_engine::propellants::substances::{
+    methane, oxygen, parahydrogen, ReferenceFluid};
+  use crate::liquid_engine::propellants::{Phase, Propellant};
+
+  fn assert_close(found: f64, expected: f64, tolerance: f64)
+  {
+    assert!(
+      (found / expected - 1.0).abs() < tolerance,
+      "{found} instead of {expected}");
+  }
+
+  /// Transport properties at a temperature in K and a density in mol/m^3.
+  fn at_density(fluid: &ReferenceFluid<f64>, temperature: f64, density: f64)
+    -> TransportProperties<f64>
+  {
+    let pressure = fluid.residual().pressure(temperature, density);
+    let state = fluid.state(temperature, pressure).unwrap();
+    assert_close(state.density, density * fluid.molar_mass(), 1.0e-6);
+    fluid.transport_properties(&state)
+  }
+
+  #[test]
+  fn oxygen_reproduces_the_check_values_of_its_paper()
+  {
+    // Lemmon and Jacobsen 2004, Table V: K, mol/m^3, Pa s, W/(m K)
+    for (temperature, viscosity, conductivity) in
+      [(100.0, 7.70243e-6, 8.94334e-3), (300.0, 20.6307e-6, 26.4403e-3)]
+    {
+      assert_close(oxygen_viscosity(temperature, 0.0), viscosity, 1.0e-6);
+      assert_close(
+        oxygen_background_conductivity(temperature, 0.0), conductivity,
+        1.0e-6);
+    }
+    let fluid = oxygen().unwrap();
+    for (temperature, density, viscosity, conductivity, tolerance) in [
+      (100.0, 35_000.0, 172.136e-6, 146.044e-3, 1.0e-5),
+      (200.0, 10_000.0, 22.4445e-6, 34.6124e-3, 1.0e-5),
+      (300.0, 5_000.0, 23.7577e-6, 32.5491e-3, 1.0e-5),
+      // in the critical region, where most of it is the enhancement
+      (154.6, 13_600.0, 24.7898e-6, 377.476e-3, 1.0e-4),
+    ]
+    {
+      let found = at_density(&fluid, temperature, density);
+      assert_close(found.dynamic_viscosity, viscosity, 1.0e-5);
+      assert_close(found.thermal_conductivity, conductivity, tolerance);
+    }
+  }
+
+  #[test]
+  fn hydrogen_reproduces_the_check_values_of_its_papers()
+  {
+    let molar = |density: f64| density / 0.002_015_88;
+    // Muzny et al., erratum of 2022, at 40 K: kg/m^3, Pa s
+    for (density, viscosity) in
+      [(0.0, 1.9772e-6), (50.0, 5.9905e-6), (100.0, 49.034e-6)]
+    {
+      assert_close(
+        hydrogen_viscosity(40.0, molar(density)), viscosity, 2.0e-5);
+    }
+    // Assael et al. 2011, Table 7, parahydrogen: K, W/(m K) at zero density
+    for (temperature, conductivity) in
+      [(298.15, 192.38e-3), (35.0, 27.222e-3), (18.0, 13.643e-3)]
+    {
+      assert_close(
+        parahydrogen_background_conductivity(temperature, 0.0), conductivity,
+        4.0e-5);
+    }
+    let fluid = parahydrogen().unwrap();
+    for (temperature, density, conductivity, tolerance) in [
+      (298.15, 0.80844, 192.81e-3, 1.0e-4),
+      (298.15, 14.4813, 207.85e-3, 1.0e-4),
+      (18.0, 75.0, 100.52e-3, 1.0e-4),
+      // the paper uses another viscosity in the enhancement
+      (35.0, 30.0, 70.335e-3, 2.0e-2),
+    ]
+    {
+      let found = at_density(&fluid, temperature, molar(density));
+      assert_close(found.thermal_conductivity, conductivity, tolerance);
+    }
+  }
+
+  #[test]
+  fn methane_reproduces_the_check_values_of_its_papers()
+  {
+    // Sotiriadou et al. 2025 at 300 K: kg/m^3, Pa s
+    for (density, viscosity) in
+      [(0.0, 11.1230e-6), (3.2, 11.1891e-6), (75.0, 13.7130e-6)]
+    {
+      assert_close(
+        methane_viscosity(300.0, density / 0.016_042_8), viscosity, 1.0e-5);
+    }
+    // Friend et al. 1989, Table A3: K, Pa, W/(m K). The table was made with
+    // the paper's own equation of state and viscosity; with that viscosity the
+    // enhancement at 200 K and 5 MPa would give 40.396 instead of 40.620.
+    let fluid = methane().unwrap();
+    for (temperature, pressure, conductivity) in [
+      (150.0, 2.0e7, 157.7e-3), (150.0, 5.0e6, 136.5e-3),
+      (180.0, 5.0e6, 93.3e-3), (200.0, 5.0e6, 40.4e-3),
+      (200.0, 5.0e7, 144.8e-3), (210.0, 1.0e7, 73.1e-3),
+      (220.0, 1.0e7, 63.5e-3), (240.0, 2.0e7, 78.7e-3),
+      (240.0, 5.0e7, 119.7e-3),
+    ]
+    {
+      let state = fluid.state(temperature, pressure).unwrap();
+      assert_close(
+        fluid.transport_properties(&state).thermal_conductivity, conductivity,
+        6.0e-3);
+    }
+  }
+
+  #[test]
+  fn the_guess_for_methane_vapor_is_close_to_the_saturated_density()
+  {
+    let fluid = methane::<f64>().unwrap();
+    for temperature in [95.0, 130.0, 170.0, 188.0]
+    {
+      let vapor =
+        fluid.saturation_at_temperature(temperature).unwrap().vapor;
+      assert_close(
+        methane_vapor_density_guess(temperature) * fluid.molar_mass(),
+        vapor.density, 1.0e-3);
+    }
+  }
+
+  #[test]
+  fn conductivity_peaks_near_the_critical_density_and_not_far_away()
+  {
+    for (fluid, temperature, density) in [
+      (oxygen::<f64>().unwrap(), 160.0, 13_630.0),
+      (methane().unwrap(), 195.0, 10_139.0),
+      (parahydrogen().unwrap(), 34.0, 15_538.0),
+    ]
+    {
+      let background = |density: f64| match fluid.limits().lowest_temperature
+      {
+        lowest if lowest > 80.0 => methane_background_conductivity(
+          temperature, density, fluid.ideal_gas().heat_capacity(temperature)),
+        lowest if lowest > 20.0 =>
+          oxygen_background_conductivity(temperature, density),
+        _ => parahydrogen_background_conductivity(temperature, density),
+      };
+      let share = |density: f64|
+      {
+        let whole =
+          at_density(&fluid, temperature, density).thermal_conductivity;
+        whole / background(density) - 1.0
+      };
+      let peak = share(density);
+      assert!(peak > 0.25, "{peak}");
+      for far in [0.05, 2.4]
+      {
+        let small = share(far * density);
+        assert!(small > -1.0e-12 && small < 0.2 * peak, "{small} {peak}");
+      }
+    }
+  }
+
+  #[test]
+  fn the_two_phases_of_one_temperature_are_far_apart()
+  {
+    let fluid = oxygen::<f64>().unwrap();
+    let saturation = fluid.saturation_at_temperature(100.0).unwrap();
+    assert_eq!(saturation.liquid.phase, Phase::Liquid);
+    let liquid = fluid.transport_properties(&saturation.liquid);
+    let vapor = fluid.transport_properties(&saturation.vapor);
+    assert!(liquid.dynamic_viscosity > 15.0 * vapor.dynamic_viscosity);
+    assert!(liquid.thermal_conductivity > 10.0 * vapor.thermal_conductivity);
+    // Prandtl number of a gas is near 0.8
+    let prandtl =
+      vapor.prandtl_number(saturation.vapor.isobaric_heat_capacity);
+    assert!(prandtl > 0.7 && prandtl < 1.0, "{prandtl}");
+  }
+}

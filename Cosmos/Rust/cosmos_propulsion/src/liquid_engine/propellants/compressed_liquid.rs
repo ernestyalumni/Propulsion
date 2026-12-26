@@ -77,7 +77,9 @@ impl<T: RealField> CompressedLiquid<T>
       finite_constant("polynomial coefficient", *value)?;
     }
     for (name, value) in [
-      ("density base", c.density_base), ("density exponent", c.density_exponent)]
+      ("density base", c.density_base),
+      ("density exponent", c.density_exponent),
+    ]
     {
       if !(value < one)
       {
@@ -323,5 +325,208 @@ impl<T: RealField> Propellant<T> for CompressedLiquid<T>
       thermal_conductivity: rocket_propellant_1_conductivity(
         state.temperature, state.pressure),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+  use crate::liquid_engine::propellants::substances::rocket_propellant_1;
+
+  fn kerosene() -> CompressedLiquid<f64>
+  {
+    rocket_propellant_1().unwrap()
+  }
+
+  fn assert_close(found: f64, expected: f64, tolerance: f64)
+  {
+    assert!(
+      (found / expected - 1.0).abs() < tolerance,
+      "{found} instead of {expected}");
+  }
+
+  #[test]
+  fn density_agrees_with_the_measurements_it_was_fitted_to()
+  {
+    // Outcalt et al. 2009, Table 2: K, Pa, kg/m^3
+    let liquid = kerosene();
+    for (temperature, pressure, density) in [
+      (270.0, 40.00e6, 843.2), (270.0, 1.00e6, 822.4),
+      (310.0, 20.01e6, 806.6), (350.0, 0.083e6, 763.3),
+      (390.0, 40.01e6, 770.7), (430.0, 9.99e6, 716.0),
+      (470.0, 40.00e6, 724.3), (470.0, 0.99e6, 670.0),
+    ]
+    {
+      let state = liquid.state(temperature, pressure).unwrap();
+      assert_close(state.density, density, 7.0e-4);
+    }
+  }
+
+  #[test]
+  fn speed_of_sound_agrees_with_a_measurement_that_is_not_used()
+  {
+    // Outcalt et al. 2009: the fit of the measured speed of sound at 0.083
+    // MPa, 278 to 343 K. The model is lower, because its heat capacity is an
+    // estimate.
+    let liquid = kerosene();
+    for (temperature, lowest, highest) in [
+      (278.15, 0.023, 0.025), (293.15, 0.016, 0.019),
+      (323.15, 0.007, 0.009), (343.15, 0.003, 0.005),
+    ]
+    {
+      let measured = 2797.7044 - 6.154_668_5 * temperature
+        + 3.819_581_7e-3 * temperature * temperature;
+      let state = liquid.state(temperature, 0.083e6).unwrap();
+      let deficit = 1.0 - state.speed_of_sound / measured;
+      assert!(deficit > lowest && deficit < highest, "{deficit}");
+    }
+  }
+
+  #[test]
+  fn the_datum_and_the_heat_capacity_are_those_of_the_reference_pressure()
+  {
+    let liquid = kerosene();
+    let state = liquid.state(298.15, 0.083e6).unwrap();
+    assert_eq!(state.specific_enthalpy, 0.0);
+    assert_eq!(state.specific_entropy, 0.0);
+    // 0.388 + 0.00045 t in Btu/(lb F), t in F, over the root of the specific
+    // gravity 60 F/60 F, NBS Miscellaneous Publication 97, Eq. 5
+    let gravity = liquid.state(288.705_555_6, 0.083e6).unwrap().density
+      / 999.016;
+    let fahrenheit = 298.15 * 1.8 - 459.67;
+    let expected =
+      4186.8 * (0.388 + 0.000_45 * fahrenheit) / gravity.sqrt();
+    assert_close(state.isobaric_heat_capacity, expected, 1.0e-6);
+    // Sutton Table 7-1: 0.48 kcal/(kg K) at 298 K
+    assert_close(state.isobaric_heat_capacity, 0.48 * 4186.8, 0.025);
+  }
+
+  #[test]
+  fn vapor_pressure_passes_through_the_two_points_it_was_made_from()
+  {
+    // Sutton Table 7-1
+    let liquid = kerosene();
+    assert_close(liquid.vapor_pressure(344.0).unwrap(), 2000.0, 1.0e-5);
+    assert_close(liquid.vapor_pressure(422.0).unwrap(), 23_000.0, 1.0e-5);
+    // his boiling range at one atmosphere is 460 to 540 K
+    assert!(liquid.vapor_pressure(460.0).unwrap() < 101_325.0);
+    assert!(liquid.vapor_pressure(540.0).unwrap() > 101_325.0);
+  }
+
+  #[test]
+  fn viscosity_rises_with_pressure_as_measured()
+  {
+    // NISTIR 6646, Table 12: MPa, K, and viscosity times density in
+    // mPa s g/cm^3, of another batch; so each point is compared with the
+    // low-pressure point of its temperature.
+    let liquid = kerosene();
+    let ratio = |pressure: f64, temperature: f64, product: f64|
+    {
+      let state = liquid.state(temperature, pressure * 1.0e6).unwrap();
+      let viscosity = liquid.transport_properties(&state).dynamic_viscosity;
+      viscosity * state.density / product
+    };
+    let cold = ratio(1.166_86, 297.30, 1.1368);
+    let warm = ratio(1.0233, 400.06, 0.3070);
+    // the batches differ by a tenth
+    assert!(cold > 1.1 && cold < 1.2 && warm > 1.0 && warm < 1.1);
+    for (pressure, temperature, product, reference) in [
+      (65.7032, 295.23, 2.5287, cold), (31.5127, 295.78, 1.6851, cold),
+      (11.3880, 297.23, 1.2843, cold), (68.1731, 400.08, 0.6202, warm),
+      (29.4055, 400.06, 0.4335, warm),
+    ]
+    {
+      assert_close(ratio(pressure, temperature, product), reference, 0.035);
+    }
+    // Outcalt et al. 2009, 293.15 K and 0.083 MPa: 2.21 mm^2/s to 1.5 percent
+    let state = liquid.state(293.15, 0.083e6).unwrap();
+    let kinematic =
+      liquid.transport_properties(&state).dynamic_viscosity / state.density;
+    assert_close(
+      kinematic, 1.0e-6 * (2.170_38_f64
+        / (293.15 / 273.15 - 0.424_087) - 2.567_15).exp(), 1.0e-12);
+  }
+
+  #[test]
+  fn conductivity_agrees_with_the_points_it_was_fitted_to()
+  {
+    // NISTIR 6646, Table 10: K, MPa, W/(m K) with the correction for radiation
+    let liquid = kerosene();
+    for (temperature, pressure, conductivity) in [
+      (301.798, 63.3444, 0.12695), (353.436, 66.4743, 0.12296),
+      (402.27, 67.8698, 0.11682), (449.679, 49.9987, 0.10558),
+      (503.16, 39.1892, 0.09555), (547.197, 20.5868, 0.08344),
+    ]
+    {
+      let state = liquid.state(temperature, pressure * 1.0e6).unwrap();
+      assert_close(
+        liquid.transport_properties(&state).thermal_conductivity,
+        conductivity, 0.038);
+    }
+  }
+
+  #[test]
+  fn states_outside_the_liquid_are_refused()
+  {
+    let liquid = kerosene();
+    assert!(matches!(
+      liquid.state(500.0, 1.0e5),
+      Err(PropellantError::BelowVaporPressure { .. })));
+    assert!(matches!(
+      liquid.state(249.0, 1.0e6),
+      Err(PropellantError::TemperatureOutOfRange { .. })));
+    assert!(matches!(
+      liquid.state(551.0, 1.0e6),
+      Err(PropellantError::TemperatureOutOfRange { .. })));
+    assert!(matches!(
+      liquid.state(300.0, 1.1e8),
+      Err(PropellantError::PressureOutOfRange { .. })));
+    for (temperature, pressure) in [
+      (f64::NAN, 1.0e6), (300.0, f64::NAN), (300.0, 0.0), (300.0, -1.0),
+      (300.0, f64::INFINITY)]
+    {
+      assert!(liquid.state(temperature, pressure).is_err());
+    }
+    assert!(liquid.vapor_pressure(600.0).is_err());
+    // heated until it would boil: at 1 bar this is at 489 K
+    let boiling = liquid.state(489.0, 1.02e5).unwrap().specific_enthalpy;
+    assert!(liquid.state_at_enthalpy(0.99 * boiling, 1.0e5).is_ok());
+    assert!(matches!(
+      liquid.state_at_enthalpy(1.05 * boiling, 1.0e5),
+      Err(PropellantError::OutOfReach { .. })));
+    assert!(matches!(
+      liquid.state_at_enthalpy(f64::NAN, 1.0e5),
+      Err(PropellantError::OutOfReach { .. })));
+    assert!(matches!(
+      liquid.state_at_enthalpy(0.0, 1.0),
+      Err(PropellantError::BelowVaporPressure { .. })));
+  }
+
+  #[test]
+  fn invalid_constants_are_refused()
+  {
+    let good = kerosene().constants();
+    assert!(CompressedLiquid::new(good).is_ok());
+    let refused = |change: fn(&mut CompressedLiquidConstants<f64>)|
+    {
+      let mut constants = good;
+      change(&mut constants);
+      CompressedLiquid::new(constants).is_err()
+    };
+    assert!(refused(|c| c.density_scale = 0.0));
+    assert!(refused(|c| c.density_base = 1.0));
+    assert!(refused(|c| c.density_exponent = 1.5));
+    assert!(refused(|c| c.density_temperature = 540.0));
+    assert!(refused(|c| c.tait_factor = -0.1));
+    assert!(refused(|c| c.tait_pressure[0] = f64::NAN));
+    // B(T) negative at the warm end
+    assert!(refused(|c| c.tait_pressure[1] *= 1.2));
+    assert!(refused(|c| c.heat_capacity[0] = -3000.0));
+    assert!(refused(|c| c.reference_pressure = 0.0));
+    assert!(refused(|c| c.datum_temperature = 0.0));
+    assert!(refused(|c| c.vapor_pressure[1] = -1.0));
+    assert!(refused(|c| c.limits.lowest_temperature = 560.0));
+    assert!(refused(|c| c.limits.highest_pressure = f64::NAN));
   }
 }
