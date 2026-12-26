@@ -28,7 +28,7 @@ printed folios. Web sources [W1]–[W9] are listed in §14, all read 2026-12-25.
 | Source | What this model takes from it |
 |---|---|
 | **Sutton** | Orifice law 8-1, 8-2, 8-5 (pp. 280–282) and discharge coefficients, Table 8-2 (p. 279); jet momentum balance 8-6, 8-7 (p. 283); chamber volume 8-8, L\* 8-9, stay time 8-10 (pp. 285–287); load factors and thermal stress 8-12 (pp. 296–299); finite-contraction losses, Table 3-2 (p. 73); F = C_F A_t p_c 3-31, c\* 3-32 (pp. 62–64); sample design §8.9 (pp. 328 ff.). |
-| **Humble** | Loss-coefficient form of the orifice law 5.45–5.47 (p. 232); injector Δp 5.20, 5.21 (p. 209); throat 5.33 (p. 218); L\* 5.35 and Table 5.6 (pp. 219–220); contraction ratio from a chosen Mach number 5.37 (p. 221); hoop stress and burst thickness 5.42–5.44 (pp. 227–229); heated constant-area duct 3.169–3.175 (pp. 124–125). |
+| **Humble** | Loss-coefficient form of the orifice law 5.45–5.47 (p. 232) and values of K (p. 233); injector Δp 5.20, 5.21 (p. 209); throat 5.33 (p. 218); L\* 5.35 and Table 5.6 (pp. 219–220); contraction ratio from a chosen Mach number 5.37 (p. 221); hoop stress and burst thickness 5.42–5.44 (pp. 227–229); heated constant-area duct 3.169–3.175 (pp. 124–125). |
 | **Huzel & Huang** | Not on this machine. The roadmap records that §§4.1–4.5 cover the same subjects: performance, volume and shape, cooling, injector. No equation of it is used or cited. |
 | **NASA reports** | Finite-area combustor [W1, W2]; injector practice and C_d against L/d [W3]; structural criteria for cooled walls [W4]; hot-wall ligament as a clamped beam with thermal bending [W5]; strength data for one copper alloy [W8]. |
 | **Papers** | Inviscid swirl element [W6, W7]; thermal stress of a clamped disk [W9]. |
@@ -47,7 +47,7 @@ page image was at hand, so an entry may be a scanning error instead.
 | Humble 5.36 | V_c = A_c/L_c | V_c = A_c L_c | 3 |
 | Humble 3.175 | denominator (1 + γM²) | (1 + γM²)² | 4 |
 | Humble p. 126 | stagnation pressure without the exponent γ/(γ − 1) | with it; the printed numbers use it | 4 |
-| Sutton Table 8-2, Humble p. 232 | sharp-edged hole: C_d = 0.61 against K = 1.7, C_d = 0.77 | both: a square-edged hole flowing full goes from 0.61 at L/d = 0 to 0.82 at L/d = 3 [W3, Fig. 15] | 5 |
+| Sutton Table 8-2, Humble p. 233 | sharp-edged hole: C_d = 0.61 against K = 1.7, C_d = 0.77 | both: a square-edged hole flowing full goes from 0.61 at L/d = 0 to 0.82 at L/d = 3 [W3, Fig. 15] | 5 |
 
 For Sutton 8-8 and 8-12 two independent scans (Marker and Nougat) read the same,
 so those two are probably in the book. Either way, nothing here uses the printed
@@ -237,7 +237,7 @@ g = M²(1+(γ−1)M²/2)/(1+γM²)². Humble 3.175 prints g without the square.
 gri30 species, throat by maximum mass flux) gives p_f/p_c = 1.05168 for
 CH₄/O₂ at O/F 3.6, 30 MPa and ε_c = 2. The formula with the equilibrium
 isentropic exponent γ = 1.136 gives 1.05175. Over ε_c from 1.5 to 3.5 the
-difference stays below 1.3·10⁻⁴.
+difference stays below 1.4·10⁻⁴.
 
 ### 4.4 Injection with momentum
 
@@ -461,9 +461,12 @@ In terms of φ, using A_g above,
 φ + (1−φ)ln(1−φ) = Σ_{k≥2} φ^k/(k(k−1)). *Evaluation.* That bracket is of second
 order in φ, so the rounding error ε of 1 − φ would enter as ε/φ² and ruin the
 angle of a thin film. With u the rounded 1 − φ, use ln(1−φ) = ln(u)·φ/(1 − u)
-(and −φ if u = 1). A `log1p` does the same. The papers use tan α = u_θ/u_x at
-the mean film radius instead [W6, Eq. 14]. That is an estimate; the momentum
-integral is exact within S1–S4.
+(and −φ if u = 1). A `log1p` does the same. What remains is the rounding of φ
+itself in the bracket, about ε/φ relative to cos α. In the angle that is less
+than ε/√φ: 10⁻¹³ rad at φ = 10⁻⁶, 10⁻⁸ rad at φ = 10⁻¹⁶. At φ = 1 the product
+(1−φ)ln(1−φ) is 0·∞ on a computer; its limit is 0 and α = 0. The papers use
+tan α = u_θ/u_x at the mean film radius instead [W6, Eq. 14]. That is an
+estimate; the momentum integral is exact within S1–S4.
 
 With φ known, the film is u_x = V√(φ/(2−φ)), its surface swirls at
 V√(1 − φ/(2−φ)) = V√(2(1−φ)/(2−φ)), the core radius is r_n√(1−φ) and the film
@@ -563,9 +566,28 @@ mid-rib and mid-channel; computed for this note, two meshes extrapolated) give
 | 0.25 | 0.83 | 0.75 | 0.71 | 0.71 |
 | 0.15 | 0.85 | 0.82 | 0.82 | 0.82 |
 
-(κ → 1 as t/w → 0: 0.94 at t/w = 0.05, rib/w = 1.) The usual clamped formula is
-thus safe at the rib, but at mid-channel it can be low by a factor of 1.9. κ is
-a required input; no default is hidden.
+(κ → 1 as t/w → 0: 0.94 at t/w = 0.05, rib/w = 1.) A second computation with
+spectral elements, written separately, agrees with eight of these entries to
+0.01. The usual clamped formula is thus safe at the rib, but at mid-channel it
+can be low by a factor of 1.9. κ is a required input; no default is hidden.
+
+**The hoop force is not in the strip.** The table holds the planes of symmetry
+still, so that the mean hoop strain is zero. The wall then carries a uniform
+hoop stress of at most ¼Δp_w for t/w ≥ 0.35, and of about Δp_w at t/w = 0.15.
+A real chamber stretches. Cut it along a diameter through the middle of a
+channel, with nothing outside: per unit length the hot wall and the jacket
+together pull with
+
+  N_wall + N_jacket = p_gas r_i + p_coolant h,
+
+h the channel height. They share it in proportion to their stiffnesses Et, on
+top of any thermal restraint (§8.2). A cell that is free to stretch under the
+channel pressure alone (closeout as thick as the channel is wide, h = 2.5w)
+already has N/t from 1.2 to 3.1Δp_w in the hot wall, more than the bending
+stress at the rib for t/w ≥ 0.5, and its κ rises to between 0.73 and 1.05. The
+gas term is usually the larger one. Neither is a property of the channel, so
+neither is in `ChannelWall`. The caller who knows the jacket adds the uniform
+stress to `hoop` and `axial` at each point before asking for `effective()`.
 
 A section modulus t²/6 per unit length turns moments into surface stresses:
 
@@ -574,10 +596,18 @@ A section modulus t²/6 per unit length turns moments into surface stresses:
 The strip cannot contract along the channel, so bending adds an axial stress νσ.
 At the rib root the shear force Δp_ww/2 gives a parabolic shear stress whose
 peak, in the middle of the thickness, is τ = 3Δp_ww/(4t). √3τ exceeds σ_r for
-w/t < 2.6 at κ = 1, so the middle must be looked at too: without heat and with a
-gas pressure small against the coolant's it governs for w/t from about 1.2 to
-1.8. For still narrower channels the coolant pressure on the surface itself
-does.
+w/t < 2.6 at κ = 1, so the middle must be looked at too. Without heat (ν = 0.33)
+it has the largest effective stress for these w/t:
+
+| p_gas/p_coolant | κ = 1 | κ = 0.8 | κ = 0.6 |
+|---|---|---|---|
+| 0 | 0.94–2.09 | 0.84–2.93 | 0.78–3.29 |
+| 0.1 | 1.10–1.91 | 0.93–2.82 | 0.85–3.24 |
+| 0.2 | never | 1.07–2.66 | 0.94–3.17 |
+| 0.5 | never | never | 1.56–2.81 |
+
+So with a realistic restraint it governs for most thick walls. For still
+narrower channels the coolant pressure on the surface itself does.
 
 ### 8.4 Combined state
 
@@ -595,6 +625,7 @@ pressure there, exactly. The five points checked, with
 
 Pressure pushes the wall toward the gas, so at the rib the coolant side is
 stretched, as it is by the heat. There the two add. At mid-channel they oppose.
+The uniform stress of the chamber as a whole (§8.3) is not in the table.
 
 The effective stress is von Mises' [W4, p. 72, for primary stresses]:
 
@@ -614,12 +645,13 @@ tests use it. The margin of safety is
   MS = S(T)/σ_e − 1,
 
 and the wall's margin is the least over the five points, each with its own
-temperature. Load factors are applied by the caller to the pressures: Sutton
-uses 1.20 for the limit load and 1.10 more for yield (p. 297), and [W4, p. 71]
-puts no factor on thermal loads but adds 28 K to the wall temperature. A
-negative margin from the thermal part means the surface yields once and shakes
-down, a fatigue question [W4, pp. 72–74]. A negative margin at ΔT = 0 means the
-pressure alone yields the wall.
+temperature. It is the margin of one channel under its own pressure and heat
+flux, not yet of the chamber: the hoop force of §8.3 comes on top. Load factors
+are applied by the caller to the pressures: Sutton uses 1.20 for the limit load
+and 1.10 more for yield (p. 297), and [W4, p. 71] puts no factor on thermal
+loads but adds 28 K to the wall temperature. A negative margin from the thermal
+part means the surface yields once and shakes down, a fatigue question [W4, pp.
+72–74]. A negative margin at ΔT = 0 means the pressure alone yields the wall.
 
 ## 9. Numerical methods
 
@@ -640,7 +672,8 @@ For φ it is A_gφ√φ < √2(1 − φ) on [0, 1].
 
 **Everything else is in closed form**, including the inverse of the gas flow,
 the jet speed and the face pressure. Each is written so that no difference of
-nearly equal numbers appears in the working range.
+nearly equal numbers appears in the working range, but for the bracket of cos α
+(§7.2).
 
 **Strength table:** piecewise-linear interpolation. It relies only on increasing
 temperatures and never leaves the range of the data.
@@ -925,4 +958,7 @@ All accessed 2026-12-25.
 - Plasticity, creep, fatigue, temperature-dependent E, α and k, two-dimensional
   temperature fields in ribs, stress concentration at the channel corners. §8
   finds where a wall leaves the elastic range, not its life.
+- The share of the chamber's hoop force and of the jacket's restraint that the
+  hot wall carries (§8.2, §8.3). It needs the jacket, which is not described
+  here, and the margin of §8.5 leaves it out.
 - Buckling of the liner or jacket under external pressure.
