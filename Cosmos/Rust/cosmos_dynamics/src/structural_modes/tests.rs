@@ -331,6 +331,28 @@ fn modes_are_orthogonal_to_each_other_and_to_rigid_motion()
   }
 }
 
+#[test]
+fn a_mode_starts_positive_at_the_aft_end()
+{
+  let beam = small_vehicle();
+  let aft = beam.aft_station();
+  let in_flight = BeamModel::in_flight(0.1);
+  let axial = AxialModes::new(&beam, &in_flight, 3).unwrap();
+  let torsion = TorsionalModes::new(&beam, &in_flight, 3).unwrap();
+  let slender = BendingModes::new(
+    &beam, &model(EulerBernoulli, Pinned, Free, 0.1), 3).unwrap();
+  let shearing = BendingModes::new(
+    &beam, &model(Timoshenko, Pinned, Free, 0.1), 3).unwrap();
+  for mode in 0..3
+  {
+    assert!(axial.displacement(mode, aft).unwrap() > 0.0);
+    assert!(torsion.twist(mode, aft).unwrap() > 0.0);
+    // Pinned: the displacement is zero there, and the section turns.
+    assert!(slender.rotation(mode, aft).unwrap() > 0.0);
+    assert!(shearing.rotation(mode, aft).unwrap() > 0.0);
+  }
+}
+
 // T4. Shear.
 
 /// `EI = m = l = 1`, `kappa G A = 100`, `J = 0.005`: a tube with a radius of a
@@ -2369,16 +2391,25 @@ fn a_stack_like_starship_bends_at_seven_tenths_of_a_hertz()
   {
     assert_close(omega / hertz, expected, 1.0e-3, "bending");
   }
-  // The same vehicle by transfer matrices. The nose tapers, so its pieces are
-  // short: the error falls with the square of their length.
-  let pieces = uniform_pieces(&full, 200);
-  for &omega in &modes.angular_frequencies()[..2]
+  // The same vehicle by transfer matrices, full, with a payload, and drained
+  // until its columns are shorter than an element. The nose tapers, so its
+  // pieces are short: the error falls with the square of their length.
+  for (fill, payload, expected) in [
+    (1.0, 0.0, 0.7193), (1.0, 100.0e3, 0.691), (0.5, 0.0, 0.954),
+    (0.05, 0.0, 1.223)]
   {
-    let exact = frequency_below(free_free, &pieces, omega, 0.01);
-    // (22) with m = 8.2e4 kg/m of the oxygen, EI = 2.43e11 N m^2, l = 9.4 m.
-    let wave = 9.4 * (omega * (8.2e4_f64 / 2.43e11).sqrt()).sqrt();
-    assert_close(
-      omega, exact, 1.2 * wave.powi(4) / 1440.0, "transfer matrices");
+    let beam = starship_like_stack(fill, payload);
+    let pieces = uniform_pieces(&beam, 200);
+    let lowest = frequencies(&beam, &model, 2);
+    assert_close(lowest[0] / hertz, expected, 1.0e-3, "loading");
+    for omega in lowest
+    {
+      let exact = frequency_below(free_free, &pieces, omega, 0.01);
+      // (22) with m = 8.2e4 kg/m of the oxygen, EI = 2.43e11 N m^2, l = 9.4 m.
+      let wave = 9.4 * (omega * (8.2e4_f64 / 2.43e11).sqrt()).sqrt();
+      assert_close(
+        omega, exact, 1.2 * wave.powi(4) / 1440.0, "transfer matrices");
+    }
   }
   let slender = BendingModes::new(
     &full, &BeamModel { theory: EulerBernoulli, ..model }, 1).unwrap();
@@ -2404,15 +2435,6 @@ fn a_stack_like_starship_bends_at_seven_tenths_of_a_hertz()
       },
       1.0, 50.0, 5.0);
     assert_close(squares[0].sqrt() / hertz, expected, 1.0e-3, "loaded");
-  }
-
-  // A payload lowers the first frequency, a drained booster raises it.
-  for (fill, payload, expected) in
-    [(1.0, 100.0e3, 0.691), (0.5, 0.0, 0.954), (0.05, 0.0, 1.223)]
-  {
-    let beam = starship_like_stack(fill, payload);
-    assert_close(
-      frequencies(&beam, &model, 1)[0] / hertz, expected, 1.0e-3, "loading");
   }
 
   let axial = AxialModes::new(&full, &model, 1).unwrap();

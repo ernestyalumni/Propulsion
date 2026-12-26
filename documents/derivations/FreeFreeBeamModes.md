@@ -528,6 +528,11 @@ axial shape has the unit 1/√kg, its slope 1/(m√kg), a twist 1/(m√kg), and 
 m√kg. Stiffness: K = diag(ω_i²). For a coordinate that is the displacement at a station x_r,
 divide the shapes by φ_i(x_r); the modal mass is then 1/φ_i(x_r)².
 
+**Sign.** The first value that exceeds √ε of the largest one in magnitude is positive. The values
+are counted from the aft end: in bending v and ψ of a node, then s₀ and s₁ of the element ahead of
+it; in bars the wall and then the columns of liquid. So a shape is positive at a free aft end, and
+at a pinned one the section turns by a positive angle.
+
 **Values at a station.** Displacement (19), rotation (18), and slope of the axis, the sum of
 (17) and (18). The strain jumps with κGA and at a point mass. At a node the slope is that of
 the element ahead of it, at the fore end that of the last one. Outside the beam the
@@ -572,9 +577,9 @@ A node at the distance d from a station brings a short element. Its rounding err
 ε(ℓ/d)³ in bending, section 9.3, and like εℓ/d in bars. To do without the node costs a part d/ℓ,
 in bending by (22a) with b ≈ d/l. The two are equal for d of the order ε^¼ℓ and ε^½ℓ. So nothing
 nearer than 4ε^¼ℓ (bending, 0.5 mm in a metre) or √ε ℓ (bars) to a station or to another such node
-gets a node of its own. The factor 4 leaves a margin of 64 in rounding. In bending the mass still
-acts at its own place inside the element; in bars it acts at the node, which moves it by less than
-2 µm in 100 m.
+gets a node of its own; of two neighbours the aft one gets it. The factor 4 leaves a margin of 64
+in rounding. In bending the mass still acts at its own place inside the element; in bars it acts
+at the node, which moves it by less than 2 µm in 100 m.
 
 **9.2 Quadrature.** The integrands are polynomials between the breaks of the integrand: the
 degree is 7 for m N_vᵀN_v with linear m, and 6 for N(x)N_v′ᵀN_v′ with quadratic N. Four Gauss
@@ -632,7 +637,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 |---|---|---|
 | T1 | Uniform free–free, clamped–free, pinned, clamped beams, and one pinned at one end only (tan β = tanh β), against (13)–(15); halving the elements divides the error by 16, and the error is (kl)⁴/720 of λ | (13)–(15), (22) |
 | T2 | One free element gives 720 and 8400 | Wie (8.45) |
-| T3 | Modes are orthogonal to each other and to v = 1, v = x under an integration over the vehicle that uses only the public shapes | (36) |
+| T3 | Modes are orthogonal to each other and to v = 1, v = x under an integration over the vehicle that uses only the public shapes; each has the sign of section 8 | (36) |
 | T4 | Timoshenko tends to Euler–Bernoulli at order (R/ℓ)²; no locking at κGAℓ²/EI = 10⁸ with four elements; exact frequencies by (16), with the error that (22) predicts; a pinned beam against the wave that fits it, (κGAk² − mω²)(EIk² + κGA − Jω²) = (κGAk)² with k = nπ/ℓ | 3.3, (12), (22) |
 | T5 | A stepped beam with engines, an interior mass, liquid and shear against (16); a mass between stations keeps the fourth order, and one too near a station for a node costs (22a); a tapered beam against (16) in many uniform pieces | (16), (22a) |
 | T6 | Frequencies lie above the exact ones and fall on bisection | 3.3 |
@@ -698,8 +703,8 @@ et al., CEAS Space Journal, 2025, doi 10.1007/s12567-025-00625-8. [S]
 spacex.com/vehicles/starship. [X] SpaceX on X, 2024-08-03. [F] FAA, *Final Programmatic
 Environmental Assessment*, 2022. Addresses are in `citations.json`.
 
-Free–free bending with elements of at most 10 m; the first two frequencies of the full stack are
-within 0.03 % of those by transfer matrices:
+Free–free bending with elements of at most 10 m. Against transfer matrices the first frequency of
+every loading is right to 0.01 %, the others to 0.3 %:
 
 | Loading | f₁, f₂, f₃ in Hz |
 |---|---|
