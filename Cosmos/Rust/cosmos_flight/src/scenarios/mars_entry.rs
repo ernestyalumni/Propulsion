@@ -2069,3 +2069,483 @@ impl<T: RealField> MarsEntryPlan<T>
     }
   }
 }
+
+#[cfg(test)]
+mod tests
+{
+  use std::sync::OnceLock;
+
+  use cosmos_numerical::linear_algebra::fixed_size::hamilton_product;
+
+  use super::*;
+  use crate::simulation::{FlightSample, NoRecorder, TimeHistory};
+
+  type Vector = Vector3<f64>;
+
+  fn close(a: f64, b: f64, tolerance: f64) -> bool
+  {
+    (a - b).abs() <= tolerance * b.abs().max(1.0e-300)
+  }
+
+  fn mission() -> &'static MarsEntryMission<f64>
+  {
+    static MISSION: OnceLock<MarsEntryMission<f64>> = OnceLock::new();
+    MISSION.get_or_init(|| {
+      MarsEntryMission::nominal(&MarsEntryConfiguration::nominal()).unwrap()
+    })
+  }
+
+  /// The nominal flight with every control period kept. All tests that need a
+  /// whole flight share it.
+  fn flown() -> &'static (MarsEntryFlight<f64>, TimeHistory<f64, COORDINATES>)
+  {
+    static FLOWN: OnceLock<(MarsEntryFlight<f64>, TimeHistory<f64, COORDINATES>)>
+      = OnceLock::new();
+    FLOWN.get_or_init(|| {
+      let mission = mission();
+      let mut flight = mission.start();
+      let mut history = TimeHistory::new(1);
+      fly_mars_entry(
+        &mission.vehicle, &mission.plan, &mut flight, &mut history, usize::MAX);
+      (flight, history)
+    })
+  }
+
+  // -------------------------------------------------------------------------
+  // The starting state and the pieces, in the ordinary suite
+  // -------------------------------------------------------------------------
+
+  /// Section 2 of the note: altitude, speed, angle, and the site ahead and to
+  /// the right, measured back from the vectors with other formulas.
+  #[test]
+  fn the_interface_is_where_the_configuration_puts_it()
+  {
+    let configuration = MarsEntryConfiguration::<f64>::nominal();
+    let plan = &mission().plan;
+    let (r, v) = (&plan.interface_position, &plan.interface_velocity);
+    let above_areoid = geodetic_position(&configuration.planet, r).altitude
+      + cosmos_atmosphere::mars::LEVEL_ELLIPSOID_ABOVE_AREOID;
+    assert!((above_areoid - 125.0e3).abs() < 1.0e-3, "{above_areoid}");
+    assert!(close(norm(v), 7500.0, 1.0e-13));
+    let sine = dot(r, v) / (norm(r) * norm(v));
+    assert!((sine.asin() - INTERFACE_FLIGHT_PATH_ANGLE).abs() < 1.0e-13);
+
+    let site = site_motion(&configuration.planet, &plan.site, 0.0).position;
+    let radius = norm(&site);
+    let angle = (dot(r, &site) / (norm(r) * radius)).acos();
+    // Napier's rule: cos c = cos a cos b, legs along and across the track. The
+    // interface lies along the normal of the ellipsoid, up to f sin 2 phi times
+    // 125 km = 0.7 km from the radius: 5e-4 of the range.
+    let along = INTERFACE_RANGE / radius;
+    let across = INTERFACE_CROSS_RANGE / radius;
+    assert!(close(angle, (along.cos() * across.cos()).acos(), 5.0e-4));
+    // The site lies to the right: v x r points there.
+    assert!(dot(&cross(v, r), &site) > 0.0);
+  }
+
+  /// The place of the interface moves by one deviation of the draw.
+  #[test]
+  fn a_draw_changes_the_state_and_the_factors_it_names()
+  {
+    let configuration = MarsEntryConfiguration::<f64>::nominal();
+    let mut draw = MarsEntryDraw::none();
+    draw.flight_path_angle = 2.0;
+    draw.thrust = -1.5;
+    draw.dry_mass = 1.0;
+    let plan = MarsEntryMission::new(&configuration, &draw).unwrap().plan;
+    let (r, v) = (&plan.interface_position, &plan.interface_velocity);
+    let angle = (dot(r, v) / (norm(r) * norm(v))).asin();
+    let expected = INTERFACE_FLIGHT_PATH_ANGLE + 0.4_f64.to_radians();
+    assert!((angle - expected).abs() < 1.0e-13);
+    assert!(close(plan.dispersions.thrust, 0.97, 1.0e-14));
+    assert!(close(plan.dispersions.dry_mass, 1.01, 1.0e-14));
+    assert_eq!(plan.dispersions.crossflow_drag, 1.0);
+    assert!(plan.environment.wind.is_none());
+
+    let one = MarsEntryDraw::<f64>::sample(7, 3);
+    assert_eq!(one, MarsEntryDraw::sample(7, 3));
+    assert_ne!(one, MarsEntryDraw::sample(7, 4));
+    assert_ne!(one, MarsEntryDraw::sample(8, 3));
+  }
+
+  #[test]
+  fn numbers_outside_their_range_are_refused()
+  {
+    type Change = fn(&mut MarsEntryConfiguration<f64>);
+    let changes: [Change; 7] = [
+      |c| c.loading.header_fill = 1.01,
+      |c| c.loading.main_propellant = -1.0,
+      |c| c.loading.main_propellant = 1.0e8,
+      |c| c.loading.second_engines = 0,
+      |c| c.loading.first_engines = 4,
+      |c| c.interface.flight_path_angle = 0.1,
+      |c| c.interface.range = f64::NAN,
+    ];
+    for (i, change) in changes.iter().enumerate()
+    {
+      let mut configuration = MarsEntryConfiguration::<f64>::nominal();
+      change(&mut configuration);
+      assert!(matches!(
+        MarsEntryMission::nominal(&configuration),
+        Err(MarsEntryError::OutOfRange(_))), "{i}");
+    }
+  }
+
+  /// Section 3: about the flaps found, a little more angle of attack turns the
+  /// nose down and a little less turns it up, and the moment between is zero.
+  #[test]
+  fn the_flaps_trim_the_ship_and_the_trim_is_stable()
+  {
+    let data = Starship::<f64>::version_3().unwrap();
+    let mission = mission();
+    let mass = mass_properties(
+      &mission.vehicle, 1.0, &mission.plan.propellant);
+    let center =
+      scale(&mass.integrals.first_moment, 1.0 / mass.integrals.mass);
+    let flaps = neutral_flaps(
+      &data, &mission.plan.expected_atmosphere, &center, ENTRY_ANGLE_OF_ATTACK)
+      .unwrap();
+    assert_eq!((flaps[0], flaps[2]), (flaps[1], flaps[3]));
+    assert!(close(flaps[0] + flaps[2], 2.0 * FLAP_MIDDLE, 1.0e-12));
+    let parts = ship_aerodynamics(&data.ship, &data.unpublished).unwrap();
+    let (environment, speed) = table_environment(
+      &parts, &mission.plan.expected_atmosphere, AUTHORITY_MACH);
+    let moment = |angle: f64| pitching_moment(
+      &parts, &center, angle, speed, &flaps, &environment);
+    let scale = moment(ENTRY_ANGLE_OF_ATTACK + 0.1).abs();
+    assert!(moment(ENTRY_ANGLE_OF_ATTACK).abs() < 1.0e-9 * scale);
+    assert!(moment(ENTRY_ANGLE_OF_ATTACK + 0.02) < 0.0);
+    assert!(moment(ENTRY_ANGLE_OF_ATTACK - 0.02) > 0.0);
+  }
+
+  /// Section 6: rate and acceleration stay inside their limits, the angle
+  /// comes to its target without passing it by more than one step, and the
+  /// time is that of a trapezoidal rate profile and the settling at its end.
+  #[test]
+  fn the_bank_angle_approaches_its_target_within_the_limits()
+  {
+    let (acceleration, rate, period) = (0.02, 0.15, 0.02);
+    let target = 2.0;
+    let (mut angle, mut speed, mut time) = (0.0_f64, 0.0_f64, 0.0);
+    while (target - angle).abs() > 0.02
+    {
+      let turn = approach(target - angle, speed, acceleration, rate, period);
+      assert!(turn.acceleration.abs() <= acceleration * (1.0 + 1.0e-12));
+      assert!(turn.rate.abs() <= rate * (1.0 + 1.0e-12));
+      angle += turn.change;
+      speed = turn.rate;
+      time += period;
+      assert!(angle <= target + 1.0e-3 && time < 60.0);
+    }
+    // At least the trapezoid, distance over rate plus rate over acceleration,
+    // without the time in which its end covers the last 0.02 rad.
+    let least = target / rate + rate / acceleration
+      - (2.0 * 0.02 / acceleration).sqrt();
+    assert!(time > least - 10.0 * period && time < least + 4.0 * BANK_SETTLING_TIME,
+      "{time} {least}");
+    let there = approach(-1.0, 0.0, acceleration, rate, period);
+    let back = approach(1.0, 0.0, acceleration, rate, period);
+    assert_eq!(there.change, -back.change);
+  }
+
+  /// Section 7: the rate of a long turn is what the attitude loop allows, and
+  /// the cone of the landing law closes at half of it or slower.
+  #[test]
+  fn the_turn_rate_is_the_one_the_attitude_loop_allows()
+  {
+    let feedback = &mission().plan.landing_settings.controller.feedback;
+    // In a steady turn k kappa = c omega.
+    for axis in 0..3
+    {
+      let steady = feedback.proportional_gain()[axis]
+        * feedback.error_saturation() / feedback.rate_gain()[axis];
+      assert!(close(steady, LANDING_TURN_RATE, 1.0e-12), "{steady}");
+    }
+    assert!(LANDING_LAW[2] <= 0.6 * LANDING_TURN_RATE);
+  }
+
+  /// Section 8: at the terminal speed the drag carries the weight, thinner air
+  /// makes it faster, and it is supersonic at every elevation of Mars where a
+  /// ship may land.
+  #[test]
+  fn the_air_of_mars_does_not_make_the_ship_subsonic()
+  {
+    let plan = &mission().plan;
+    let gravity = norm(&gravitational_acceleration(
+      &plan.environment.planet, &plan.site.position));
+    assert!(gravity > 3.69 && gravity < 3.76);
+    let mut last = 0.0;
+    for altitude in [-7.0e3, -3.9e3, 0.0, 2.0e3]
+    {
+      let (density, speed, mach) = plan.terminal_fall(altitude);
+      let drag = 0.5 * density * speed * speed
+        * plan.entry_vehicle.lift_and_drag.drag(mach);
+      assert!(close(drag, gravity, 1.0e-9), "{altitude}: {drag}");
+      assert!(speed > last && mach > 1.2, "{altitude}: {speed} {mach}");
+      last = speed;
+    }
+  }
+
+  #[test]
+  fn the_interface_lies_inside_the_corridor()
+  {
+    let corridor = mission().plan.entry_corridor(-0.05, -0.45, 1.0e-4);
+    assert!(corridor.shallowest > INTERFACE_FLIGHT_PATH_ANGLE);
+    assert!(INTERFACE_FLIGHT_PATH_ANGLE > corridor.steepest);
+    // About two degrees wide; the deviation of the draws is 0.2 degrees.
+    let width = (corridor.shallowest - corridor.steepest).to_degrees();
+    assert!(width > 1.5 && width < 2.6, "{width}");
+  }
+
+  #[test]
+  fn only_a_soft_upright_touchdown_is_a_success()
+  {
+    let good = MarsTouchdown {
+      time: 1.0, miss: 1.0e5, aim_miss: 0.0, height: 0.0, descent_speed: 5.0,
+      sideways_speed: 1.0, tilt: 0.1, angular_rate: 0.0, mass: 1.0,
+      propellant_left: 0.0 };
+    let ended = MarsEntryStatus::Touchdown;
+    assert!(good.is_success(&ended));
+    assert!(!good.is_success(&MarsEntryStatus::SkippedOut));
+    assert!(!good.is_success(
+      &MarsEntryStatus::Failed(PhaseStatus::StateNotFinite)));
+    for bad in [
+      MarsTouchdown { descent_speed: 6.1, ..good },
+      MarsTouchdown { descent_speed: f64::NAN, ..good },
+      MarsTouchdown { sideways_speed: 6.1, ..good },
+      MarsTouchdown { tilt: 0.22, ..good }]
+    {
+      assert!(!bad.is_success(&ended));
+    }
+  }
+
+  /// A success leans less than a ship that would tip over on the edge of its
+  /// skirt: the centre of mass must stay inside the hull's radius.
+  #[test]
+  fn a_ship_at_the_limit_of_the_tilt_stands_up_again()
+  {
+    let data = Starship::<f64>::version_3().unwrap();
+    let vehicle = &mission().vehicle;
+    let drained = mass_properties(vehicle, 1.0, &vehicle.dry_tanks());
+    let height = drained.integrals.first_moment[0] / drained.integrals.mass
+      + data.ship.gimbal_plane_height;
+    let tipping = (data.ship.radius / height).atan();
+    assert!(SUCCESS_TILT < tipping, "{} deg", tipping.to_degrees());
+  }
+
+  /// A pause changes no bit, wherever it falls.
+  #[test]
+  fn a_flight_in_pieces_has_the_bits_of_one_in_a_piece()
+  {
+    let mission = mission();
+    let mut whole = mission.start();
+    let mut pieces = whole;
+    let status = fly_mars_entry(
+      &mission.vehicle, &mission.plan, &mut whole, &mut NoRecorder, 57);
+    assert_eq!(status, MarsEntryStatus::Paused);
+    for periods in [1, 9, 13, 0, 34]
+    {
+      fly_mars_entry(
+        &mission.vehicle, &mission.plan, &mut pieces, &mut NoRecorder, periods);
+    }
+    assert_eq!(whole, pieces);
+  }
+
+  // -------------------------------------------------------------------------
+  // Whole flights: a few seconds in release, minutes without optimization.
+  // cargo test --release -p cosmos_flight mars_entry -- --ignored
+  // -------------------------------------------------------------------------
+
+  /// Section 9: what the nominal flight must reach. The bounds hold for 2, 4, 8
+  /// and 16 steps in a period, which land 1.0 to 6.2 km from the site, leaning 9
+  /// to 12 degrees: the end of a flight depends on the last digits, so tighter
+  /// ones would test the machine. With the 2 steps in use it is a success.
+  #[test]
+  #[ignore = "a whole flight: run in release"]
+  fn the_nominal_flight_lands()
+  {
+    let (flight, _) = flown();
+    let end = mission().plan.touchdown(&mission().vehicle, flight);
+    println!("success {} {end:?}", end.is_success(&flight.status));
+    assert_eq!(flight.status, MarsEntryStatus::Touchdown);
+    assert!(end.descent_speed <= SUCCESS_DESCENT_SPEED, "{end:?}");
+    assert!(end.sideways_speed <= SUCCESS_SIDEWAYS_SPEED, "{end:?}");
+    assert!(end.tilt <= 15.0_f64.to_radians(), "{end:?}");
+    assert!(end.miss < 1.0e4 && end.height.abs() < 0.2, "{end:?}");
+    assert!(end.propellant_left > 1.0e4, "{end:?}");
+    // SpaceX, 2017: over 99 percent of the energy goes into the air.
+    let start = &flown().1.samples[0].navigation;
+    let speed = norm(&start.air_relative_velocity);
+    let light = flight.memory.record.ignition.airspeed;
+    assert!(1.0 - (light / speed).powi(2) > 0.99);
+  }
+
+  /// Limits: 5 g is SpaceX's statement of 2017 for the entry; the gimbal has
+  /// 15 deg and 20 deg/s on each of two axes (Starship note); the slosh mass
+  /// cannot pass the wall at 4.5 m; the bending moment that brings a skin of
+  /// 3 mm without pressure to 205 MPa, pi R^2 t sigma, is an ESTIMATE, and so
+  /// are the limits on dynamic pressure and heat flux.
+  #[test]
+  #[ignore = "a whole flight: run in release"]
+  fn the_peaks_stay_inside_their_limits()
+  {
+    let (flight, _) = flown();
+    let (summary, record) = (&flight.summary, &flight.memory.record);
+    assert!(summary.dynamic_pressure.value < DYNAMIC_PRESSURE_LIMIT);
+    assert!(record.heat_flux.value < HEAT_FLUX_LIMIT);
+    let gravity = 9.80665;
+    assert!(summary.lateral_specific_force.value < 5.0 * gravity);
+    assert!(summary.axial_specific_force.value < 5.0 * gravity);
+    let yield_moment =
+      core::f64::consts::PI * 4.5 * 4.5 * 0.003 * 205.0e6;
+    assert!(summary.bending_moment.value < 0.5 * yield_moment);
+    let both_axes = 2.0_f64.sqrt() * (1.0 + 1.0e-9);
+    assert!(record.gimbal_angle.value <= 15.0_f64.to_radians() * both_axes);
+    assert!(record.gimbal_rate.value <= 20.0_f64.to_radians() * both_axes);
+    assert!(record.slosh_amplitude.value <= 4.5 * (1.0 + 1.0e-3));
+  }
+
+  /// The heat flux of the record against the formula of Sutton and Graves with
+  /// the usual constant for Mars, 1.9e-4 kg^(1/2)/m, from the history.
+  #[test]
+  #[ignore = "a whole flight: run in release"]
+  fn the_heat_flux_is_that_of_the_formula()
+  {
+    let (flight, history) = flown();
+    let flux = |sample: &FlightSample<f64, COORDINATES>| {
+      let speed = norm(&sample.navigation.air_relative_velocity);
+      let density =
+        2.0 * sample.navigation.dynamic_pressure / (speed * speed);
+      1.9e-4 * (density / 4.5).sqrt() * speed.powi(3)
+    };
+    let greatest = history.samples.iter().map(flux).fold(0.0, f64::max);
+    let record = &flight.memory.record;
+    assert!(close(record.heat_flux.value, greatest, 0.02), "{greatest}");
+    let load: f64 = history.samples.windows(2)
+      .map(|pair| flux(&pair[0])
+        * (pair[1].navigation.time - pair[0].navigation.time)).sum();
+    assert!(close(record.heat_load, load, 0.02), "{load}");
+  }
+
+  /// Propellant gone from the tanks is the integral of the flow, and so is the
+  /// mass that the ship has lost.
+  #[test]
+  #[ignore = "a whole flight: run in release"]
+  fn the_propellant_used_is_the_integral_of_the_flow()
+  {
+    let (flight, history) = flown();
+    let samples = &history.samples;
+    let integral: f64 = samples.windows(2)
+      .map(|pair| 0.5 * (pair[0].mass_flow + pair[1].mass_flow)
+        * (pair[1].navigation.time - pair[0].navigation.time)).sum();
+    let used = flight.summary.propellant_used;
+    // The trapezoids miss the corners of the throttle.
+    assert!(close(integral, used, 2.0e-3), "{integral} {used}");
+    let (first, last) = (&samples[0], &samples[samples.len() - 1]);
+    let lost = first.mass - last.mass;
+    assert!((lost - used).abs() < last.mass_flow * 0.02 + 1.0, "{lost} {used}");
+    let tanks: f64 = (0..4).map(|tank| {
+      mission().plan.propellant[tank] - flight.state.propellant[tank]
+    }).sum();
+    assert!(close(tanks, used, 1.0e-9), "{tanks} {used}");
+  }
+
+  /// The work of thrust and air on the centre of mass is the change of its
+  /// orbital energy, and their moment about the axis of the planet the change
+  /// of its angular momentum about it: gravity with J2 has a potential and is
+  /// the same all around the axis. Both integrals are trapezoids over the
+  /// control periods of what an accelerometer reads.
+  #[test]
+  #[ignore = "a whole flight: run in release"]
+  fn energy_and_angular_momentum_budgets_close()
+  {
+    let samples = &flown().1.samples;
+    let planet = &mission().plan.environment.planet;
+    let push = |sample: &FlightSample<f64, COORDINATES>| -> Vector {
+      matrix_vector_product(
+        &rotation_matrix(&sample.state.motion.quaternion),
+        &sample.specific_force)
+    };
+    let power = |s: &FlightSample<f64, COORDINATES>| dot(&push(s), &s.velocity);
+    let moment = |s: &FlightSample<f64, COORDINATES>|
+      cross(&s.position, &push(s))[2];
+    let (mut work, mut turn) = (0.0, 0.0);
+    for pair in samples.windows(2)
+    {
+      let step = pair[1].navigation.time - pair[0].navigation.time;
+      work += 0.5 * step * (power(&pair[0]) + power(&pair[1]));
+      turn += 0.5 * step * (moment(&pair[0]) + moment(&pair[1]));
+    }
+    let (first, last) = (&samples[0], &samples[samples.len() - 1]);
+    let energy = |s: &FlightSample<f64, COORDINATES>|
+      orbital_energy(planet, &s.position, &s.velocity);
+    let change = energy(last) - energy(first);
+    assert!(change < -2.6e7 && change > -2.9e7, "{change}");
+    assert!(close(work, change, 1.0e-4), "work {work} energy {change}");
+    let spin = |s: &FlightSample<f64, COORDINATES>|
+      cross(&s.position, &s.velocity)[2];
+    let change = spin(last) - spin(first);
+    assert!(close(turn, change, 1.0e-4), "moment {turn} change {change}");
+  }
+
+  /// The first 50 s, the flaps at work for half of them, with 2, 4 and 8 steps
+  /// in a period: the angular velocity converges between the third and the
+  /// fourth order, and the position to the rounding of a number of 3.5e6 m.
+  /// This does NOT hold for the whole flight: from about 100 s on the loop
+  /// makes kilometres out of such differences, section 9 of the note.
+  #[test]
+  #[ignore = "2500 control periods three times: run in release"]
+  fn half_the_step_changes_the_entry_by_the_order_of_the_method()
+  {
+    let motion = |steps: usize| {
+      let mut configuration = MarsEntryConfiguration::<f64>::nominal();
+      configuration.steps_per_period = steps;
+      let mission = MarsEntryMission::nominal(&configuration).unwrap();
+      let mut flight = mission.start();
+      fly_mars_entry(
+        &mission.vehicle, &mission.plan, &mut flight, &mut NoRecorder, 2500);
+      assert_eq!(flight.phase, MarsEntryPhase::Entry);
+      flight.state.motion
+    };
+    assert_eq!(mission().plan.entry_settings.steps_per_period, 2);
+    let flights = [2, 4, 8].map(motion);
+    let difference = |i: usize| (
+      norm(&subtract(&flights[i].position, &flights[i + 1].position)),
+      norm(&subtract(
+        &flights[i].angular_velocity, &flights[i + 1].angular_velocity)));
+    let (first, second) = (difference(0), difference(1));
+    assert!(first.0 < 1.0e-5 && second.0 < 1.0e-5, "{first:?} {second:?}");
+    let ratio = first.1 / second.1;
+    assert!(ratio > 8.0 && ratio < 20.0, "{ratio}");
+  }
+
+  /// Twenty flights of the seed in the configuration. The limits of a success
+  /// were fixed before they were flown; 13 met them. Every flight must at least
+  /// come to the ground with a finite state.
+  #[test]
+  #[ignore = "twenty flights: run in release"]
+  fn most_dispersed_flights_land()
+  {
+    let configuration = MarsEntryConfiguration::<f64>::nominal();
+    let ends: Vec<_> = std::thread::scope(|scope| {
+      let handles: Vec<_> = (0..20).map(|number| scope.spawn(move || {
+        let mission =
+          MarsEntryMission::dispersed(&configuration, number).unwrap();
+        let mut flight = mission.start();
+        fly_mars_entry(
+          &mission.vehicle, &mission.plan, &mut flight, &mut NoRecorder,
+          usize::MAX);
+        (flight.status, mission.plan.touchdown(&mission.vehicle, &flight))
+      })).collect();
+      handles.into_iter().map(|handle| handle.join().unwrap()).collect()
+    });
+    for (number, (status, end)) in ends.iter().enumerate()
+    {
+      assert_eq!(*status, MarsEntryStatus::Touchdown, "{number}");
+      assert!(end.descent_speed.is_finite() && end.tilt.is_finite());
+    }
+    let successes =
+      ends.iter().filter(|(status, end)| end.is_success(status)).count();
+    assert!(successes >= 11, "{successes} of 20");
+  }
+}

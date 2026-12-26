@@ -6,6 +6,7 @@
 //!   --dispersed N    N flights with scattered air, wind, vehicle and interface
 //!   --sites          the same flight to sites of other elevations
 //!   --dust           the same flight on days with other dust
+//!   --steps N        with any of these: N integration steps in a control period
 //! ```
 
 use std::io::Write;
@@ -196,7 +197,11 @@ fn main()
   let arguments: Vec<String> = std::env::args().skip(1).collect();
   let value_of = |name: &str| arguments.iter().position(|a| a == name)
     .and_then(|i| arguments.get(i + 1));
-  let nominal = MarsEntryConfiguration::<f64>::nominal();
+  let mut nominal = MarsEntryConfiguration::<f64>::nominal();
+  if let Some(steps) = value_of("--steps").and_then(|n| n.parse().ok())
+  {
+    nominal.steps_per_period = steps;
+  }
   if let Some(count) = value_of("--dispersed").and_then(|n| n.parse().ok())
   {
     let cases: Vec<_> = (0..count).map(|number: u32| (
