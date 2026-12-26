@@ -77,7 +77,7 @@ Addresses are in `citations.json` of the module.
 | propellant, all tanks | 1.6e6 kg | official SX-VEHICLE |
 | of it in the headers | 30,650 kg | official for version 1, FAA-EA2024 p. 13; "approximately 31 t" in FAA-DEA2026 p. 88 |
 | header volumes O₂, CH₄ | 19, 17 m³ | published estimate DLR-2022 |
-| residuals O₂, CH₄ | 10,000; 4,000 kg | official for Flight 1, FAA-WR2023A p. 6 |
+| residuals O₂, CH₄ | 10,000; 4,000 kg | official for Flight 1, FAA-WR2023A p. 6; a later assessment has about 70,000 kg in the main tanks at landing, 9.3 |
 | ullage of main tanks | 0.03 | ESTIMATE, section 4.1 |
 | dry mass | 126 ± 15 t | published estimate DLR-2025 |
 | payload | 100 t; 34 to 38 t flown | official SX-VEHICLE |
@@ -428,6 +428,25 @@ The middle of the travel does not hold the ship at its entry angle of 55 to 70°
 aft pair does. At 70° with 40/40 the resultant acts 2.6 m behind the centre of mass. In
 flight in this library's simulation the flaps hold 60° to 0.2° (test).
 
+*Where the loose propellant is.* The table has the residuals at the bottoms of the main tanks,
+where the simulation keeps the liquid of every tank. In the fall it is not there. Between
+α = 30 and 90° the air pushes the ship aft (F_x < 0; at 60° with 20/60 |F_x/F_z| = 0.086), so
+free liquid runs *forward*, and to windward: its surface is normal to the load, tilted by 5°
+against the axis, 1.4 m over the 16 m of the oxygen tank. The limits are liquid at the bottoms and
+liquid 1 m behind the common dome's edge and 0.5 m ahead of the forward dome's edge:
+
+| in the main tanks | at | mass | centre | trim 40/40 | 20/60 | 0/80 |
+|---|---|---|---|---|---|---|
+| nothing | – | 156.65 t | 24.03 m | 27° | 41° | 56° |
+| 14 t | bottoms | 170.65 t | 22.58 m | 36° | 60° | 89° |
+| 14 t | forward ends | 170.65 t | 23.83 m | 28° | 44° | 60° |
+| 70 t (9.3) | bottoms | 226.65 t | 18.30 m | 109° | 146° | 168° |
+| 70 t | forward ends | 226.65 t | 23.04 m | 34° | 55° | 79° |
+
+The flaps hold 60° in every row that puts the liquid forward, and with 70 t at the bottoms in
+none. Which row is true is not public. A study of the entry must place this liquid itself:
+as a payload mass where it settles, with the main tanks at their least.
+
 ## 8. Structure
 
 **8.1 Beam.** Sections of FM for a thin shell of the skin times the stiffness factor; the
@@ -527,10 +546,14 @@ The rest, 120 to 230 m/s, fits a booster that kept more propellant than 330 t. S
 
     3,553 ln(1762/310) = 6,170 m/s,  seen 5,700 from staging to cut-off.
 
-**The masses do not close.** The webcasts imply 295 to 325 t at the ship's cut-off. Dry mass,
-payload, header propellant and residuals make 207 t. About 100 t are missing: either the main
-tanks were not emptied, or the ship is heavier than DLR's estimate, or the engines gave less
-than their rating. Nothing public decides. (The research sheet calls the two in agreement.)
+**The masses do not close with 14 t of residuals.** The webcasts imply 295 to 325 t at the
+ship's cut-off. Dry mass, payload, header propellant and residuals make 207 t. The gap has a
+public explanation: by FAA-EA2024 p. 13 the ship vents most of what is in its main tanks during
+the coast and still comes down with about 70,000 kg in them, besides the header tanks (the same
+70 t in FAA-DEA2026 p. 88, there as an upper bound). So more than 70 t were left at cut-off:
+with 70 t the ship has 263 t, and the webcasts ask for 102 to 132 t in the main tanks. A dry
+mass off by DLR's 15 t or a thrust below the rating would shift that. The data keep the 14 t,
+which is what cannot be burnt; end a burn earlier to fly such a mission.
 
 ## 10. The pitch plane
 
@@ -672,14 +695,16 @@ up), as changed; the base row is 0.682/0.854/1.034 Hz, 47° 7.6 dB / 44° 6.7 dB
 | ullage, dome depths, header volumes | – | move domes and headers by tenths of a metre |
 | places of ship engines, centre of mass of engines, thrust structure, truss, fins, flaps | – | centre of mass by centimetres |
 | **centre of mass of the entering ship** | ±1 m | trim with 20/60: 46° or 80° instead of 60° |
-| residuals of the ship 14 t | 0 | centre 24.0 m, trim 41° |
+| residuals of the ship 14 t | 0; 70 t | centre 24.0 m, trim 41°; 18.3 m, 146° |
+| **their place on entry, tank bottoms** | forward ends | 14 t: trim 44°; 70 t: 55°. Section 7.4 |
 | payload on entry 0 | 36 t; 100 t | trim 38°; 25°: with 100 t the flaps cannot hold 60° |
 | crossflow drag at low speed, SA's least certain number | – | a dispersion factor of its own in SF |
 | largest folding 80°, lags and rates of flaps | – | bounds of the trim, speed of the answer |
 | gains | – | section 10.4 |
 | throttle lag, minimum throttle, temperatures of the liquids, wall temperature | – | small in what is tested here |
 
-Strongest: the centre of mass at entry, the sensor's place, and slosh damping. The first
+Strongest: the centre of mass at entry (with it the amount and place of loose propellant), the
+sensor's place, and slosh damping. The first
 decides whether the flaps can fly the ship at all, the others whether the stack's loop is
 stable.
 
@@ -706,7 +731,9 @@ stable.
   from the cutaway that this module does not use. All were computed again (section 4).
 - Its top of the booster's methane wall (65.85 m) contradicts its own truss of 3.0 m; 69.3 m
   is used.
-- The masses of the webcasts and of DLR differ by about 100 t at the ship's cut-off, 9.3.
+- The masses of the webcasts and of DLR differ by about 100 t at the ship's cut-off if only the
+  14 t of FAA-WR2023A stay in the main tanks. FAA-EA2024 has more than 70 t there, 9.3. An
+  earlier version of this note had overlooked that and called the gap unexplained.
 - Humble's ullage of 1 to 3 % and his example with 10 %; Sutton 3 to 10 %.
 - The "350 s" of Raptor has no place in the source; at sea level it would beat equilibrium.
 - FAA-EIS39A describes engines of 2.94 MN in its noise report and of about 2.45 MN in its air
@@ -715,7 +742,8 @@ stable.
 ## 15. Not modelled
 
 Boostback in any form; reaction jets (no thrust is public; the vehicles have none); slosh in
-the headers and the tube; nozzle inertia; truss loads and separation loads; stringers; local
+the headers and the tube; liquid that leaves the bottom of its tank, as on entry (7.4);
+nozzle inertia; truss loads and separation loads; stringers; local
 shell modes; plume loads on the ship at staging; heat flux (no stagnation point: broadside
 entry). For Mars, use `Planet::mars().with_level_flattening()`; altitudes are then above the
 level ellipsoid, 190 m less than above the areoid. No Mars gust spectrum is public.

@@ -204,12 +204,18 @@ fn ideal_velocities()
   let gained = 7340.0 - 1640.0;
   let losses = ideal(payload, 310.0e3) - gained;
   assert!((300.0..700.0).contains(&losses), "{losses} m/s");
-  // The data alone leave 100 t less than that: either the tanks were not
-  // emptied or the ship is heavier than DLR's estimate. Section 9.3.
+  // With the residuals of the data 100 t less than that are left. The engines
+  // stop earlier: FAA-EA2024 p. 13 has 70 t in the main tanks at landing, after
+  // the ship has vented most of what was there. Section 9.3.
   let empty = |payload: f64| {
     data.ship.dry_mass + payload + 14.0e3 + data.ship.header_propellant_mass
   };
   assert!((80.0e3..120.0e3).contains(&(310.0e3 - empty(payload))));
+  let without = empty(payload) - 14.0e3;
+  for seen in [295.0e3, 325.0e3]
+  {
+    assert!((70.0e3..2.0 * 70.0e3).contains(&(seen - without)));
+  }
   // With the design payload of 100 t and empty tanks the two stages exceed what
   // those flights needed, with 92 m/s to reach orbit.
   let start = 5.795e6;
@@ -833,6 +839,46 @@ fn centre_of_pressure_of_the_entering_ship()
   assert!(load.moment[2].abs() < 1.0e-10 * scale);
   // Lift with the windward side down.
   assert!(load.force[2] < 0.0);
+}
+
+/// The air pushes the falling ship aft, so what is loose in its tanks runs
+/// forward, not to their bottoms. Note, section 7.4: with it there the flaps
+/// still find 60 degrees, but the same setting trims elsewhere.
+#[test]
+fn loose_propellant_runs_forward_and_moves_the_trim()
+{
+  let data = starship();
+  let parts = ship_aerodynamics(&data.ship, &data.unpublished).unwrap();
+  let air = us_standard_atmosphere_1976::<f64>().state_at_altitude(65_000.0);
+  let environment = AerodynamicEnvironment::new(air, 1200.0).unwrap();
+  let flaps =
+    |forward: f64, aft: f64| [forward, forward, aft, aft].map(f64::to_radians);
+  for angle in [30.0_f64, 45.0, 60.0, 75.0, 90.0]
+  {
+    let (sine, cosine) = angle.to_radians().sin_cos();
+    let load = rigid_load(
+      &parts, &[6000.0 * cosine, 0.0, 6000.0 * sine], &flaps(20.0, 60.0),
+      &environment);
+    assert!(load.force[0] < 0.0, "{angle} degrees: {:?}", load.force);
+  }
+  let (mass, at_bottoms) = entering_ship();
+  let loose = [10.0e3, 4.0e3];
+  let tanks = &data.ship_tanks;
+  let shift = (loose[0]
+    * (tanks.common_dome_station - 1.0 - tanks.oxygen.bottom_station - 0.7)
+    + loose[1] * (data.ship.station(data.ship.forward_dome_height) + 0.5
+      - tanks.methane.bottom_station - 0.7)) / mass;
+  assert!((1.1..1.4).contains(&shift), "{shift} m");
+  let ahead = [at_bottoms[0] + shift, 0.0, at_bottoms[2]];
+  let trim = |center: &[f64; 3], forward: f64, aft: f64| {
+    stable_trim_angles(
+      |angle| pitching_moment(
+        &parts, center, angle, 6000.0, &flaps(forward, aft), &environment),
+      0.0, core::f64::consts::PI)[0].to_degrees()
+  };
+  let moved = trim(&at_bottoms, 20.0, 60.0) - trim(&ahead, 20.0, 60.0);
+  assert!((12.0..20.0).contains(&moved), "{moved} degrees");
+  assert!(trim(&ahead, 0.0, 80.0) > 59.0);
 }
 
 /// Every flap folds away from the stream, on both sides, and its centroid is
