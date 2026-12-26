@@ -953,28 +953,42 @@ its error.
 
 ### Golden vectors
 
-The C++ program prints them with 17 significant digits. The inputs are those of
-the tests above, so nothing has to be copied from the code. Both languages use
-the same correctly rounded operations `+ − × ÷ √`; only `cos`, `exp`, `ln` and
-`tanh` come from a library. With contraction switched off, equal operations in
-equal order therefore give equal numbers. The tolerances allow for another
-order. A difference in a count of evaluations, iterations or sweeps has to be
-explained.
+`Cosmos/Rust/tools/emit_numerics_golden.cpp` prints them with 17 significant
+digits, and the `golden_tests.rs` of each Rust directory compute them again. The
+tables carry their inputs. Both languages use the same correctly rounded
+operations `+ − × ÷ √`; only `sin`, `cos`, `exp`, `ln`, `tanh` and `arctan` come
+from a library. With contraction switched off, equal operations in equal order
+give equal numbers, and they do: the 1739 rows agree in every bit, although the
+C++ was written from this note and not from the Rust. The tolerances are for the
+day when one side is rearranged, or runs with another library.
 
-This was tried: the algorithms of sections 3 to 8, written a second time in
-Python, reproduce the 2326 numbers of these cases bit for bit on the machine that
-ran the Rust module. The same author wrote both, so this shows that the order of
-operations given here is enough, and not that the physics is right.
+*Counts* of evaluations, iterations and sweeps have to be equal. That is fair
+only if they do not hang on the last digits of a library function. With errors of
+up to two units in the last place on every library call, 300 times over, no count
+in the tables changed. Two cases that failed this test were taken out: Newton's
+method for `arctan x` from 10⁶, where the difference in a quotient is 67 units in
+the last place of the function, and Brent's method for `e^{x−1} − 1` with
+tolerance 0. In the place of the first is `x/√(1 + x²)`. It levels off in the same
+way, the undamped method takes `x` to `−x³`, and every machine rounds it alike.
+
+*Numbers.* `κ` is the condition number in the maximum norm, exact in the table
+below. The bound for the factors has to contain it: LAPACK, which orders the
+elimination differently, gets an `L` of the Hilbert matrix that differs by
+1800 `ε`, and `4nε` would be 24 `ε`. LAPACK stays within all the tolerances
+given here for the first three tables, and uses at most 26 % of one.
 
 | Table | Rows | Columns | Tolerance |
 |---|---|---|---|
-| `cholesky` | `[[4,−2,1],[−2,4,−2],[1,−2,4]]`; the mass matrix of one beam element | matrix, row, column, `lower`; solution for `b = (1, 2, …)`; `log_determinant` | `4nε` of the largest entry |
-| `lu` | the same two, `[[0,1],[1,1]]`, the 6 × 6 Hilbert matrix | row, column, `lower`, `upper`, `permutation`; `determinant` | `4nε` of the largest entry; the solution of the Hilbert system `4nεκ` |
-| `symmetric_eigen` | tests 4 (`n = 7`), 6 (node), 7 (`n = 5`, both masses), 8 (1 and 8 elements); Wie's inertia matrix | problem, index, `value`, components, `sweeps` | values `4nε λ_max`; vectors that `/ gap`; for a repeated value the projector |
-| `brent` | `x³ − 2` on `[0, 2]`, `cos x` on `[0, 3]`, `e^{x−1} − 1` on `[−4, 1.5]`, `(x + 3)(x − 1)²` on `[−4, 4/3]`, the three functions of test 12 on `[−1, 4]`; tolerance 10⁻⁸ | case, root, number of evaluations | twice the tolerance |
-| `newton` | differences, working precision, unit scales: `x² − 2` from 1, `arctan x` from 1.5, 10, −10³ and 10⁶, `x³ − 1` from 0.1, `ln x` from 10, `cos x − x` from 0; the heated duct from the inlet state | case, unknown, value, `iterations`, `evaluations` | 10⁻¹³ relative; `4ε` absolute where the root is 0 |
-| `interpolation` | knots `(0, 1, 1.1, 3, 3.5, 9)`, values `(0, 0.1, 5.1, 5.2, 80, 80.1)`, `x` from −1 to 10 in steps of 0.05; the map `sin 3x + y³` on `(0.1, 0.4, 0.9) × (−0.7, 0.2, 1)` | `x`, linear, fixed, cubic, its derivative; `x`, `y`, bilinear | `8ε` of the largest value |
+| `cholesky` | `[[4,−2,1],[−2,4,−2],[1,−2,4]]` (`κ = 6`); the mass matrix of one beam element (`κ = 1295`) | the matrix, `lower`, the solution for `b = (1, 2, …)`, `Lb`, `log_determinant` | `4nκε` of the largest entry |
+| `lu` | the same two; `[[0,1],[1,1]]` (`κ = 4`); `[[2,1,1],[−2,1,0],[2,−1,4]]`, whose candidates for a pivot are of equal size (`κ = 7`); the 6 × 6 Hilbert matrix (`κ = 29070279`) | the matrix, `lower`, `upper`, `permutation`, the solution for `b = (1, 2, …)`, `determinant` | the same; the permutation equal |
+| `symmetric_eigen` | tests 4 (`n = 7`), 6 (node, `n = 9`), 7 (`n = 5`, both masses), 8 (1 and 8 elements); Wie's inertia matrix; `[[2,1,1],[1,2,1],[1,1,2]]` with the values 1, 1, 4 | the matrices, values, vectors, sweeps | values `4nε λ_max`; vectors that over the gap; for a repeated value the projector, twice that |
+| `brent` | `x³ − 2` on `[0, 2]`, `cos x` on `[0, 3]`, `e^{x−1} − 1` on `[−4, 1.5]`, `(x + 3)(x − 1)²` on `[−4, 4/3]`, the three functions of test 12 on `[−1, 4]`; tolerances 10⁻⁸ and, for four of them, 0 | function, interval, tolerance, root, evaluations | a hundredth of the tolerance plus `8ε` of the root |
+| `newton` | differences, working precision, unit scales: `x² − 2` from 1, `arctan x` from 1.5 and 10, `x/√(1 + x²)` from 10 and −10³, `x³ − 1` from 0.1, `ln x` from 10, `cos x − x` from 0; the heated duct from the inlet state | case, start, scales, solution, `iterations`, `evaluations` | 10⁻¹⁴ of the value or of its scale |
+| `failure` | twelve inputs without an answer: dependent rows, an indefinite matrix and mass, no change of sign, a gap in the domain, too few steps, a start that is NaN or outside the domain, an infinite derivative, `x² + 1`, `abs(x) + 1` | problem, kind of error, its fields | kind, place and counts equal; estimates `4√ε` |
+| `interpolation` | knots `(0, 1, 1.1, 3, 3.5, 9)`, values `(0, 0.1, 5.1, 5.2, 80, 80.1)`, where the limiter acts and both end slopes are 0; knots `(−0.5, 1, 2.5, 4.5, 8)`, values `(1, 2, 2.5, 1.5, −3)`, where neither happens; the knots, `±10³⁰⁰`, and `x` from −1 to 10 in steps of 0.1 | `x`, linear, its slope, fixed, cubic, its slope | `8ε` of the largest value, `32ε` of the steepest secant |
+| `bilinear` | the map `sin 3x + y³` on `(0.1, 0.4, 0.9) × (−0.7, 0.2, 1)`: its nodes and an 11 × 11 grid that reaches beyond them | `x`, `y`, value | `8ε` of the largest value |
 | `gauss_legendre` | `n` = 1, 2, 3, 5, 16, 33, 64 | `n`, index, node, weight | `4ε` absolute |
+| `integral` | `x³ − x` on `[−1, 3]` with 2 nodes and with 1, `1/x` on `[1, 2]` with 5, `eˣ` from 1 to −2 with 9 | integrand, limits, number of nodes, value | `4ε` of the integral of the magnitude |
 
 ## 11. Errors found in the books
 

@@ -6,3 +6,6 @@ pub mod dense_matrix;
 pub mod fixed_size;
 pub mod lu;
 pub mod symmetric_eigen;
+
+#[cfg(test)]
+pub(crate) mod golden_tests;
