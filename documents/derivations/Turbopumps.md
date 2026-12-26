@@ -851,7 +851,7 @@ that return a plain number do not check their arguments.
   ratio is U/C₀ of the whole turbine, without √N. Rejects N = 0, a ratio that is not positive or
   gives no diagram efficiency, η outside (0, 1], and κ > 1.
 - `TurbineSupply { inlet_pressure, inlet_temperature, outlet_pressure }`: total, total, static.
-  Its pressure ratio is 1 when the inlet pressure does not exceed the outlet pressure.
+  `pressure_ratio()` is 1 when the inlet pressure does not exceed the outlet pressure.
 - `turbine_nozzle_area(gas, stage, stage_count, mass_flow, supply)`: rejects N = 0, a flow that
   is not positive, and a supply without a pressure ratio.
 - `Turbine::new(gas, stage, stage_count, mean_radius, effective_nozzle_area, shaft_work_fraction)`:

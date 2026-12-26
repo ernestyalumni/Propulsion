@@ -197,7 +197,7 @@ pub struct TurbineSupply<T>
 impl<T: RealField> TurbineSupply<T>
 {
   /// Inlet total over outlet static pressure; one when they give no drop.
-  fn pressure_ratio(&self) -> T
+  pub fn pressure_ratio(&self) -> T
   {
     if self.inlet_pressure <= self.outlet_pressure
     {
