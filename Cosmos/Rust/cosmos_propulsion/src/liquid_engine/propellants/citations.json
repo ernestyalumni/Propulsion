@@ -1,0 +1,126 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::propellants",
+  "derivation": "documents/derivations/CryogenicPropellantProperties.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/007-7-liquid-propellants.md",
+      "printed_pages": "Table 7-1",
+      "supports": "the two points of the vapor pressure of RP-1 (substances); test: boiling points, densities, heat capacity of RP-1. Seven wrong entries are listed in section 0 of the derivation"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/007-7-liquid-propellants.md",
+      "printed_pages": "Section 7.3, Example 7-1",
+      "supports": "liquid hydrogen is parahydrogen (substances); the example has the wrong temperature and density for boiling oxygen at 8 atm"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0716.md",
+      "printed_pages": "696, Table B.1",
+      "supports": "test: boiling points and densities of oxygen and hydrogen"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0287.md",
+      "printed_pages": "267",
+      "supports": "the compressibility of liquid hydrogen changes the power of its pump (process)"
+    },
+    {
+      "url": "https://srd.nist.gov/jpcrdreprint/1.555898.pdf",
+      "title": "U. Setzmann and W. Wagner, A New Equation of State and Tables of Thermodynamic Properties for Methane, J. Phys. Chem. Ref. Data 20, 1061 (1991)",
+      "accessed": "2026-12-25",
+      "supports": "equation of state (Tables 33 to 35), ideal gas (Table 27), melting line (Eq. 3.7) and limits of methane (substances)"
+    },
+    {
+      "url": "https://srd.nist.gov/jpcrdreprint/1.555897.pdf",
+      "title": "R. B. Stewart, R. T Jacobsen and W. Wagner, Thermodynamic Properties of Oxygen from the Triple Point to 300 K with Pressures to 80 MPa, J. Phys. Chem. Ref. Data 20, 917 (1991)",
+      "accessed": "2026-12-25",
+      "supports": "equation of state (Table 4), ideal gas (Eq. 11) and limits of oxygen (substances); test: melting line of Watson, Eq. 24, whose last term lacks T/"
+    },
+    {
+      "url": "https://srd.nist.gov/jpcrdreprint/1.3160306.pdf",
+      "title": "J. W. Leachman et al., Fundamental Equations of State for Parahydrogen, Normal Hydrogen, and Orthohydrogen, J. Phys. Chem. Ref. Data 38, 721 (2009)",
+      "accessed": "2026-12-25",
+      "supports": "equation of state (Tables 5 and 6), ideal gas (Table 4) and limits of parahydrogen (substances)"
+    },
+    {
+      "url": "https://web.archive.org/web/2016id_/http://trc.nist.gov/refprop/FAQ/NAO.PDF",
+      "title": "E. W. Lemmon and R. T Jacobsen, Viscosity and Thermal Conductivity Equations for Nitrogen, Oxygen, Argon, and Air, Int. J. Thermophys. 25, 21 (2004)",
+      "accessed": "2026-12-25",
+      "supports": "viscosity and conductivity of oxygen with the critical enhancement; test: Table V (transport)"
+    },
+    {
+      "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12686087/",
+      "title": "S. G. Sotiriadou et al., Correlation for the Viscosity of Methane (CH4) from the Triple Point to 625 K and Pressures to 1000 MPa, Int. J. Thermophys. 47 (2025)",
+      "accessed": "2026-12-25",
+      "supports": "viscosity of methane and its check values (transport)"
+    },
+    {
+      "url": "https://srd.nist.gov/jpcrdreprint/1.555828.pdf",
+      "title": "D. G. Friend, J. F. Ely and H. Ingham, Thermophysical Properties of Methane, J. Phys. Chem. Ref. Data 18, 583 (1989)",
+      "accessed": "2026-12-25",
+      "supports": "conductivity of methane, Eqs. 10 to 20 and Tables 8 to 10; test: Table A3 (transport). Eq. 16 prints 11 where it must be 1"
+    },
+    {
+      "url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=934278",
+      "title": "C. D. Muzny, M. L. Huber and A. F. Kazakov, erratum (2022) to Correlation for the Viscosity of Normal Hydrogen Obtained from Symbolic Regression, J. Chem. Eng. Data 58, 969 (2013)",
+      "accessed": "2026-12-25",
+      "supports": "viscosity of hydrogen and its check values at 40 K (transport)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CoolProp/CoolProp/master/src/Backends/Helmholtz/TransportRoutines.cpp",
+      "title": "I. H. Bell et al., CoolProp, TransportRoutines.cpp",
+      "accessed": "2026-12-25",
+      "supports": "the six coefficients of the residual viscosity of hydrogen, which the erratum does not repeat (transport)"
+    },
+    {
+      "url": "https://github.com/CoolProp/CoolProp",
+      "title": "I. H. Bell et al., CoolProp 8.1.0, fluid files of oxygen, methane and parahydrogen",
+      "accessed": "2026-12-25",
+      "supports": "first guesses of the saturated densities, melting lines of oxygen and parahydrogen after B. A. Younglove 1982 (substances); test: reference states"
+    },
+    {
+      "url": "https://srd.nist.gov/jpcrdreprint/1.3606499.pdf",
+      "title": "M. J. Assael et al., Correlation of the Thermal Conductivity of Normal and Parahydrogen from the Triple Point to 1000 K and up to 100 MPa, J. Phys. Chem. Ref. Data 40, 033101 (2011)",
+      "accessed": "2026-12-25",
+      "supports": "conductivity of parahydrogen with the critical enhancement; test: Table 7 (transport)"
+    },
+    {
+      "url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=832303",
+      "title": "S. Outcalt, A. Laesecke and K. J. Brumback, Thermophysical Properties Measurements of Rocket Propellants RP-1 and RP-2, J. Propulsion and Power 25, 1032 (2009)",
+      "accessed": "2026-12-25",
+      "supports": "density and low-pressure viscosity of RP-1 (substances, transport); test: Table 2 and the speed of sound. The labels in Table 7 are shifted by one row"
+    },
+    {
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir6646.pdf",
+      "title": "J. W. Magee et al., Thermophysical Properties Measurements and Models for Rocket Propellant RP-1: Phase I, NISTIR 6646 (2007)",
+      "accessed": "2026-12-25",
+      "supports": "the conductivity and the pressure dependence of the viscosity of RP-1 are fitted to Tables 10 and 12 (transport)"
+    },
+    {
+      "url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=901440",
+      "title": "L. A. Akhmedova-Azizova, I. M. Abdulagatov and T. J. Bruno, Effect of RP-1 Compositional Variability on Thermal Conductivity at High Temperatures and High Pressures, Energy Fuels 23, 4522 (2009)",
+      "accessed": "2026-12-25",
+      "supports": "independent check of the conductivity of RP-1 (derivation, section 12.5)"
+    },
+    {
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/MP/nbsmiscellaneouspub97.pdf",
+      "title": "C. S. Cragoe, Thermal Properties of Petroleum Products, NBS Miscellaneous Publication 97 (1929)",
+      "accessed": "2026-12-25",
+      "supports": "estimate of the heat capacity of RP-1, Eq. 5 (substances)"
+    },
+    {
+      "url": "https://github.com/Cantera/cantera/raw/main/src/thermo/PengRobinson.cpp",
+      "title": "Cantera, PengRobinson.cpp",
+      "accessed": "2026-12-25",
+      "supports": "the three coefficients of m(w) of Peng and Robinson 1976; test: the two critical ratios, and densities and enthalpies calculated with Cantera 3.2.0 (peng_robinson)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/nasa/CEA/main/data/thermo.inp",
+      "title": "NASA CEA, thermo.inp",
+      "accessed": "2026-12-25",
+      "supports": "test: enthalpies assigned to boiling oxygen, methane and hydrogen"
+    }
+  ]
+}

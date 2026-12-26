@@ -31,7 +31,8 @@ unless a table says otherwise.
 | **Outcalt et al. 2009; NISTIR 6646 (2007); NBS Misc. Publ. 97 (1929)** | Density and viscosity of RP-1; its conductivity and its viscosity under pressure; heat capacity of petroleum oils. |
 
 The two books agree with each other to the digits they print, except for the
-vapor pressure of RP-1 at 344 K (2000 Pa in Sutton, 2275 Pa in Humble). They
+vapor pressure of RP-1 at 344 K (2000 Pa in Sutton, 2275 Pa in Humble) and its
+freezing point (225 K in Sutton, 229 to 291 K in Humble). They
 cannot serve an engine calculation, because a pump at 800 bar and a channel at
 600 K are outside every table they have.
 
@@ -53,7 +54,8 @@ Errors found, each checked against a second source:
 6. **Friend et al. 1989, Eq. 16.** The factor δσ* outside the vapor region is printed
    11. It must be 1: with 1 the paper's own Table A3 is reproduced (157.4 against
    157.7 mW/(m K) at 150 K and 20 MPa), with 11 the result is 106.3.
-7. **Stewart et al. 1991, Eq. 24** (melting line): the last term lacks "T/".
+7. **Stewart et al. 1991, Eq. 24** (melting line): the last term lacks "T/". With it
+   the equation agrees with an independent one within 0.01 MPa (§8).
 8. **Outcalt et al. 2009, Table 7:** the labels of the RP-1 Tait parameters are
    shifted by one row. As printed the equation misses the paper's own Table 2 by 268
    percent; with the labels moved up (first number is C, then the three of B(T)) it
@@ -395,8 +397,8 @@ Below T_c the isotherm has a minimum (liquid spinodal, pressure p₁) and a maxi
 (vapor spinodal, p₂). They are bracketed by ṽ_c = xb: at ṽ_c the first term of ∂p/∂v,
 −RT/(ṽ−b)², shrinks with falling T while the second, 2𝒜(ṽ+b)/𝒟², grows, and they cancel
 at T_c, so ∂p/∂v > 0 there for every T < T_c. At ṽ → b and for
-ṽ > 2𝒜/(RT) it is negative. So one spinodal lies in (b, xb) and the other in
-(xb, 2𝒜/(RT) + 10b), and Brent finds both.
+ṽ > 2𝒜/(RT) it is negative. So one spinodal lies in (b(1 + 10⁻⁶), xb) and
+the other in (xb, 2𝒜/(RT) + 10b), and Brent finds both.
 
 Let F(p) = ln φ_liquid − ln φ_vapor on the two outer roots. From (∂g/∂p)_T = v,
 
@@ -405,7 +407,11 @@ Let F(p) = ln φ_liquid − ln φ_vapor on the two outer roots. From (∂g/∂p)
 so F is monotonic and has at most one zero. It has one: just above max(p₁, 0) the vapor
 has the lower g, just below p₂ the liquid has. As F is nearly linear in ln p, Brent
 runs on ln p, between ln p₂ and a lower limit that starts at ln max(p₁, p₂e⁻¹) and
-moves down by 1 until F > 0.
+moves down by 1 until F ≥ 0. Three details of rounding: the limits p₁ and p₂ are moved
+inward by 8 machine epsilons; if rounding leaves only one root, F counts as +1 when
+that root is a vapor (ṽ > xb) and as −1 when it is a liquid; and
+ln φ = A00 + Z − 1 − ln Z is evaluated with the root Z itself, because in a cold liquid
+Z is 10⁻⁶ and 1 + A01 would lose it.
 
 **Clausius and Clapeyron.** On the line dg′ = dg″, so −s′dT + v′dp = −s″dT + v″dp and
 dp_sat/dT = (h″ − h′)/(T(v″ − v′)). The code never uses this, so it is a test.
@@ -576,27 +582,57 @@ from the **vapor**: in the liquid near the triple point 1 + A01 is 10⁻⁶ and 
 rounding error of A01 would take six digits.
 
 **Near the critical point** the two solutions merge and the Jacobian becomes singular.
-The module answers up to T = (1 − 10⁻⁵)T_c and otherwise returns an error. Between that
-temperature and T_c only states at p ≥ p_c are answered. The gap is 0.002 K wide.
+Besides, the critical point of a fitted equation, where (∂p/∂ρ̂)_T and its slope vanish,
+is not exactly the published one:
+
+| | T/T_c − 1 | ρ̂/ρ̂_c − 1 | p/p_c − 1 |
+|---|---|---|---|
+| O₂ | +1.2·10⁻⁴ (0.018 K) | −0.021 | +7·10⁻⁴ |
+| CH₄ | +1·10⁻⁸ | +1·10⁻⁶ | +1·10⁻⁷ |
+| p-H₂ | −4·10⁻⁶ | −2·10⁻⁴ | −2·10⁻⁵ |
+
+So the module tells the phases apart up to
+
+  T_s = (1 − g) T_c,  g = max(10⁻⁴, 100 ε^{2/3}),
+
+with ε the machine epsilon. In double precision g = 10⁻⁴, which is 0.003 K for hydrogen
+and 0.019 K for methane; Newton's method converged there at 280 temperatures for each
+of the six fluids. The second expression matters in single precision only
+(g = 2.4·10⁻³): the pressure loop between the phases is as deep as θ^{3/2}, and closer to
+T_c rounding hides it. §7 says what happens between T_s and T_c.
 
 ## 7. Density from T and p, and the choice of the phase
 
-The rule is explicit. For T_t ≤ T:
+The rule is explicit. For T_t ≤ T, with T_s of §6:
 
 | Case | Phase | Bracket for p(ρ̂) = p |
 |---|---|---|
-| T ≥ T_c | supercritical | from the ideal-gas density p/(RT), multiplied or divided by 1.25 until the pressure is enclosed |
+| T ≥ T_c | supercritical | from the smaller of p/(RT) and ρ̂_low(T_c), multiplied or divided by 1.25 until the pressure is enclosed |
 | T < T_c, p ≥ p_c | liquid | lower end ρ̂_low(T), upper end multiplied by 1.1 until p(ρ̂) ≥ p |
-| T < T_c, p_sat(T) ≤ p < p_c | liquid | lower end ρ̂′(T), upper end as above |
-| T < T_c, p < p_sat(T) | vapor | upper end ρ̂″(T), lower end from the smaller of p/(RT) and ρ̂″, divided by 1.25 until p(ρ̂) ≤ p |
+| T ≤ T_s, p_sat(T) ≤ p < p_c | liquid | lower end ρ̂′(T), upper end as above |
+| T ≤ T_s, p < p_sat(T) | vapor | upper end ρ̂″(T), lower end from the smaller of p/(RT) and ρ̂″, divided by 1.25 until p(ρ̂) ≤ p |
+| T_s < T < T_c, p ≤ p_sat(T_s) | vapor | upper end ρ̂″(T_s), lower end as above |
+| T_s < T < T_c, p_sat(T_s) < p < p_c | refused | error "near the critical point" |
 
 A state with p = p_sat exactly counts as liquid; both phases together are returned by
-the saturation functions.
+the saturation functions. The fifth row holds because p_sat rises with T. The sixth
+is a window of 0.02 K and 0.07 percent of p_c.
+
+An upper end that grows never jumps past ρ̂_max, where the pressure becomes infinite:
+it moves from ρ̂ to min(1.1ρ̂, (ρ̂ + ρ̂_max)/2), or with 1.25 above T_c. For the cubic
+ρ̂_max = 1/(b − c), only 9 percent above the density of oxygen at its triple point; for a
+reference equation it is infinite. At most 400 steps are taken.
+
+If the root found has (∂p/∂ρ̂)_T ≤ 0 the error "near the critical point" is returned. By the
+table in §6 this can happen for oxygen up to 0.018 K above T_c. There its isotherm still
+has a loop, at a pressure between p_c and 1.0007p_c. The loop spans less than 3·10⁻⁵ of
+the pressure, but within it the answer can lie on either side, and the two sides differ
+by up to 14 percent in density.
 
 *Why each bracket holds exactly one root.* A stable homogeneous phase has
 (∂p/∂ρ̂)_T > 0, and p is monotonic from zero density to ρ̂″, and from ρ̂′ upward. Above
 T_c it is monotonic everywhere. ρ̂_low is a density where the pressure is certainly below p_c, so
-that the second case needs no saturation calculation:
+that the second case needs no saturation calculation, and which is close to ρ̂_c at T_c:
 
 - cubic: ρ̂_low = 1/(xb − c), the critical volume. (∂p/∂T)_v > 0 there, so for T < T_c the
   pressure is below p_c, and from there to the liquid root the isotherm first falls
@@ -615,15 +651,23 @@ The liquid exists only below the melting pressure p_m(T):
 
 | Fluid | T range / K | P₀/Pa | T_r/K | (A/Pa, c) |
 |---|---|---|---|---|
-| O₂ | all | −266 999 247.652 | 1 | (227 606.348, 1.769) |
+| O₂ | all | −267 226 854.0 | 1 | (227 606.348, 1.769) |
 | CH₄ | all | p_t(1 − n₁ − n₂) | 90.6941 | (p_t n₁, 1.85), (p_t n₂, 2.1) |
-| p-H₂ | below 22 | −21 155 737.752 | 1 | (125 746.643, 1.955) |
-| p-H₂ | from 22 | −26 280 332.904 | 1 | (248 578.596, 1.764 739) |
+| p-H₂ | below 22 | −21 281 484.395 | 1 | (125 746.643, 1.955) |
+| p-H₂ | from 22 | −26 528 911.5 | 1 | (248 578.596, 1.764 739) |
 
 Methane: Setzmann Eq. 3.7, p_t = 11 696 Pa, n₁ = 24 756.8, n₂ = −7366.02. Oxygen and
-hydrogen: Younglove 1982, as quoted in the CoolProp 8.1.0 fluid files. For oxygen
-Stewart's Eq. 24 (with T/ restored in the last term) gives 0.23 MPa less, which is
-0.03 K.
+hydrogen: Younglove 1982, as quoted in the CoolProp 8.1.0 fluid files. **These files
+write p₀ + a[(T/T₀)^c − 1]**, so P₀ here is p₀ − a. (A first version of this module had
+overlooked the −1; the comparison with CoolProp's own function showed it.)
+
+Checks. For oxygen Watson's equation, Stewart Eq. 24 with the missing T/ restored,
+
+  ln(p_m/146 Pa) = Σ_{i=1}^{4} N_i (T/T_t − 1)^{i/16},  N = −32.463 539, 142.780 11, −147.023 41, 52.001 290,
+
+agrees within 0.01 MPa from 54.5 to 63 K, which is 0.001 K. For methane the newer
+equation that CoolProp uses (Abramson 2011) is 0.5 to 0.7 percent lower in pressure, so
+its melting point at 800 bar is 0.12 K higher.
 
 At 800 bar the melting temperatures are 63.0 K, **109.7 K** and 31.0 K. So
 
@@ -647,9 +691,11 @@ are its natural variables. At constant p
 so both are monotonic in T within a phase, and jump up at T_sat. Let y be h or s.
 
 1. p ≥ p_c, or p ≤ p_sat(T_t): one phase. Solve y(T, p) = y on [T_t, T_max].
-2. otherwise find T_sat(p) by Brent on ln(p_sat(T)/p), T in [T_t, (1 − 10⁻⁵)T_c]; p_sat
-   rises with T by Clausius and Clapeyron. An error is returned if p is above
-   p_sat((1 − 10⁻⁵)T_c).
+2. p_sat(T_s) < p < p_c: the boiling point lies between T_s and T_c and is not known.
+   If y ≤ y(T_s, p) it is a liquid in [T_t, T_s]; if y ≥ y(T_c, p) it is supercritical, in
+   [T_c, T_max]; between them the error "near the critical point" is returned.
+3. otherwise find T_sat(p) by Brent on ln(p_sat(T)/p), T in [T_t, T_s]; p_sat rises with T
+   by Clausius and Clapeyron.
    - y < y′: liquid, T in [T_t, T_sat];
    - y > y″: vapor, T in [T_sat, T_max];
    - otherwise two phases at T_sat with vapor quality
@@ -661,8 +707,8 @@ capacity and sound speed of a mixture are not defined here, because they depend 
 the flow regime; the mixture returns its two saturated phases instead.
 
 The temperature is found by Brent with an absolute tolerance of 10⁻¹² T_max. In every
-evaluation the density is solved anew by §7. If the end of the interval already
-fails to enclose y the module returns the interval of attainable values as an error.
+evaluation the density is solved anew by §7. Before the search y is compared with
+y(T_t, p) and y(T_max, p); outside of them the module returns this interval as an error.
 Within a phase bracket the phase is prescribed, not looked up, so that rounding at the
 saturation temperature cannot flip it.
 
@@ -872,8 +918,10 @@ C = −3.032 813 828 1, 16.918 880 086, −37.189 364 917, 41.288 861 858, −24
 - The paper's λ₀ contains −f(τ²φ°_ττ + 1.5); τ²φ°_ττ = −c_v°/R = 1 − c_p°/R gives the form
   above. c_p° is that of §3.
 - δσ = ρ̂″(T)/ρ̂_F in the vapor below T_F, i.e. for T < T_F and δ < 1, and 1 elsewhere (§0,
-  item 6). The code uses the first guess of §6 for ρ̂″; it is within 0.05 percent.
-- η in Δλ_c is the viscosity in μPa s, here the 2025 correlation. A01, A02 and A11 are
+  item 6). The code uses the first guess of §6 for ρ̂″; it is within 0.1 percent.
+- η in Δλ_c is the viscosity in μPa s, here the 2025 correlation instead of Friend's own.
+  That changes λ by up to 1.4 percent next to the critical point, 0.6 percent at 200 K and
+  0.2 percent above 220 K. A01, A02 and A11 are
   those of the equation of state of §5. The paper switches to a scaled equation of
   state for |1 − 1/τ| < 0.03 and |1 − δ| < 0.25, because its own equation was poor
   there. The equation of §5 is better, so there is no switch. A state exactly at the
@@ -958,10 +1006,20 @@ dedicated correlations are no more work.
 
 ## 13. Measured errors
 
-**The reference equations** are the equations CoolProp contains. The prototype behind this
-note gives the saturated densities of CoolProp 8.1.0 within 10⁻¹², and 10⁻¹⁰ at 0.002 K from
-the critical point. So their error against nature is the uncertainty stated in §5, not
-more.
+**The reference equations** are the equations CoolProp contains. The Rust module was
+compared with CoolProp 8.1.0 at 3000 random states of each fluid, spread over the whole
+admitted range and with a third of them near the critical point. The largest
+relative differences:
+
+| | ρ | h/(c_pT), s/c_p, c_v, c_p, w |
+|---|---|---|
+| O₂ | 1·10⁻¹⁴ | 5·10⁻⁶ |
+| CH₄ | 2·10⁻¹⁴ | 5·10⁻¹⁴ |
+| p-H₂ | 4·10⁻¹⁴ | 2·10⁻¹³ |
+
+(CoolProp writes the ideal gas of oxygen in other terms than Stewart Eq. 11.) So the error
+of the module against nature is the uncertainty stated in §5, not more. T returns from
+(h, p) and from (s, p) within 3·10⁻¹⁰ K.
 
 **The cubic against the reference equations.** Range of the error in percent; "worst"
 names the state of the largest density error. States beyond the melting line are left
@@ -989,6 +1047,8 @@ out.
 |---|---|---|---|---|
 | O₂ tank, 55 to 120 K, to 10 bar | −2.5 to +0.1 | 55 K, 10 bar | −7.9 to +4.2 | −12.7 to +33.5 |
 | O₂ pump, 60 to 150 K, 100 to 800 bar | −4.2 to +0.9 | 65 K, 800 bar | −10.6 to +7.2 | −11.6 to +47.0 |
+| O₂ near critical, 155 to 200 K, 50.5 to 100 bar | −11.1 to +2.7 | 157 K, 60 bar | −26.3 to +14.6 | −8.4 to +25.7 |
+| O₂ warm, 200 to 1000 K, 50 to 800 bar | −3.6 to +1.6 | 200 K, 200 bar | −4.2 to +1.0 | −6.3 to +3.9 |
 | O₂ ullage, 90 to 600 K, 1 to 10 bar | 0.0 to +0.7 | 150 K, 10 bar | −11.2 to +0.2 | −0.3 to 0.0 |
 | CH₄ tank, 91 to 149 K, to 10 bar | −1.4 to 0.0 | 149 K, 10 bar | −1.3 to +6.3 | −11.9 to +11.2 |
 | CH₄ pump, 100 to 180 K, 100 to 800 bar | −2.7 to +0.5 | 180 K, 100 bar | −4.4 to +6.1 | −10.8 to +29.4 |
@@ -997,8 +1057,10 @@ out.
 | CH₄ channel, 300 to 900 K, 50 to 800 bar | −2.0 to +1.0 | 300 K, 300 bar | −1.7 to +0.7 | −4.9 to +1.2 |
 | CH₄ ullage, 112 to 600 K, 1 to 10 bar | −0.4 to +0.7 | 198 K, 10 bar | −4.2 to +0.2 | −0.5 to +0.1 |
 | p-H₂ tank, 14 to 30 K, to 10 bar | −9.0 to +2.6 | 30 K, 8 bar | +28.5 to +81.0 | +0.9 to +70.0 |
-| p-H₂ pump, 20 to 80 K, 100 to 500 bar | −12.8 to −0.5 | 36 K, 500 bar | −8.2 to +61.2 | +3.7 to +91.0 |
+| p-H₂ pump, 20 to 80 K, 100 to 800 bar | −16.8 to −0.5 | 34 K, 800 bar | −8.2 to +63.6 | +3.7 to +113.5 |
+| p-H₂ near critical, 33 to 45 K, 13 to 50 bar | −11.2 to +3.8 | 33.2 K, 15 bar | −41.4 to +15.0 | −1.4 to +19.4 |
 | p-H₂ channel, 40 to 900 K, 50 to 300 bar | −9.6 to +2.1 | 40 K, 300 bar | −7.3 to +14.3 | −0.5 to +38.9 |
+| p-H₂ gas, 150 to 900 K, 50 to 800 bar | −11.3 to +1.1 | 150 K, 800 bar | −3.7 to +0.5 | −0.4 to +24.2 |
 | p-H₂ ullage, 21 to 600 K, 1 to 10 bar | −0.4 to +2.2 | 41 K, 10 bar | −4.1 to +0.1 | −1.4 to +0.1 |
 
 Read as advice: the cubic is good to 2 percent for methane above 300 K and to 1 percent
@@ -1010,7 +1072,7 @@ liquid hydrogen.
 hydrogen viscosity 3, methane viscosity 3, hydrogen conductivity 7, to the digits printed,
 except hydrogen at 35 K and 30 kg/m³ (+1.5 percent, because the paper uses another
 viscosity in the enhancement). Methane's conductivity agrees with the rounded values of
-Friend's Table A3 within 0.4 percent.
+Friend's Table A3 within 0.4 percent, and within 0.6 at 200 K and 5 MPa (§12.2).
 
 **RP-1.** Density against the authors' own table: 0.061 percent. The other properties: §11.3
 to §11.5 and §12.5.
@@ -1021,8 +1083,9 @@ to §11.5 and §12.5.
 - Pressurant gas dissolved in the liquid, and impurities.
 - Decomposition: methane at high temperature, RP-1 from about 650 K.
 - Metastable states: subcooled vapor, superheated liquid, supercooled liquid.
+- Freezing of RP-1; its range starts at 250 K.
 - Transport and sound speed of a two-phase mixture, surface tension.
-- The non-classical behavior within about 0.002 K of the critical point.
+- The non-classical behavior in the immediate neighborhood of the critical point.
 
 ## 15. Interface
 
@@ -1044,8 +1107,9 @@ All functions take and return SI units, pressures absolute, energies per kilogra
 - `ResidualProducts { value, density, density_density, temperature,
   temperature_temperature, density_temperature }` = A00, A01, A02, A10, A20, A11.
 - A residual model has `gas_constant()`, `critical_temperature()`, `critical_pressure()`,
-  `products(T, ρ̂)`, `saturated_molar_densities(T)` → (liquid, vapor),
-  `dense_side_molar_density(T)` = ρ̂_low of §7.
+  `products(T, ρ̂)`, `pressure(T, ρ̂)`, `saturated_molar_densities(T)` → (liquid, vapor),
+  `dense_side_molar_density(T)` = ρ̂_low and `highest_molar_density()` = ρ̂_max of §7.
+  `saturation_limit()` = T_s/T_c of §6.
 - `MultiparameterResidual`: critical constants, R, terms, first guesses (§5, §6).
 - `PengRobinson::new(T_c, p_c, ω, c)`; `PengRobinson::matching_liquid_density(T_c, p_c, ω, T, p,
   ρ̂)` finds c as in §4.3. `compressibility_roots(T, p)` → the real roots z − cp/(RT) above
@@ -1062,8 +1126,16 @@ All functions take and return SI units, pressures absolute, energies per kilogra
 - `EquilibriumState { SinglePhase(FluidState), TwoPhase { saturation, vapor_quality } }` with
   `temperature()`, `pressure()`, `density()`, `specific_enthalpy()`, `specific_entropy()`,
   `vapor_quality()`, `single_phase()`.
-- `HelmholtzFluid(residual, ideal gas, melting line, molar mass, limits, transport)`.
-- `CompressedLiquid`: §11.
+- `FluidLimits { lowest_temperature, highest_temperature, highest_pressure }`, in K and Pa;
+  the lowest temperature is the triple point.
+- `HelmholtzFluid::new(residual, ideal_gas, melting_line, transport, molar_mass, limits)`,
+  molar mass in kg/mol. It computes and keeps p_sat(T_t) and the saturated vapor at T_s, so
+  it fails if the equation has no saturation line there.
+- `CompressedLiquid::new(constants)`: §11. The constants are β₄ to β₇, C, the three
+  coefficients of B and the two of c₀ in powers of T in kelvin and in SI units, p₀, T₀, the
+  two of the vapor pressure, and the limits. B(T) and c₀(T) must be positive over the range.
+  `state_at_enthalpy` and its companions search between the lowest temperature and the
+  smaller of the highest and the boiling temperature 4545.5/(20.8146 − ln p).
 - `TransportProperties { dynamic_viscosity, thermal_conductivity }` in Pa s and W/(m K),
   `prandtl_number(isobaric_heat_capacity)`.
 
@@ -1083,10 +1155,16 @@ All functions take and return SI units, pressures absolute, energies per kilogra
 
 **Processes** (§10): `compress(fluid, inlet, outlet_pressure, isentropic_efficiency)` →
 `Compression { outlet, enthalpy_rise, isentropic_enthalpy_rise }`, efficiency in (0, 1],
-outlet pressure ≥ inlet pressure; `heat(fluid, inlet, heat_per_mass, outlet_pressure)`.
+outlet pressure ≥ inlet pressure; `heat(fluid, inlet, heat, outlet_pressure)`, heat in J/kg.
+The inlet of `compress` is a `FluidState`, that of `heat` and both outlets are
+`EquilibriumState`.
 
 **Substances**: `oxygen()`, `methane()`, `parahydrogen()`, `cubic_oxygen()`,
 `cubic_methane()`, `cubic_parahydrogen()`, `rocket_propellant_1()`.
+
+In double precision, on an Apple M5, a `state` takes 3 to 6 μs and an inversion 20 to
+60 μs. In single precision all fluids can be constructed as well, and density and heat capacity
+keep five digits in the gas and in the liquid.
 
 **Errors**: an invalid constant or argument; temperature or pressure outside the range of
 the fluid; solid (with the melting pressure); too close to the critical point; below the

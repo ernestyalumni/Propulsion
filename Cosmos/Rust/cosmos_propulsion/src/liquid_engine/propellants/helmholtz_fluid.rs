@@ -13,7 +13,7 @@ use super::fluid_state::{
   EquilibriumState, FluidState, Phase, Saturation, TransportProperties};
 use super::ideal_gas::{IdealGas, DATUM_PRESSURE};
 use super::melting_line::MeltingLine;
-use super::residual_helmholtz::{ResidualHelmholtz, SATURATION_LIMIT};
+use super::residual_helmholtz::{saturation_limit, ResidualHelmholtz};
 use super::transport::TransportCorrelation;
 use super::{
   check_pressure, check_range, check_reach, increasing_root,
@@ -82,7 +82,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
     positive_constant("highest temperature", limits.highest_temperature)?;
     positive_constant("highest pressure", limits.highest_pressure)?;
     let critical = residual.critical_temperature();
-    let temperature = critical * T::from_f64(SATURATION_LIMIT);
+    let temperature = critical * saturation_limit::<T>();
     if !(limits.lowest_temperature < temperature)
     {
       return Err(PropellantError::InvalidConstant {
@@ -141,7 +141,7 @@ impl<T: RealField, R: ResidualHelmholtz<T>> HelmholtzFluid<T, R>
   }
 
   /// Liquid and vapor in equilibrium at a temperature in K between the triple
-  /// point and `SATURATION_LIMIT` times the critical temperature.
+  /// point and `saturation_limit` times the critical temperature.
   pub fn saturation_at_temperature(&self, temperature: T)
     -> Result<Saturation<T>, PropellantError<T>>
   {

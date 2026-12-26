@@ -13,7 +13,7 @@ use cosmos_numerical::field::RealField;
 use crate::solid_rocket_motor::combustion_products::UNIVERSAL_GAS_CONSTANT_SI;
 
 use super::residual_helmholtz::{
-  ResidualHelmholtz, ResidualProducts, SATURATION_LIMIT};
+  saturation_limit, ResidualHelmholtz, ResidualProducts};
 use super::{
   finite_constant, increasing_root, positive_constant, PropellantError};
 
@@ -265,14 +265,13 @@ impl<T: RealField> PengRobinson<T>
   }
 
   /// The pressure in Pa at which liquid and vapor have the same fugacity, at a
-  /// temperature in K below `SATURATION_LIMIT` times the critical one
+  /// temperature in K up to `saturation_limit` times the critical one
   /// (note 4.5).
   pub fn vapor_pressure(&self, temperature: T)
     -> Result<T, PropellantError<T>>
   {
     if !(temperature > T::zero())
-      || !(temperature
-        <= T::from_f64(SATURATION_LIMIT) * self.critical_temperature)
+      || !(temperature <= saturation_limit::<T>() * self.critical_temperature)
     {
       return Err(PropellantError::InvalidArgument {
         name: "saturation temperature", value: temperature });

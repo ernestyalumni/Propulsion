@@ -8,7 +8,7 @@ use cosmos_numerical::quadrature::gauss_legendre::GaussLegendreRule;
 
 use super::helmholtz_fluid::HelmholtzFluid;
 use super::process::{compress, heat};
-use super::residual_helmholtz::{ResidualHelmholtz, SATURATION_LIMIT};
+use super::residual_helmholtz::{saturation_limit, ResidualHelmholtz};
 use super::substances::*;
 use super::{
   EquilibriumState, FluidState, Phase, Propellant, PropellantError};
@@ -305,7 +305,7 @@ fn check_saturation<R: ResidualHelmholtz<f64>>(
   }
 
   // up to the last temperature that is answered
-  let last = critical * SATURATION_LIMIT;
+  let last = critical * saturation_limit::<f64>();
   let saturation = fluid.saturation_at_temperature(last).unwrap();
   assert!(saturation.liquid.density > saturation.vapor.density, "{name}");
   assert!(saturation.latent_heat() > 0.0, "{name}");

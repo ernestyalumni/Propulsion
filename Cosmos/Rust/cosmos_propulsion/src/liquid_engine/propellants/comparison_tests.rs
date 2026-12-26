@@ -420,17 +420,36 @@ fn only_states_at_the_critical_point_are_left_open()
 }
 
 #[test]
-fn single_precision_serves_for_gases()
+fn single_precision_keeps_five_digits()
 {
-  let single = methane::<f32>().unwrap();
-  let double = methane::<f64>().unwrap();
-  for (temperature, pressure) in [(300.0, 5.0e6), (600.0, 4.0e7), (200.0, 5e5)]
+  fn check<R, S>(
+    single: HelmholtzFluid<f32, S>, double: HelmholtzFluid<f64, R>)
+  where
+    R: ResidualHelmholtz<f64>,
+    S: ResidualHelmholtz<f32>,
   {
-    let found = single.state(temperature as f32, pressure as f32).unwrap();
-    let expected = double.state(temperature, pressure).unwrap();
-    assert!(relative(found.density as f64, expected.density).abs() < 1.0e-5);
-    assert!(relative(
-      found.isobaric_heat_capacity as f64,
-      expected.isobaric_heat_capacity).abs() < 1.0e-4);
+    let critical = double.residual().critical_temperature();
+    for (temperature, pressure) in [
+      (300.0, 5.0e6), (600.0, 4.0e7), (200.0, 5.0e5),
+      (0.6 * critical, 1.0e6), (0.95 * critical, 4.0e7)]
+    {
+      let found = single.state(temperature as f32, pressure as f32).unwrap();
+      let expected = double.state(temperature, pressure).unwrap();
+      assert!(relative(found.density as f64, expected.density).abs() < 1.0e-5);
+      assert!(relative(
+        found.isobaric_heat_capacity as f64,
+        expected.isobaric_heat_capacity).abs() < 1.0e-4);
+    }
+    // the boiling point carries fewer digits
+    let found = single.saturation_at_pressure(3.0e5).unwrap();
+    let expected = double.saturation_at_pressure(3.0e5).unwrap();
+    assert!(relative(found.temperature as f64, expected.temperature).abs()
+      < 1.0e-4);
   }
+  check(oxygen().unwrap(), oxygen().unwrap());
+  check(methane().unwrap(), methane().unwrap());
+  check(parahydrogen().unwrap(), parahydrogen().unwrap());
+  check(cubic_oxygen().unwrap(), cubic_oxygen().unwrap());
+  check(cubic_methane().unwrap(), cubic_methane().unwrap());
+  check(cubic_parahydrogen().unwrap(), cubic_parahydrogen().unwrap());
 }

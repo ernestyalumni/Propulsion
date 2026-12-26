@@ -92,7 +92,7 @@ pub trait ResidualHelmholtz<T: RealField>
   fn products(&self, temperature: T, molar_density: T) -> ResidualProducts<T>;
 
   /// Molar densities of the liquid and of the vapor that are in equilibrium at
-  /// a temperature below `SATURATION_LIMIT` times the critical one.
+  /// a temperature up to `saturation_limit` times the critical one.
   fn saturated_molar_densities(&self, temperature: T)
     -> Result<(T, T), PropellantError<T>>;
 
@@ -116,10 +116,25 @@ pub trait ResidualHelmholtz<T: RealField>
   }
 }
 
-/// Fraction of the critical temperature up to which the two phases are told
-/// apart (note 6). Beyond it they merge, and the critical point of a fitted
-/// equation is itself up to 1.2e-4 away from the published temperature.
-pub const SATURATION_LIMIT: f64 = 1.0 - 1.0e-4;
+/// Distance from the critical temperature, as a fraction of it, within which
+/// the two phases are not told apart. The critical point of a fitted equation
+/// is itself up to 1.2e-4 away from the published temperature.
+pub const SATURATION_GAP: f64 = 1.0e-4;
+
+/// The gap is at least this many times the 2/3 power of the rounding error.
+/// The pressure loop between the phases is as deep as the 3/2 power of the
+/// distance, so rounding hides it closer in; this decides for `f32` only.
+/// Chosen: rounding is taken as a thousand units.
+const ROUNDING_GAP: f64 = 100.0;
+
+/// The highest temperature at which liquid and vapor are told apart, over the
+/// critical one (note 6).
+pub fn saturation_limit<T: RealField>() -> T
+{
+  let rounding = T::from_f64(ROUNDING_GAP)
+    * T::machine_epsilon().power(T::from_f64(2.0 / 3.0));
+  T::one() - rounding.maximum(T::from_f64(SATURATION_GAP))
+}
 
 /// The first guess for the liquid density times this lies inside the two-phase
 /// region at every temperature below the critical one (note 7).
@@ -384,8 +399,7 @@ impl<T: RealField> ResidualHelmholtz<T> for MultiparameterResidual<T>
     -> Result<(T, T), PropellantError<T>>
   {
     if !(temperature > T::zero())
-      || !(temperature
-        <= T::from_f64(SATURATION_LIMIT) * self.critical_temperature)
+      || !(temperature <= saturation_limit::<T>() * self.critical_temperature)
     {
       return Err(PropellantError::InvalidArgument {
         name: "saturation temperature", value: temperature });
