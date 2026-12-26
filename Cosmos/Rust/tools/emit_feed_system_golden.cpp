@@ -551,16 +551,15 @@ void emit_pogo()
     try
     {
       const NeutralDamping<double> neutral {loop.neutral_damping()};
+      const std::optional<double> factor {loop.critical_thrust_factor()};
       values.push_back(neutral.damping_ratio);
       values.push_back(neutral.angular_frequency);
+      values.push_back(factor ? *factor : not_available);
     }
     catch (const FeedSystemError<double>::FeedSystemUnstable&)
     {
-      values.push_back(not_available);
-      values.push_back(not_available);
+      values.insert(values.end(), 3, not_available);
     }
-    const std::optional<double> factor {loop.critical_thrust_factor()};
-    values.push_back(factor ? *factor : not_available);
     std::printf("%.17g", mode.angular_frequency);
     numbers(values);
   }

@@ -583,7 +583,7 @@ Below ζ_N the loop need not be unstable everywhere: Im(−Δ₀Δ₁*) can vani
 
 The upper end of the search is high because the structure can take the stability from a high mode of the line: one of 40 random loops had its boundary at 30ω.
 
-The thrust gain Θ is also linear in Δ. The same search gives the smallest positive factor on Θ that makes the loop neutral.
+The thrust gain Θ is also linear in Δ. The same search gives the factor on Θ up to which the loop is stable. It is an answer only for a loop that is stable without thrust: with an unstable feed system it is an error, because crossings exist there too but none of them has a stable side, and it is zero if structure and liquid are unstable without thrust. The roots are counted at (1 − 10⁻³) times the factor, so that a missed crossing is an error here as well.
 
 **An unstable feed system** is an error, because no structural damping helps. For a column without compressibility P ∝ (Is + R_l)(C_bs + 1/R) + 1 − M_bs with R = (R_e + κ)/(1+m), which is unstable, *cavitation surge*, when
 
@@ -697,7 +697,7 @@ InvalidArgument{name, value}; DomesDoNotFit{barrel_length, needed_length}; Prope
 - `PogoLoop::new(mode, line, inlet, accumulator or none, engine)`: ω, M, R_e and an accumulator's compliance positive, the rest not negative, φ's and Γ finite; the bound on M of §8.3 else InvalidArgument "modal mass". All polynomials are in s/ω.
 - `feed_polynomial()` = P, `characteristic_polynomial()` = Δ, `unstable_root_count()`.
 - `structural_root()` → {growth_rate, angular_frequency}, `damping_ratio()`: 64 steps, up to 50 Newton steps each, scales |s| and Σ|c_k||s|^k; ζ must be below one.
-- `neutral_damping()` → {damping_ratio, angular_frequency}; `damping_gain_margin()` in dB, infinite for ζ_N ≤ 0; `critical_thrust_factor()` → factor or none.
+- `neutral_damping()` → {damping_ratio, angular_frequency}; `damping_gain_margin()` in dB, infinite for ζ_N ≤ 0; `critical_thrust_factor()` → factor or none, FeedSystemUnstable like `neutral_damping()`.
 
 ## 11. Limits and measured numbers
 
@@ -709,6 +709,7 @@ Each number is from a test or a calculation named here.
 | The same with α_w = 5 and 20 W/(m² K) and a wall that hardly warms | 1.029 and 1.113, saturation rule 3.06 |
 | α_w = 20, α_g = 5, α_l = 2000 W/(m² K), against a second calculation (CoolProp 8.1.0, SciPy) in density and volume | 1.3537 both, all seven quantities within 2·10⁻⁶ |
 | Churchill against Colebrook, Re 4000 to 10⁸, ε/D 0 to 0.05 | −0.64 to +3.05 percent |
+| C++ against Rust, seven golden tables | 4·10⁻¹⁵ relative or better, pogo 7·10⁻¹² |
 | Pogo roots, ζ_N, critical thrust against NumPy's eigenvalues of the state equations | 10⁻⁹ or better, also for ζ_N and the root count of 40 random loops with 1 to 5 pieces |
 
 The heat transfer coefficients, the loss coefficients, C_b, M_b, the pump's gain, the resistances and the structural mode are **inputs without defaults**. No source at hand gives them for a vehicle like Starship; the values in the tests are invented to exercise the equations and are no estimates of any vehicle.

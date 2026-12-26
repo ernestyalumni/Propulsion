@@ -363,14 +363,28 @@ class PogoLoop
         std::log10(mode_.damping_ratio / needed);
     }
 
-    /// The smallest factor on the thrust per chamber pressure with which the
-    /// loop is neutral, empty if there is none.
-    /// \throws FeedSystemError<Field>::DidNotConverge.
+    /// The factor on the thrust per chamber pressure up to which the loop is
+    /// stable: empty if no boundary was found, zero if the loop is unstable
+    /// without any thrust. The roots are counted just below the factor, or at
+    /// the thrust as it is if there is none.
+    /// \throws FeedSystemError<Field>::FeedSystemUnstable, ::DidNotConverge.
     std::optional<Field> critical_thrust_factor() const
     {
-      std::optional<Field> smallest {};
+      if (feed_.right_half_plane_roots() != std::size_t {0})
+      {
+        throw typename FeedSystemError<Field>::FeedSystemUnstable {};
+      }
       const Polynomial<Field> without {
         structure(mode_.damping_ratio).plus(rest_)};
+      if (without.right_half_plane_roots() != std::size_t {0})
+      {
+        return static_cast<Field>(0);
+      }
+      if (!thrust_.degree())
+      {
+        return std::nullopt;
+      }
+      std::optional<Field> smallest {};
       for (const auto& [factor, frequency] : crossings(without, thrust_))
       {
         if (factor > static_cast<Field>(0) &&
@@ -378,6 +392,14 @@ class PogoLoop
         {
           smallest = factor;
         }
+      }
+      const Field below {smallest ?
+        *smallest * static_cast<Field>(1.0 - verification_margin) :
+        static_cast<Field>(1)};
+      if (without.plus(thrust_.scaled(below)).right_half_plane_roots() !=
+        std::size_t {0})
+      {
+        throw typename FeedSystemError<Field>::DidNotConverge {};
       }
       return smallest;
     }

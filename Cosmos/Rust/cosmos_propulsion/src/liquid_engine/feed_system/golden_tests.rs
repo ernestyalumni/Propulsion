@@ -480,7 +480,7 @@ fn pogo_loops_match_the_cpp_golden_vectors()
       neutral.map_or(f64::NAN, |found| found.angular_frequency),
       x[28], POGO_TOLERANCE, &context("neutral frequency"));
     check_relative(
-      loop_.critical_thrust_factor().unwrap().unwrap_or(f64::NAN),
+      loop_.critical_thrust_factor().ok().flatten().unwrap_or(f64::NAN),
       x[29], POGO_TOLERANCE, &context("critical thrust factor"));
     counts[roots / 2] += 1;
   }

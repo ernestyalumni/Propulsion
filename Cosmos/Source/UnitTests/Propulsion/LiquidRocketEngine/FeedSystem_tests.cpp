@@ -284,6 +284,17 @@ TEST(FeedSystemTests, CommonBulkheadSplitsTheEnvelope)
     1.0e-14);
 }
 
+/// A flat end gets wet all at once.
+TEST(FeedSystemTests, FlatEndsArePlates)
+{
+  const TankShape<double> can {1.5, 0.0, 4.0, 0.0};
+  const double plate {pi * 2.25};
+  EXPECT_EQ(can.wetted_wall_area(0.0), 0.0);
+  EXPECT_RELATIVE(can.wetted_wall_area(1.0), plate + 3.0 * pi, 1.0e-14);
+  EXPECT_RELATIVE(can.wetted_wall_area(4.0), 2.0 * plate + 12.0 * pi, 1.0e-14);
+  EXPECT_RELATIVE(can.free_surface_area(1.0e-9), plate, 1.0e-15);
+}
+
 TEST(FeedSystemTests, ImpossibleTanksAreRefused)
 {
   using Tank = TankShape<double>;
@@ -1079,6 +1090,9 @@ TEST(FeedSystemTests, ImpossiblePressurizationIsRefused)
     Error::InvalidArgument);
   EXPECT_THROW(stored_gas_volume(1.0e5, 1.0e5, 1.0e5, 1.0, 1.4),
     Error::InvalidArgument);
+  // Isothermal: Boyle and Mariotte, p dV = (p_0 - p_g) V_0.
+  EXPECT_RELATIVE(
+    stored_gas_volume(1.0e7, 1.0e6, 3.0e5, 2.0, 1.0), 6.0 / 90.0, 1.0e-14);
   EXPECT_THROW(stored_gas_volume(1.0e7, 1.0e5, 1.0e5, 1.0, 0.9),
     Error::InvalidArgument);
 }
@@ -1152,6 +1166,18 @@ TEST(FeedSystemTests, FrictionFollowsTheLawOfTheWall)
       (40.0 / 0.25 * 0.5 * 1000.0 * speed * speed)};
     EXPECT_NEAR(
       1.0 / std::sqrt(f), -2.0 * std::log10(height / (3.7 * 0.25)), 0.02);
+  }
+  // Between the regimes only the expression itself, (5.2), as it is printed.
+  for (const double reynolds : {1500.0, 2100.0, 2400.0, 3000.0, 6000.0})
+  {
+    const double a {std::pow(-2.457 * std::log(
+      std::pow(7.0 / reynolds, 0.9) + 0.27 * 1.0e-3), 16.0)};
+    const double b {std::pow(37530.0 / reynolds, 16.0)};
+    EXPECT_RELATIVE(
+      darcy_friction_factor(reynolds, 1.0e-3),
+      8.0 * std::pow(
+        std::pow(8.0 / reynolds, 12.0) + std::pow(a + b, -1.5), 1.0 / 12.0),
+      1.0e-13);
   }
   // A fitting takes its share of the dynamic pressure.
   const FeedLine<double> bare {0.25, 40.0, 1.0e-4, 0.0, 0.0};
@@ -2020,6 +2046,8 @@ TEST(FeedSystemTests, ImpossibleLoopsAreRefused)
   Case surging {invented_case()};
   surging.inlet.mass_flow_gain_factor = 2.0e-2;
   EXPECT_THROW(surging.loop().neutral_damping(), Error::FeedSystemUnstable);
+  EXPECT_THROW(
+    surging.loop().critical_thrust_factor(), Error::FeedSystemUnstable);
   Case creeping {invented_case()};
   creeping.mode.damping_ratio = 1.0;
   EXPECT_NO_THROW(creeping.loop().neutral_damping());

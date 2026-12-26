@@ -549,13 +549,25 @@ impl<T: RealField> PogoLoop<T>
       .natural_logarithm() / T::from_f64(10.0).natural_logarithm())
   }
 
-  /// The smallest factor on the thrust gain that puts the loop on the boundary
-  /// of stability; `None` if none does.
+  /// The factor on the thrust gain up to which the loop is stable: `None` if
+  /// no boundary was found, zero if the loop is unstable without any thrust.
+  /// An error if the feed system is unstable by itself.
+  ///
+  /// The roots are counted just below the factor, or at the thrust as it is
+  /// for `None`; `DidNotConverge` if a boundary was missed.
   pub fn critical_thrust_factor(&self)
     -> Result<Option<T>, FeedSystemError<T>>
   {
+    if self.feed.right_half_plane_roots() != Some(0)
+    {
+      return Err(FeedSystemError::FeedSystemUnstable);
+    }
     let fixed = self.uncoupled.plus(&self.liquid)
       .plus(&self.damping.scaled(self.mode.damping_ratio));
+    if fixed.right_half_plane_roots() != Some(0)
+    {
+      return Ok(Some(T::zero()));
+    }
     if self.thrust.degree().is_none()
     {
       return Ok(None);
@@ -568,6 +580,13 @@ impl<T: RealField> PogoLoop<T>
       {
         smallest = Some(factor);
       }
+    }
+    let below = smallest.map_or(
+      T::one(), |factor| factor * T::from_f64(1.0 - VERIFICATION_MARGIN));
+    let check = fixed.plus(&self.thrust.scaled(below));
+    if check.right_half_plane_roots() != Some(0)
+    {
+      return Err(FeedSystemError::DidNotConverge);
     }
     Ok(smallest)
   }
@@ -802,6 +821,10 @@ mod tests
     assert_eq!(surging.unstable_root_count(), Some(6));
     assert_eq!(
       surging.neutral_damping(), Err(FeedSystemError::FeedSystemUnstable));
+    // no thrust is small enough then
+    assert_eq!(
+      surging.critical_thrust_factor(),
+      Err(FeedSystemError::FeedSystemUnstable));
     // the same quasi-steady constants in a finely divided line
     let mut fine = case();
     fine.line.segments = 12;
