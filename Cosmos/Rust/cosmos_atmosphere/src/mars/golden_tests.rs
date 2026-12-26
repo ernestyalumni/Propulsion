@@ -54,7 +54,7 @@ fn assert_close(
   context: &str)
 {
   assert!((actual - expected).abs() <= tolerance * scale,
-    "{context}: rust {actual:e} and c++ {expected:e} differ by {:e} of {scale:e}",
+    "{context}: rust {actual:e}, c++ {expected:e}: {:e} of {scale:e}",
     (actual - expected).abs() / scale);
 }
 

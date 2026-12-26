@@ -224,7 +224,7 @@ const DENSITY_DEVIATIONS: [(f64, f64, f64, f64); 31] = [
 /// Altitude in km, and the greatest and the least density over Kennedy Space
 /// Center as departures in percent from the Patrick Reference Atmosphere of
 /// 1963, close to 3 standard deviations. NASA/TM-2008-215633, Table 3-14,
-/// p. 3-16.
+/// p. 3-16. The 4.5 printed at 20 km is a misprint for 7.5: section 8.3.
 const KENNEDY_DENSITY_EXTREMES: [(f64, f64, f64); 17] = [
   (0.0, 12.0, -3.6),
   (2.0, 6.1, -3.0),
@@ -233,7 +233,7 @@ const KENNEDY_DENSITY_EXTREMES: [(f64, f64, f64); 17] = [
   (8.0, 3.1, -4.0),
   (10.0, 3.0, -6.8),
   (15.0, 7.0, -9.7),
-  (20.0, 4.5, -6.1),
+  (20.0, 7.5, -6.1),
   (25.0, 5.9, -6.1),
   (30.0, 7.8, -7.3),
   (35.0, 10.3, -10.6),
@@ -741,7 +741,8 @@ impl<T: RealField> DensityDispersion<T>
   pub fn long_part(&self) -> T { self.long }
 
   /// u(z): a process of unit variance over altitude, at an altitude in m.
-  /// Constant beyond the first and the last knot.
+  /// Constant beyond the first and the last knot. Between two knots, 2.5 km
+  /// apart, it is smoother than the process on the knots.
   pub fn short_part(&self, altitude: T) -> T
   {
     let zero = T::zero();
@@ -749,7 +750,7 @@ impl<T: RealField> DensityDispersion<T>
     let last = T::from_f64(DISPERSION_INTERVALS as f64);
     let position = (altitude - T::from_f64(DISPERSION_BOTTOM))
       / T::from_f64(DISPERSION_SPACING);
-    if !(position > zero)
+    if position <= zero
     {
       return self.short[0];
     }
@@ -758,6 +759,7 @@ impl<T: RealField> DensityDispersion<T>
       return self.short[DISPERSION_INTERVALS];
     }
     let lower = position.floor();
+    // Not a number where the altitude is not one, and knot 0 then.
     let fraction = position - lower;
     let knot = lower.to_f64() as usize;
     let mean = (one - fraction) * self.short[knot]
@@ -1107,7 +1109,7 @@ mod tests
         assert_relative(mean, 1.0, 1.0e-13);
         for quotient in quotients
         {
-          assert!((quotient - 1.0).abs() < 0.045, "{degrees}: {quotient}");
+          assert!((quotient - 1.0).abs() < 0.036, "{degrees}: {quotient}");
         }
       }
     }
@@ -1607,6 +1609,7 @@ mod tests
     // A bad altitude gives a bad density, not a panic.
     let uncertainty = mars_density_uncertainty(MarsDensityBase::Season);
     assert!(dispersion.density_factor(&uncertainty, f64::NAN).is_nan());
+    assert!(dispersion.short_part(f64::NAN).is_nan());
   }
 
   /// Test 16.
@@ -1659,7 +1662,7 @@ mod tests
     let kennedy = kennedy_density_uncertainty::<f64>();
     let expected = [
       (0.0, 0.02500), (2.0, 0.01494), (4.0, 0.00959), (6.0, 0.00896),
-      (8.0, -0.01189), (10.0, -0.01666), (15.0, -0.02828), (20.0, -0.01783),
+      (8.0, -0.01189), (10.0, -0.01666), (15.0, -0.02828), (20.0, -0.02254),
       (25.0, -0.02004), (30.0, -0.02515), (35.0, -0.03501),
       (40.0, -0.04633), (50.0, -0.06509), (60.0, -0.07839),
       (70.0, -0.08348), (80.0, -0.06391), (90.0, 0.03817)];
@@ -1685,7 +1688,7 @@ mod tests
     {
       assert_eq!(MarsSeason::new(bad, 0.0), longitude, "{bad}");
     }
-    for bad in [-0.01, 2.01, f64::NAN, f64::INFINITY]
+    for bad in [-0.01, 2.0_f64.next_up(), f64::NAN, f64::INFINITY]
     {
       assert_eq!(MarsSeason::new(1.0, bad), dust, "{bad}");
     }
@@ -1700,7 +1703,9 @@ mod tests
     let deviation = Err(MarsError::DeviationOutOfRange);
     let altitudes = Err(MarsError::AltitudesNotIncreasing);
     assert!(new(&[0.0, 1.0], &[-0.1, 0.1], &[0.0, 0.1]).is_ok());
-    assert_eq!(new(&[0.0], &[5.0], &[0.1]), deviation);
+    assert!(new(&[0.0], &[-3.0], &[3.0]).is_ok());
+    assert_eq!(new(&[0.0], &[-3.001], &[0.1]), deviation);
+    assert_eq!(new(&[0.0], &[0.1], &[3.001]), deviation);
     assert_eq!(new(&[0.0], &[f64::NAN], &[0.1]), deviation);
     assert_eq!(new(&[0.0], &[0.1], &[-0.1]), deviation);
     assert_eq!(new(&[1.0, 0.0], &[0.1, 0.1], &[0.1, 0.1]), altitudes);

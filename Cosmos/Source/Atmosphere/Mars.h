@@ -233,6 +233,7 @@ inline constexpr DeviationRow density_deviations[] {
 /// Patrick Reference Atmosphere of 1963, three standard deviations. The sign is
 /// that of the anomaly that goes with dense air at the ground. Altitude above
 /// the sea. NASA/TM-2008-215633, Table 3-14 and pp. 3-17, 3-20; section 8.3.
+/// The 4.5 it prints at 20 km is a misprint for 7.5.
 struct KennedyDensityRow
 {
   double altitude;
@@ -249,7 +250,7 @@ inline constexpr KennedyDensityRow kennedy_densities[] {
   {8.0e3, 3.1, -4.0, -1.0},
   {10.0e3, 3.0, -6.8, -1.0},
   {15.0e3, 7.0, -9.7, -1.0},
-  {20.0e3, 4.5, -6.1, -1.0},
+  {20.0e3, 7.5, -6.1, -1.0},
   {25.0e3, 5.9, -6.1, -1.0},
   {30.0e3, 7.8, -7.3, -1.0},
   {35.0e3, 10.3, -10.6, -1.0},

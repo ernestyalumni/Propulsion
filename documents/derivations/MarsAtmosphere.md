@@ -37,7 +37,7 @@ as a factor.
 | **MTED** | NASA/TM-2001-210935, *Mars Transportation Environment Definition Document*, pp. 3-13, 3-20 to 3-22 (NTRS 20010046858) | what a dust storm does |
 | **EM88** | NASA TM 100470, *Environment of Mars, 1988*, Fig. 2-12 (NTRS 19890004816) | a model of a global storm |
 | **K20** | Karlgaard and others, InSight reconstruction, Fig. 7 (NTRS 20200003204) | design winds |
-| **G08** | NASA/TM-2008-215633, Table 3-14 and pp. 3-17, 3-20 (NTRS 20090022159) | scatter of density over Kennedy Space Center |
+| **G08** | NASA/TM-2008-215633, Tables 3-14, 3-15 and 3-18, pp. 3-16 to 3-22 (NTRS 20090022159) | scatter of density over Kennedy Space Center |
 
 The entry profiles of eight landers come from NASA's Planetary Data System. The
 four books on this machine have no atmosphere of Mars. Zipfel (pp. 265–266) and
@@ -340,7 +340,7 @@ f(Ls) = p_b(Ls) / 1076.5 Pa
 ```
 
 which has the mean 1.104, the least value 0.948 at Ls 150°, the greatest 1.237 at
-Ls 259°, and is 1 at Ls 115° and 183°. The reference is an atmosphere of northern
+Ls 259°, and is 1 at Ls 115° and 184°. The reference is an atmosphere of northern
 summer, when the Vikings came. The stations differ from their common mean by 0.4,
 1.3 and 1.4 % rms over the year.
 
@@ -372,9 +372,10 @@ by pixel to about 1 K):
 | during, K | 244.8 | 230.1 | 219.8 | 203.3 | 192.0 | 184.7 | 179.5 | 166.9 | 152.0 |
 | difference, K | 9.5 | 10.1 | 14.6 | 14.2 | 12.4 | 15.6 | 20.4 | 17.7 | 12.7 |
 
-The text beside it says about 10 K at 30 km and 20 K at 50 km. From 70 km the
-warming is taken to fall linearly to zero at the joint (estimate). It is zero
-there so that the table above the joint keeps its temperatures.
+The text beside it says about 10 K at 30 km and 20 K at 50 km. Above the node at
+67.92 km the warming is taken to fall along a straight line to zero at the joint,
+rounded to 1 K at the node between (estimate). It is zero there so that the table
+above the joint keeps its temperatures.
 
 **The column aloft.** Two columns with the same pressure at H_s and temperatures
 T and T' have, from `d ln p/dH = -kappa/T`,
@@ -466,7 +467,9 @@ w(k) = mean + k (mean - lower)/3    k <  0
 ```
 
 k = ±3 returns the bounds, k = 0 the mean, and a standard normal k a flight of a
-Monte Carlo run. **Assumption M2:** one k holds at all altitudes. The figure
+Monte Carlo run. The two components are turned into speed and direction at the
+rows, and the wind table is linear in those two between rows, not in the
+components. **Assumption M2:** one k holds at all altitudes. The figure
 gives the bounds at each altitude and not how altitudes go together, and a whole
 profile at its bound loads a vehicle more than one that comes back.
 
@@ -507,6 +510,9 @@ var x(z) = l² + s²
 cov(x(z1), x(z2)) = l(z1) l(z2) + s(z1) s(z2) exp(-|z1 - z2|/Lz)
 ```
 
+This is the process that is meant. The code holds it on knots. There the
+covariance is exact, and between knots it is a little higher, as computed below.
+
 Temperature, speed of sound and viscosity stay, and the mean free path is divided
 by exp(x).
 
@@ -542,6 +548,13 @@ The variance of the bracket is `(1-theta)² + theta² + 2 theta (1-theta) a`, wh
 is the number under the root. So u has unit variance at every altitude and is
 continuous; plain interpolation would lose 13 % of the variance halfway. An
 integrator meets a function that is smooth between knots.
+
+The price is the correlation of two altitudes that are not both knots. With the
+weights w of the formula above it is `sum_ij w_i(z1) w_j(z2) a^|i-j|`, which is
+never below `exp(-|dz|/Lz)`. The excess is at most 0.137, for altitudes 2.2 km
+apart, at most 0.10 beyond 5 km, 0.065 beyond 8 km and 0.021 beyond
+16 km. So u is smoother than the Markov process within a step: a vehicle that
+crosses 2.5 km sees a straight ramp and no finer structure.
 
 The knots lie at `z = -10 000 m + 2 500 m k`, k = 0 to 64, that is to 150 km.
 Beyond both ends u keeps its end value. a = 0.7316156.
@@ -627,8 +640,19 @@ close to three standard deviations. Then
 | 8 | 3.1 | −4.0 | −0.0119 | | 60 | 19.4 | −25.4 | −0.0784 |
 | 10 | 3.0 | −6.8 | −0.0167 | | 70 | 23.6 | −25.1 | −0.0835 |
 | 15 | 7.0 | −9.7 | −0.0283 | | 80 | 19.0 | −18.9 | −0.0639 |
-| 20 | 4.5 | −6.1 | −0.0178 | | 90 | 10.9 | −11.8 | +0.0382 |
+| 20 | 7.5* | −6.1 | −0.0225 | | 90 | 10.9 | −11.8 | +0.0382 |
 | 25 | 5.9 | −6.1 | −0.0200 | | | | | |
+
+\* The source prints 4.5, a misprint. Its own columns show it: the greatest density
+beside that number is 0.1002 kg/m³, and the density of the reference atmosphere
+is 0.09317 kg/m³, once from the least density with its −6.1 % (0.0932) and once
+from the hot and the cold profile of Table 3-18, each with its own departure from
+that atmosphere. The quotient is 1.075. The 16 other rows were put to the same
+test, and one fails. At 2 km the reference is 0.9789 kg/m³, so the printed
+densities 1.047 and 0.9947 are +7.0 % and +1.6 % and not +6.1 % and −3.0 %. The
+least one must be wrong: it is above the 0.9476 of the hot day of Table 3-18.
+Which of the two greatest ones is right cannot be told. The percentages are kept,
+because Table 3-15 supports them; with +7.0 % l would be 0.0164.
 
 **The sign.** Air that is dense at the ground is cold, falls off faster with
 altitude, and is thin aloft. G08 p. 3-17 says so: large positive deviations at
@@ -637,6 +661,26 @@ levels of least change at 8 and 86 km. So l changes sign there, and one number n
 moves a whole profile between a cold and a hot day. The deviation passes through
 zero between 6 and 8 km and between 80 and 90 km, where the source has 1 and 4 to
 6 %.
+
+**The same source, three more times.** None of this went into the table.
+
+- *The densities themselves.* `ln(greatest/least)/6` from the columns in kg/m³
+  equals |l| to 1.5e-4 in every row but the misprinted one at 2 km.
+- *Table 3-15*, the coefficient of variation of density over the year, to 44 km:
+
+  | z, km | 0 | 2 | 4 | 6 | 8 | 10 | 15 | 20 | 25 | 30 | 35 | 40 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | Table 3-15, % | 1.80 | 1.50 | 0.97 | 0.74 | 0.90 | 1.63 | 2.78 | 2.27 | 2.00 | 2.52 | 3.48 | 4.55 |
+  | 100 abs(l) | 2.50 | 1.49 | 0.96 | 0.90 | 1.19 | 1.67 | 2.83 | 2.25 | 2.00 | 2.52 | 3.50 | 4.63 |
+
+  They agree to 3 % except at 0, 6 and 8 km, where the extremes are not
+  symmetric and |l| is 39, 21 and 32 % too great. At 20 km the misprint would
+  have been 21 % too small.
+- *Table 3-18*, a cold and a hot day from the ground to 90 km, each in
+  hydrostatic balance. `ln(cold/hot)/6` is positive at the ground, changes sign
+  between 6 and 8 km and again between 86 and 88 km, and is negative between.
+  That is the sign of l, and the two differ by 0.015 at most. They need not be
+  equal: l is the envelope of all days and not the difference of two.
 
 The table has no short part, since the source gives no correlation over altitude.
 Above 30 km the source calls its data somewhat speculative. The departures are
@@ -721,6 +765,8 @@ times less than at sea level. Pressure scale height `R T/(M g0)` 11.0 km against
 | COSPAR table | its densities balance its temperatures only with 3.728 m/s² | section 3.3 |
 | MTED Fig. 3-16 | all densities a factor of 1.27 too great for the temperatures of Fig. 3-15 at constant surface pressure | section 5.2 |
 | NASA Glenn's pages | the present page has 0.669 kPa above 7 km, the older one 0.699 | only 0.699 is continuous at 7 km |
+| G08 Table 3-14, Kennedy, 20 km | greatest departure 4.5 %, should be 7.5 | section 8.3 |
+| G08 Table 3-14, Kennedy, 2 km | the densities do not fit the percentages, 0.9947 kg/m³ least of all | open; the percentages are used, section 8.3 |
 | InSight's label in the archive | reference radius 3996.19 km | surely 3396.19; the radial distance does not depend on it |
 
 ## 11. Tests that follow from the mathematics
@@ -752,15 +798,26 @@ times less than at sea level. Pressure scale height `R T/(M g0)` 11.0 km against
     the viscosity at 139 K by Chapman and Enskog.
 14. The wind returns its mean and both bounds at every altitude of the table, and
     is linear in k on each side.
-15. Over many flights ln of the density factor has the mean 0, the variance
-    l² + s² and the covariance of section 8.1, on knots, between them, and for
-    both planets.
+15. Over many flights ln of the density factor has the mean 0 and the variance
+    l² + s². Its covariance is that of section 8.1: without a sample, from the
+    weights of the knots, 1 at one altitude, `a^m` on knots, and at most 0.137
+    above the exponential between them.
 16. A dispersed state obeys the gas law with the same T, a and mu.
 17. The density over Kennedy: cold air is dense below 7 km and thin at 15 to 80
-    km.
+    km. The deviations agree with the three other tables of section 8.3.
 18. The table of section 9.3.
 19. Degrees instead of radians, D outside [0, 2], negative and non-finite numbers
-    are refused.
+    are refused. An altitude that is not a number gives a result that is not one.
+20. The pressure at any altitude is the weight of the whole column above it, by
+    Simpson's rule on the density alone, to 1e-4.
+21. The density scale heights that COSPAR prints beside its densities, at 10 to 90
+    km, to 1.5 %. No fit used them.
+22. The nodes of section 4.2 from the model of section 4.1, integrated again: 0.05
+    K, 0.005 g/mol, 6e-5 of density.
+23. The Viking harmonics of section 5.1 against the published series in time,
+    carried over by Kepler's equation and not by a fit: 0.15 %.
+24. The two Viking entries: every density from the ground to 100 km lies within
+    1.5 of the standard deviations of section 8.2 of the column of its season.
 
 ## 12. What is not modelled
 
@@ -824,7 +881,8 @@ double precision. z_a is above the areoid; the functions take z_a − 190 m.
 | Ls 259°, D = 1 | 30 000 | 185.7900796 | 39.26422996 | 1.105350082e-3 |
 | Ls 259°, D = 1 | 100 000 | 139 | 9.71153319e-3 | 3.654250225e-7 |
 
-The two rows above 100 km were not in the separate script's comparison.
+The two rows above 100 km were added later and are confirmed by a second script,
+written from this note.
 
 One dispersion, from the stream of seed 0x0123456789ABCDEF, trajectory 7, channel
 3, with the deviations E of section 8.2. Here z is above the level ellipsoid, as
@@ -839,3 +897,8 @@ the description in `WindAndFlightCondition.md`. n = 0.4944544266451398.
 | 61 234.5 | 1.359665218257761 | 0.27758355310658545 |
 | 100 000 | −0.7224996010934319 | 0.046853161469880444 |
 | 160 000 | 1.9404103141044589 | 1.2851669458928578 |
+
+The C++ twin was written from this note and returns these numbers. Beyond them,
+`Cosmos/Rust/golden/mars_*.tsv` compares the two languages at 1419 points: a
+relative 2e-15 is allowed where one elementary function enters and 3e-14 where an
+exponential does; the greatest difference seen is 3.1e-15.
