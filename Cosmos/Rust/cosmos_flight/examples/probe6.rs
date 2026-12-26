@@ -2,7 +2,6 @@ use cosmos_flight::scenarios::ship_entry::*;
 use cosmos_flight::simulation::*;
 use cosmos_flight::guidance::descent::landing_site::relative_state;
 use cosmos_flight::guidance::descent::belly_flop::glide_fall_miss;
-use cosmos_numerical::linear_algebra::fixed_size::norm;
 use cosmos_flight::guidance::attitude_reference::closest_perpendicular;
 struct R<'a>{ m:&'a ShipEntryMission<f64,9>, k:usize, last:f64, every:f64, ig:f64,d:[f64;3] }
 impl FlightRecorder<f64,9> for R<'_> { fn record(&mut self, s:&FlightSample<f64,9>) {
@@ -21,6 +20,12 @@ impl FlightRecorder<f64,9> for R<'_> { fn record(&mut self, s:&FlightSample<f64,
   use cosmos_numerical::linear_algebra::fixed_size::*;
   let e=hamilton_product(&conjugate(&n.quaternion),q); let sg=if e[0]<0.0{-2.0}else{2.0}; let e=[1,2,3].map(|i|(sg*e[i]).to_degrees().round());
   let up=r.up; let tosite=closest_perpendicular(&up,&scale(&r.position,-1.0)); let side=cross(&up,&tosite);
+  if norm(&s.thrust)==0.0 && s.navigation.mach<2.5 {
+   let nose=matrix_vector_product(&rotation_matrix(&n.quaternion),&[1.0,0.0,0.0]); let cn=matrix_vector_product(&rot,&[1.0,0.0,0.0]);
+   let mv=glide_fall_miss(&self.m.burn,&self.m.glide.body_at(n.mach),&self.m.environment.planet,&self.m.environment.atmosphere,&self.m.site,n); let b=self.m.glide.body_at(n.mach);
+   let h=|x:&[f64;3]| dot(x,&side).atan2(dot(x,&tosite)).to_degrees();
+   let vt=dot(&r.velocity,&tosite); let vs=dot(&r.velocity,&side);
+   println!("G t{:7.1} h{:6.0} hz{:6.0} vt{:6.1} vs{:6.1} vz{:6.1} M{:4.2} a{:5.1}/{:5.1} b{:5.1} hdg{:6.1}/{:6.1} err{:4.0}{:4.0}{:4.0} missT{:6.0} missS{:6.0} f{:?} tilt[{:.2} {:.2} {:.2}]",n.time,r.height,dot(&scale(&r.position,-1.0),&tosite),vt,vs,dot(&r.velocity,&up),n.mach,s.aerodynamic_angles.angle_of_attack.to_degrees(),v[2].atan2(v[0]).to_degrees(),s.aerodynamic_angles.sideslip.to_degrees(),h(&nose),h(&cn),e[0],e[1],e[2],dot(&mv,&tosite),dot(&mv,&side),d,b.least_tilt,b.reference_tilt,b.greatest_tilt); return; }
   let nose=matrix_vector_product(&rotation_matrix(&n.quaternion),&[1.0,0.0,0.0]);
   let cn=matrix_vector_product(&rot,&[1.0,0.0,0.0]);
   // tilt from the vertical in the plane of the first heading, positive away from the site approach
@@ -44,7 +49,10 @@ fn main(){
  for a in &args[1..] { if let Some(x)=a.strip_prefix("E:"){ for kv in x.split(','){let (k,v)=kv.split_once('=').unwrap(); set(&mut c.design,k,v.parse().unwrap());}}}
  let m=ShipEntryMission::starship(&c).unwrap();
  let mut f=m.start;
+ const Z:usize=std::mem::size_of::<ShipEntryFlight<f64,9>>(); let tag:String=args.iter().filter(|a|a.starts_with("E:")).map(|a|a.replace(":","_")).collect(); let cache=format!("/private/tmp/claude-501/s/521050664519/scratchpad/oracle/ship_entry/glide{tag}.bin"); let cache=cache.as_str();
+ if let (Ok(b),true)=(std::fs::read(cache),true) { let b:[u8;Z]=b.try_into().unwrap(); f=unsafe{std::mem::transmute(b)}; } else {
  while f.phase.index()<2 { let s=fly_ship_entry(&m,&FlightDispersions::none(),&mut f,&mut NoRecorder,50); if s!=ShipEntryStatus::Paused {println!("{s:?}");return} }
+ let b:[u8;Z]=unsafe{std::mem::transmute(f)}; std::fs::write(cache,b).unwrap(); }
  std::thread::scope(|sc| { for a in &args[1..] { if a.starts_with("E:"){continue} sc.spawn(move || {
   let mut c2=c; if a!="-" {for kv in a.split(','){let (k,v)=kv.split_once('=').unwrap(); set(&mut c2.design,k,v.parse().unwrap());}}
   let m2=match ShipEntryMission::starship(&c2){Ok(m)=>m,Err(e)=>{println!("{a}: {e:?}");return}};

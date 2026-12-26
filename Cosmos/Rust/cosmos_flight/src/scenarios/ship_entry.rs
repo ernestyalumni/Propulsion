@@ -9,7 +9,7 @@
 //!    Its flaps cannot hold it level against the suction on its nose, so it
 //!    glides toward the site.
 //! 4. *Landing*: three sea-level engines on header-tank propellant turn the
-//!    ship and brake it, one engine sets it down.
+//!    ship and brake it, two of them set it down.
 //!
 //! A scenario adds no physics. The laws are those of `guidance::descent`, the
 //! vehicle is that of `starship`, and `fly_phase` flies them. What is new here
@@ -1273,7 +1273,7 @@ impl ShipEntryDesign<f64>
       emissivity: 0.85,
       limit_time: 20.0,
       update_period: 20.0,
-      final_range: 22.0e3,
+      final_range: 28.0e3,
       flap_dynamic_pressure: 200.0,
       // ASSUMPTION: no thrust of the ship's jets is public.
       jet_torque: [3.0e4, 3.0e5, 3.0e5],
@@ -1289,24 +1289,24 @@ impl ShipEntryDesign<f64>
       glide_least_angle: degrees(60.0),
       glide_flap_margin: degrees(15.0),
       glide_reference_tilt: 0.46,
-      glide_response_time: 6.0,
+      glide_response_time: 15.0,
       glide_heading_threshold: 0.02,
-      second_engine_count: 1,
-      switch_speed: 15.0,
+      second_engine_count: 2,
+      switch_speed: 30.0,
       first_throttle: 0.6,
-      second_throttle: 0.75,
-      turn_time: 6.0,
-      turn_throttle: 0.6,
-      touchdown_speed: 1.5,
-      ignition_margin: 50.0,
-      landing_tilt: 0.7,
-      touchdown_tilt: 0.03,
-      tilt_rate: 0.2,
-      least_time_to_go: 1.0,
+      second_throttle: 0.6,
+      turn_time: 8.0,
+      turn_throttle: 0.45,
+      touchdown_speed: 1.0,
+      ignition_margin: 150.0,
+      landing_tilt: 0.9,
+      touchdown_tilt: 0.0,
+      tilt_rate: 0.065,
+      least_time_to_go: 3.0,
       alignment_angle: 0.3,
       landing_gains: ControlData::ship_at_landing(),
-      landing_rate: 0.6,
-      landing_acceleration: 0.25,
+      landing_rate: 0.5,
+      landing_acceleration: 0.8,
       control_period: 0.02,
       aerodynamic_steps: 2,
       landing_steps: 3,
@@ -1568,7 +1568,12 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       slowest.greatest_tilt, design.glide_response_time,
       design.glide_heading_threshold)?;
 
-    // The burn: three sea-level engines, then one, on the header tanks.
+    // The burn: three sea-level engines, then fewer, on the header tanks.
+    if !(1..=data.ship.sea_level_engines.len())
+      .contains(&design.second_engine_count)
+    {
+      return Err(ShipEntryError::OutOfRange("second_engine_count"));
+    }
     let engine_set = |count: usize| core::array::from_fn(|i| i < count);
     let first_engines: [bool; ENGINE_CAPACITY] =
       engine_set(data.ship.sea_level_engines.len());

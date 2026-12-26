@@ -714,6 +714,50 @@ drifts with a wind from the side.
 At zero airspeed the law still works: `φ = 0`, the term of the wind is left out, and the shield
 goes down.
 
+### 6.5 A body whose force leans, and that cannot fall straight
+
+Sections 6.1 to 6.4 take the force of the air normal to the axis. On a ship with a tapered nose
+the potential flow sucks the nose forward, and the force leans from the normal toward the nose by
+an angle `ε`. With `D` and `L` along and across the wind and `α` the angle of attack,
+
+```text
+arctan(L/D) = 90° − α + ε = δ .                                             (6.10)
+```
+
+`δ` is again the tilt of the *force* against the wind, and (6.4), (6.4b) hold with it, because
+they only speak of the force. The axis lies behind the force by `ε`: the nose is lowered by
+`θ' = δ − φ − ε` instead of `δ − φ`. The surfaces hold `α` only up to some greatest value; with
+(6.10) that is a *least* `δ`. When it is above zero, no attitude gives a fall straight down, and
+the law of 6.4 stays at its limit and flies past the site.
+
+**The reference is a glide.** Choose a tilt `δ_r` inside the range `[δ_min, δ_max]` and let `t̂`
+be the horizontal direction from the vehicle to the site. The law then asks for
+
+```text
+u_d = w tan δ_r t̂ + M/(4τ_c), no longer than w tan δ_max                    (6.11)
+M   = −(ρ⃗ + Δ_r + h_s tan δ_r t̂)_h                                          (6.12)
+```
+
+`Δ_r` is the displacement predicted by section 7 for the present state with the horizontal speed
+`w tan δ_r t̂` in place of the one the vehicle has, and `h_s ≥ 0` is the height at which that burn
+would stop: it is left to glide through, at `tan δ_r` metres per metre (section 6.3). With
+`δ_r = 0` both are (6.6) and (6.9). The offset `X = −M` obeys the same double pole as in 6.4 as long
+as the tilt stays inside its range.
+
+**Heading.** The two signs of (6.4b) need a force to both sides. With `δ_min > 0` only one is
+left, so the part of the demand along `t̂` is raised to what the body cannot avoid,
+
+```text
+B = A + (g/w)V_h;   B ← B + [max(B·t̂, g tan δ_min) − B·t̂] t̂,   ĥ_c = B/|B| .    (6.13)
+```
+
+The vehicle turns toward a sideways demand and never around. Where the vehicle is over the site,
+`t̂` does not exist and its own heading is taken; a flight that gets there early has failed to
+use up its height, and `t̂` turns around under it.
+
+Limits: `δ_min > 0` means the ground speed cannot go below `w tan δ_min`; an overshoot larger
+than `(tan δ_r − tan δ_min) h` over the remaining height `h` cannot be removed.
+
 ## 7. The landing burn: the last moment to light the engines
 
 ### 7.1 What is predicted
