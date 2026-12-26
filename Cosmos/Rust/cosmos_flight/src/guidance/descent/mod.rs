@@ -28,7 +28,11 @@ pub mod landing_site;
 pub mod lift_and_drag;
 
 #[cfg(test)]
+mod entry_flight_tests;
+#[cfg(test)]
 mod flight_tests;
+#[cfg(test)]
+mod precision_tests;
 #[cfg(test)]
 mod test_flight;
 

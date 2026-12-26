@@ -24,6 +24,9 @@ pub const PREDICTION_STEPS: usize = 200;
 pub const SPEED_STEPS: usize = 120;
 /// s, the longest step, taken where the air is too thin to slow the vehicle.
 pub const LONGEST_STEP: f64 = 10.0;
+/// m, the greatest change of altitude in a step: a fraction of the height in
+/// which the density changes by a factor of e. It counts in steep entries.
+pub const GREATEST_CLIMB: f64 = 2000.0;
 
 /// The vehicle as the prediction needs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -260,7 +263,8 @@ pub(super) fn predict_entry_refined<T: RealField, const N: usize>(
   }
 
   let parts = T::from_f64(refinement as f64);
-  let longest = T::from_f64(LONGEST_STEP) / parts;
+  let longest_step = T::from_f64(LONGEST_STEP) / parts;
+  let greatest_climb = T::from_f64(GREATEST_CLIMB) / parts;
   let relative_loss = (now.air_speed / bounds.end_speed).natural_logarithm()
     / (T::from_f64(SPEED_STEPS as f64) * parts);
   for _ in 0..PREDICTION_STEPS * refinement
@@ -273,6 +277,12 @@ pub(super) fn predict_entry_refined<T: RealField, const N: usize>(
     prediction.peak_dynamic_pressure =
       prediction.peak_dynamic_pressure.maximum(now.dynamic_pressure);
 
+    // Equation (5.1).
+    let place = position_of(&state);
+    let climb =
+      (dot(&place, &velocity_of(&state)) / norm(&place)).absolute_value();
+    let longest = if climb * longest_step > greatest_climb
+      { greatest_climb / climb } else { longest_step };
     let loss = relative_loss * now.air_speed;
     let step = if now.drag * longest > loss { loss / now.drag } else { longest };
     let next = runge_kutta_4_step_state(&derivative, zero, &state, step);
@@ -329,4 +339,328 @@ pub fn planet_relative_energy<T: RealField>(
   let relative = subtract(velocity, &carried);
   (norm_squared(&relative) - norm_squared(&carried)) / T::from_f64(2.0)
     - gravitational_potential(planet, position)
+}
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+  use crate::guidance::descent::entry_corridor::{
+    equilibrium_glide_density, EquilibriumGlide};
+  use crate::guidance::descent::test_flight::{isothermal, World};
+
+  /// kg^(1/2)/m, close to that of air.
+  const HEATING: f64 = 1.75e-4;
+
+  fn vehicle(lift: f64, drag: f64) -> EntryVehicle<f64, 2>
+  {
+    EntryVehicle::new(
+      LiftAndDrag::new(&[1.0, 30.0], &[lift, lift], &[drag, drag]).unwrap(),
+      4.5, HEATING).unwrap()
+  }
+
+  /// An inertial position and velocity: altitude in m, speed relative to the
+  /// planet in m/s and its angle above the horizontal in degrees, flying east
+  /// and north by equal parts from latitude 0.2, longitude 0.
+  fn start(
+    planet: &Planet<f64>, altitude: f64, speed: f64,
+    degrees: f64) -> (Vector3<f64>, Vector3<f64>)
+  {
+    let (sine, cosine) = 0.2_f64.sin_cos();
+    let up = [cosine, 0.0, sine];
+    let north = [-sine, 0.0, cosine];
+    let position = scale(&up, planet.equatorial_radius + altitude);
+    let (climb, level) = degrees.to_radians().sin_cos();
+    let along = 0.5_f64.sqrt() * level * speed;
+    let mut velocity = scale(&up, climb * speed);
+    velocity = add_scaled(&velocity, along, &north);
+    velocity = add_scaled(&velocity, along, &[0.0, 1.0, 0.0]);
+    let carried = surface_frame_velocity(planet, &position);
+    (position, add_scaled(&velocity, 1.0, &carried))
+  }
+
+  /// m, over the ground of a planet at rest.
+  fn ground(from: &Vector3<f64>, to: &Vector3<f64>, radius: f64) -> f64
+  {
+    radius * norm(&cross(from, to)).atan2(dot(from, to))
+  }
+
+  #[test]
+  fn only_drag_changes_the_energy()
+  {
+    // With J2, rotation and a lift turned to the side, equation (3.3).
+    for world in [World::earth(), World::mars()]
+    {
+      let vehicle = vehicle(1.5e-3, 3.8e-3);
+      let planet = &world.planet;
+      let (position, velocity) = start(planet, 7.0e4, 4500.0, -3.0);
+      let fly = |_time: f64, y: &[f64; 7]| {
+        let motion = entry_motion(
+          planet, &world.atmosphere, &vehicle, &position_of(y),
+          &velocity_of(y), 0.6, -0.8);
+        let a = motion.acceleration;
+        [y[3], y[4], y[5], a[0], a[1], a[2], motion.drag * motion.air_speed]
+      };
+      let (r, v) = (position, velocity);
+      let mut y = [r[0], r[1], r[2], v[0], v[1], v[2], 0.0];
+      let before = planet_relative_energy(planet, &position, &velocity);
+      for _ in 0..1000
+      {
+        y = runge_kutta_4_step_state(&fly, 0.0, &y, 0.1);
+      }
+      let after =
+        planet_relative_energy(planet, &position_of(&y), &velocity_of(&y));
+      assert!(y[6] > 1.0e5);
+      assert!((before - after - y[6]).abs() < 1e-8 * y[6],
+        "{} {}", before - after, y[6]);
+    }
+  }
+
+  #[test]
+  fn a_glide_covers_the_range_of_the_closed_form()
+  {
+    // A sphere at rest under isothermal air: H = R T / (M g) = 6.6 km.
+    let (radius, gravity) = (6.371e6, 9.81);
+    let planet = Planet::new(
+      gravity * radius * radius, radius, 0.0, 0.0, 0.0, gravity).unwrap();
+    let air = isothermal(225.0, 0.029, 1.4, gravity, radius, 1.0e5);
+    let scale_height: f64 = 8.314462618 * 225.0 / (0.029 * gravity);
+    for (lift, drag) in [(8.0e-3, 4.0e-3), (4.0e-3, 4.0e-3)]
+    {
+      let vehicle = vehicle(lift, drag);
+      // The closed form flies at one height: 60 km, in the middle.
+      let middle = radius + 6.0e4;
+      let glide = EquilibriumGlide {
+        radius: middle, gravity: gravity * (radius / middle).powi(2),
+        vertical_lift: lift, drag };
+      let circular = glide.circular_speed();
+      let (first, last) = (0.9 * circular, 0.5 * circular);
+      let density = equilibrium_glide_density(first, radius, gravity, lift);
+      let surface: f64 = 1.0e5 * 0.029 / (8.314462618 * 225.0);
+      let level = scale_height * (surface / density).ln();
+      let altitude = radius * level / (radius - level);
+      let angle: f64 = glide.flight_path_angle(first, scale_height);
+      let (position, velocity) =
+        start(&planet, altitude, first, angle.to_degrees());
+      let bounds = EntryBounds::new(last, 0.0, 2.0e5).unwrap();
+      let found = predict_entry(
+        &planet, &air, &vehicle, &bounds, &position, &velocity, 1.0);
+      assert_eq!(found.end, EntryEnd::SpeedReached);
+      let range = ground(&position, &found.position, middle);
+      // It leaves the slope of the path out, which is worth a percent or two.
+      let load = glide.heat_load(first, last, HEATING, 4.5);
+      for (a, b) in [(range, glide.range(first, last)),
+        (found.duration, glide.duration(first, last)), (found.heat_load, load)]
+      {
+        assert!((a / b - 1.0).abs() < 0.03, "{a} {b}");
+      }
+    }
+  }
+
+  #[test]
+  fn a_steep_fall_slows_down_as_allen_and_eggers_say()
+  {
+    // Without lift, almost without gravity, over a large planet: straight.
+    let (radius, gravity) = (1.0e9, 9.81);
+    let planet =
+      Planet::new(1.0e6, radius, 0.0, 0.0, 0.0, 1.0e-9).unwrap();
+    let air = isothermal(225.0, 0.029, 1.4, gravity, radius, 1.0e5);
+    let scale_height: f64 = 8.314462618 * 225.0 / (0.029 * gravity);
+    let drag = 2.0e-3;
+    let (position, velocity) = start(&planet, 9.0e4, 7000.0, -40.0);
+    let bounds = EntryBounds::new(1500.0, 0.0, 2.0e5).unwrap();
+    let found = predict_entry(
+      &planet, &air, &vehicle(0.0, drag), &bounds, &position, &velocity, 1.0);
+    assert_eq!(found.end, EntryEnd::SpeedReached);
+    let surface: f64 = 1.0e5 * 0.029 / (8.314462618 * 225.0);
+    let density = |altitude: f64| surface * (-altitude / scale_height).exp();
+    let sine = 40.0_f64.to_radians().sin();
+    let passed = density(norm(&found.position) - radius) - density(9.0e4);
+    let expected =
+      7000.0 * (-passed * scale_height * drag / (2.0 * sine)).exp();
+    assert!((expected / 1500.0 - 1.0).abs() < 5e-4, "{expected}");
+    // The greatest deceleration: V^2 sin / (2 e H), whatever the vehicle.
+    let greatest = 7000.0_f64.powi(2) * sine
+      / (2.0 * core::f64::consts::E * scale_height * 9.80665);
+    assert!((found.peak_load_factor / greatest - 1.0).abs() < 2e-3);
+    let speed = 7000.0 * (-0.5_f64).exp();
+    let at_peak = sine / (scale_height * drag);
+    let pressure = 0.5 * at_peak * speed * speed;
+    assert!((found.peak_dynamic_pressure / pressure - 1.0).abs() < 2e-3);
+  }
+
+  /// Two entries: from low orbit at Earth, and at Mars from a path that is
+  /// slower and faster than circular speed there.
+  fn entries() -> [(World, [f64; 3], EntryBounds<f64>); 3]
+  {
+    let bounds = |speed| EntryBounds::new(speed, 1000.0, 1.3e5).unwrap();
+    [
+      (World::earth(), [1.2e5, 7500.0, -1.4], bounds(700.0)),
+      (World::mars(), [1.1e5, 4700.0, -10.8], bounds(700.0)),
+      (World::mars(), [1.1e5, 7400.0, -12.0], bounds(700.0)),
+    ]
+  }
+
+  #[test]
+  fn the_range_grows_with_the_upward_part_of_the_lift()
+  {
+    let vehicle = vehicle(1.52e-3, 3.8e-3);
+    let mut skipped = 0;
+    let mut short = 0;
+    for (world, [altitude, speed, degrees], bounds) in entries()
+    {
+      let (position, velocity) =
+        start(&world.planet, altitude, speed, degrees);
+      let mut before = 0.0;
+      let mut gone = false;
+      let mut flights = 0;
+      for i in 0..=40
+      {
+        let fraction = -1.0 + 0.05 * i as f64;
+        let found = predict_entry(
+          &world.planet, &world.atmosphere, &vehicle, &bounds, &position,
+          &velocity, fraction);
+        if matches!(found.end, EntryEnd::SkippedOut | EntryEnd::StepsUsedUp)
+        {
+          skipped += 1;
+          gone = true;
+          continue;
+        }
+        // Once a flight leaves the atmosphere, all with more lift do.
+        assert!(!gone, "{speed} {fraction}");
+        short += usize::from(found.end == EntryEnd::FellShort);
+        flights += 1;
+        let range = ground(&position, &found.position, 1.0);
+        assert!(range > before, "{speed} {fraction} {range} {before}");
+        before = range;
+      }
+      assert!(flights > 10);
+    }
+    assert!(skipped > 5 && short > 0, "{skipped} {short}");
+  }
+
+  #[test]
+  fn the_steps_are_fine_enough()
+  {
+    // Against steps an eighth as long: 100 m of range and one percent of the
+    // peaks and the heat.
+    let vehicle = vehicle(1.52e-3, 3.8e-3);
+    for (world, [altitude, speed, degrees], bounds) in
+      entries().into_iter().take(2)
+    {
+      let (position, velocity) =
+        start(&world.planet, altitude, speed, degrees);
+      for fraction in [0.2, 0.5, 0.8]
+      {
+        let predict = |refinement: usize| predict_entry_refined(
+          &world.planet, &world.atmosphere, &vehicle, &bounds, &position,
+          &velocity, fraction, refinement);
+        let (coarse, fine) = (predict(1), predict(8));
+        assert_eq!(coarse.end, EntryEnd::SpeedReached);
+        let apart = norm(&subtract(&coarse.position, &fine.position));
+        assert!(apart < 100.0, "{speed} {fraction} {apart}");
+        for (a, b) in [
+          (coarse.duration, fine.duration), (coarse.heat_load, fine.heat_load),
+          (coarse.peak_heat_flux, fine.peak_heat_flux),
+          (coarse.peak_dynamic_pressure, fine.peak_dynamic_pressure),
+          (coarse.peak_load_factor, fine.peak_load_factor)]
+        {
+          assert!((a / b - 1.0).abs() < 0.01, "{speed} {fraction} {a} {b}");
+        }
+      }
+    }
+  }
+
+  #[test]
+  fn a_flight_ends_at_the_first_bound_it_meets()
+  {
+    let world = World::earth();
+    let vehicle = vehicle(1.52e-3, 3.8e-3);
+    let predict = |state: [f64; 3], floor: f64, fraction: f64| {
+      let (position, velocity) =
+        start(&world.planet, state[0], state[1], state[2]);
+      predict_entry(
+        &world.planet, &world.atmosphere, &vehicle,
+        &EntryBounds::new(700.0, floor, 1.3e5).unwrap(), &position, &velocity,
+        fraction)
+    };
+    let altitude = |found: &EntryPrediction<f64>|
+      geodetic_position(&world.planet, &found.position).altitude;
+    let speed = |found: &EntryPrediction<f64>| norm(&subtract(
+      &found.velocity,
+      &surface_frame_velocity(&world.planet, &found.position)));
+
+    // At its end speed already.
+    let found = predict([3.0e4, 600.0, -5.0], 0.0, 0.5);
+    assert_eq!(found.end, EntryEnd::SpeedReached);
+    assert_eq!((found.duration, found.heat_load), (0.0, 0.0));
+    // The end speed, to the accuracy of the interpolation.
+    let found = predict([1.2e5, 7500.0, -1.4], 0.0, 0.5);
+    assert_eq!(found.end, EntryEnd::SpeedReached);
+    assert!((speed(&found) - 700.0).abs() < 0.5);
+    // The floor on the way.
+    let found = predict([1.2e5, 7500.0, -1.4], 5.0e4, 0.5);
+    assert_eq!(found.end, EntryEnd::FellShort);
+    assert!((altitude(&found) - 5.0e4).abs() < 10.0 && speed(&found) > 700.0);
+    // Faster than circular speed, and lift up.
+    let found = predict([1.2e5, 1.0e4, -4.0], 0.0, 1.0);
+    assert_eq!(found.end, EntryEnd::SkippedOut);
+    assert!(altitude(&found) > 1.3e5);
+    // An orbit that never comes down.
+    let found = predict([1.25e5, 7500.0, 0.0], 0.0, 1.0);
+    assert!(found.duration > 0.0);
+    // Climbing through the ceiling at once.
+    let found = predict([1.29e5, 8000.0, 5.0], 0.0, 0.0);
+    assert_eq!(found.end, EntryEnd::SkippedOut);
+  }
+
+  #[test]
+  fn a_body_at_rest_in_the_air_only_falls()
+  {
+    let world = World::earth();
+    let position = [6.4e6, 0.0, 0.0];
+    let velocity = surface_frame_velocity(&world.planet, &position);
+    let motion = entry_motion(
+      &world.planet, &world.atmosphere, &vehicle(1.0e-3, 2.0e-3), &position,
+      &velocity, 1.0, 0.0);
+    assert_eq!((motion.air_speed, motion.lift, motion.drag), (0.0, 0.0, 0.0));
+    assert_eq!(motion.acceleration,
+      gravitational_acceleration(&world.planet, &position));
+  }
+
+  #[test]
+  fn a_positive_bank_angle_turns_to_the_right()
+  {
+    let world = World::earth();
+    let position = [6.44e6, 0.0, 0.0];
+    let carried = surface_frame_velocity(&world.planet, &position);
+    // Northward at the equator: east, plus Y, is to the right.
+    let velocity = add_scaled(&carried, 5000.0, &[0.0, 0.0, 1.0]);
+    let side = |sine: f64| entry_motion(
+      &world.planet, &world.atmosphere, &vehicle(1.0e-3, 2.0e-3), &position,
+      &velocity, 0.0, sine);
+    let motion = side(1.0);
+    assert!((motion.acceleration[1] - motion.lift).abs() < 1e-9);
+    assert!((side(-1.0).acceleration[1] + motion.lift).abs() < 1e-9);
+  }
+
+  #[test]
+  fn wrong_parameters_are_refused()
+  {
+    let table =
+      LiftAndDrag::<f64, 2>::new(&[1.0, 2.0], &[0.1; 2], &[0.1; 2]).unwrap();
+    assert!(EntryVehicle::new(table, 1.0, 1.0e-4).is_ok());
+    for (radius, heating) in
+      [(0.0, 1.0), (f64::NAN, 1.0), (1.0, 0.0), (1.0, f64::INFINITY)]
+    {
+      assert!(EntryVehicle::new(table, radius, heating).is_err());
+    }
+    assert!(EntryBounds::new(500.0, -100.0, 1.0e5).is_ok());
+    for (speed, floor, ceiling) in [
+      (0.0, 0.0, 1.0), (f64::NAN, 0.0, 1.0), (5.0, 1.0, 1.0), (5.0, 2.0, 1.0),
+      (5.0, f64::NAN, 1.0), (5.0, 0.0, f64::INFINITY)]
+    {
+      assert!(EntryBounds::new(speed, floor, ceiling).is_err());
+    }
+  }
 }
