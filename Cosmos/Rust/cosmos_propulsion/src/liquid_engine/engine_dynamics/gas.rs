@@ -59,7 +59,8 @@ impl<T: RealField> ReactingGas<T>
   /// `nodes` in rising order of the oxidizer fraction.
   pub fn new(nodes: Vec<GasNode<T>>) -> Result<Self, DynamicsError<T>>
   {
-    let invalid = |name, value| Err(DynamicsError::InvalidInput { name, value });
+    let invalid =
+      |name, value| Err(DynamicsError::InvalidInput { name, value });
     if nodes.is_empty()
     {
       return invalid("number of gas nodes", T::zero());
@@ -390,8 +391,8 @@ mod tests
       gas_constant: 500.0 - 100.0 * x,
       expansion_heat_capacity: 2500.0,
     };
-    ReactingGas::new(vec![node(0.2, 700.0), node(0.3, 900.0), node(0.5, 1500.0)])
-      .unwrap()
+    ReactingGas::new(
+      vec![node(0.2, 700.0), node(0.3, 900.0), node(0.5, 1500.0)]).unwrap()
   }
 
   fn helium() -> InertGas<f64> { InertGas::new(2077.3, 5.0 / 3.0).unwrap() }

@@ -298,7 +298,8 @@ mod tests
   #[test]
   fn two_real_modes_are_found_with_their_directions()
   {
-    let matrix = similar(&diagonal(&[-50.0, -3.0, -700.0, -9.0, -1.0e4, -33.0]));
+    let matrix =
+      similar(&diagonal(&[-50.0, -3.0, -700.0, -9.0, -1.0e4, -33.0]));
     let [slow, next] = slowest_modes(&matrix).unwrap();
     assert!((slow.real + 3.0).abs() < 1.0e-9, "{slow:?}");
     assert!((next.real + 9.0).abs() < 1.0e-9, "{next:?}");

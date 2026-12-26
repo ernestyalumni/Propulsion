@@ -230,7 +230,8 @@ mod tests
   {
     // y' = -L (y - cos t) - sin t has the smooth solution cos t.
     let stiffness = 1.0e5;
-    let rate = |t: f64, y: &[f64]| vec![-stiffness * (y[0] - t.cos()) - t.sin()];
+    let rate =
+      |t: f64, y: &[f64]| vec![-stiffness * (y[0] - t.cos()) - t.sin()];
     let step = 0.01;
     let mut y = vec![1.0];
     for k in 0..200

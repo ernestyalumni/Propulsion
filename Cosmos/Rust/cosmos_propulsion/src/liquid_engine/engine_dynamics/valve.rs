@@ -24,7 +24,8 @@ impl<T: RealField> ValveSchedule<T>
   pub fn new(times: Vec<T>, positions: Vec<T>, rate_limit: T)
     -> Result<Self, DynamicsError<T>>
   {
-    let invalid = |name, value| Err(DynamicsError::InvalidInput { name, value });
+    let invalid =
+      |name, value| Err(DynamicsError::InvalidInput { name, value });
     if times.is_empty() || times.len() != positions.len()
     {
       return invalid(

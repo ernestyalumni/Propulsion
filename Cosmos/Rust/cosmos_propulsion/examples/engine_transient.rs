@@ -1,7 +1,8 @@
 //! Start a pump-fed engine from rest, let it settle, shut it down, and print
 //! the history as TSV and the main results as comments.
 //!
-//!   cargo run --release -p cosmos_propulsion --example engine_transient -- full_flow
+//!   cargo run --release -p cosmos_propulsion \
+//!     --example engine_transient -- full_flow
 //!
 //! Engines: full_flow, gas_generator. Their inertias, volumes, lines and valve
 //! times are invented (`engine_dynamics::demonstration`): the output shows

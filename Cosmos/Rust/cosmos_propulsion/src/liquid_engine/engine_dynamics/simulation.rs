@@ -561,7 +561,8 @@ impl<T: RealField> Simulation<T>
       if !self.flags.primed[k]
         && excess > T::from_f64(PRIMING_TOLERANCE) * self.scales[place]
       {
-        let share = (full - self.state[place]) / (new[place] - self.state[place]);
+        let share =
+          (full - self.state[place]) / (new[place] - self.state[place]);
         let part = step * share;
         shortest = Some(shortest.map_or(part, |old| old.minimum(part)));
       }
@@ -660,8 +661,8 @@ impl<T: RealField> Simulation<T>
     for (path, extreme) in
       model.injectors.iter().zip(&mut self.watch.reverse_pressure)
     {
-      let face =
-        model.volumes[path.to].face_pressure_ratio * now.volumes[path.to].pressure;
+      let face = model.volumes[path.to].face_pressure_ratio
+        * now.volumes[path.to].pressure;
       rise(extreme, face - now.volumes[path.from].pressure);
     }
     for (k, extreme) in self.watch.speed_ratio.iter_mut().enumerate()

@@ -140,7 +140,13 @@ K_ℓ(φ) = K_ℓ,d [(1 − s_v) + s_v/φ²].                                   
 ```
 
 s_v is an input in (0, 1]: no source gives it. φ = θ (**assumption V1:** linear
-trim). With φ = 0 the line is shut: ṁ = 0 and stays 0.
+trim). With φ ≤ 10⁻⁶ the line is shut: ṁ = 0 and stays 0. (10⁻⁶ and not 0,
+because round-off can leave a schedule a little above its last value, and the
+loss 1/φ² then overflows.)
+
+**V2:** every line has a check valve. A line at rest whose pressure difference
+points back stays at rest: dṁ/dt = 0 when ṁ ≤ 0 and (3.1) is not positive. Without
+it spin gas would push liquid back through a pump that does not turn yet.
 
 The **valve position** follows a command θ_c(t), piecewise linear in time and
 held outside its table, at no more than the rate r:
@@ -170,7 +176,8 @@ speed of sound of the liquid (**assumption D1:** rigid dome wall, constant 𝒶)
 p_dome = (m_D − ρ̄V_D)/C,     ṁ_inj = √(ρ̄ (p_dome − p_back)⁺/K_inj).      (3.5)
 ```
 
-(x)⁺ = max(x, 0): gas does not enter a dome (**D2**). The dome becomes primed
+(x)⁺ = max(x, 0): gas does not enter a dome (**D2**). The root is replaced by a
+parabola near zero, (4.8). The dome becomes primed
 when m_D ≥ ρ̄V_D + C p_back, where (3.5) first exceeds the back pressure, and
 stays primed. This is the **priming** of the model: a stated volume that must
 be filled, at the flow the line delivers. It is Sutton's delay 2 of §8.6 and the
@@ -197,7 +204,8 @@ c q² with c < 0, and its torque c_t q² may drive the rotor.
 Several lines leave one pump: Q = Σṁ_j/ρ̄. The suction line from the tank has an
 inertance I_s and no loss (the tank pressure of the cycle is the pressure at the
 pump inlet): p_in = p_tank − I_s Σ dṁ_j/dt. With R_j the right side of (3.1)
-taken with p_in = p_tank, (3.1) becomes I_j dṁ_j/dt = R_j − I_s S, S = Σ dṁ_j/dt.
+taken with p_in = p_tank (lines held by V2 or shut are left out of all sums; the
+sums are repeated until no further line is held), (3.1) becomes I_j dṁ_j/dt = R_j − I_s S, S = Σ dṁ_j/dt.
 Dividing by I_j and summing over the open lines,
 
 ```
@@ -324,8 +332,12 @@ enthalpy difference over 1 K at constant pressure and frozen composition.
 
 *Nodes.* X_k = X_d + kΔX, k = 0, ±1, ±2, …, ΔX = min(X_d, 1 − X_d)/8, in each
 direction while 0 < X_k < 1 and the gas model returns a state, at most 64 a
-side. The design point is node 0. A chamber gets one more node at each end of
-the range of its feeds' tables if that lies outside. Outside its nodes a table
+side. The design point is node 0. The chamber of a full-flow engine gets one more
+node at each end of the range of its feeds' tables if that lies outside, with
+H_ref of the exhaust gas there and not of (4.2): the continued line lies lower by
+q and would end below the 200 K where the data of the gases begin. Measured in
+the test, halfway between nodes: 0.32 K (oxygen-rich) and 1.04 K (fuel-rich).
+T_ad(X) has a **corner at every node, the design point included**; see §11. Outside its nodes a table
 continues its last piece linearly, so that derivatives exist; a state whose
 reacting gas (more than 10⁻⁶ of the mass) lies outside is refused
 (`GasOutsideModel`). The cycle's turbine gas exists from 300 K to 1600 K, so a
@@ -350,6 +362,15 @@ ratio off design, and the torque at rest is finite.
 *Injector* from a to b, gas: ṁ = √(ρ_a (p_a − f_b p_b)⁺/K), the form in which
 `cycle` freezes it. **Assumption I1:** no reverse flow. A reverse pressure
 difference is recorded (hot gas would enter the other manifold).
+
+*Roots at zero.* √x has an infinite slope at 0, where every engine at rest is.
+With x₀ = 10⁻³ of the design drop of the orifice, gas and liquid injectors use
+
+```
+√x for x ≥ x₀,    √x₀ · (x/x₀)(3 − x/x₀)/2 for 0 < x < x₀,    0 for x ≤ 0,     (4.8)
+```
+
+which joins in value and slope. The design point is not touched.
 
 *Nozzle* from a to the ambient pressure p_a∞, effective area A_n, z = p_a∞/p:
 
@@ -414,6 +435,10 @@ While it is not lit, what is injected leaves the engine unburnt and without
 effect; its mass is counted (`unburnt`). Sutton §8.6 warns of exactly this
 accumulation. The limits in X are those of the gas model, 300 K and 1600 K, and
 not flammability limits, which are not known. The flags change between steps.
+While the igniter is on, a burner whose X_in moves along a limit goes out and
+lights again from step to step. How often depends on the step, and so does the
+highest temperature during a start (§13). The count is reported (`flameouts`):
+a start with many of them is not to be believed.
 
 *A volume fed by hot gas* (manifold, exhaust duct, the chamber of a full-flow
 engine) has no flag: its gas is at equilibrium for its X (G2). For the chamber
@@ -490,29 +515,34 @@ fast parts only follow the slow ones. `cosmos_numerical` has explicit
 Runge–Kutta methods only. So this module has one linearly implicit method, the
 smallest that is L-stable and of second order.
 
-**Method.** For y′ = f(t, y), a step h, the Jacobian A ≈ ∂f/∂y at (t_n, y_n) and a
-number γ:
+**Method.** For y′ = f(t, y), a step h, the Jacobian A ≈ ∂f/∂y, a number γ and
+the difference d = γ[f(t_n + h, y_n) − f(t_n, y_n)] ≈ γh ∂f/∂t:
 
 ```
-(1 − γhA) k₁ = f(t_n, y_n),
-(1 − γhA) k₂ = f(t_n + h, y_n + h k₁) − 2 k₁,
+(1 − γhA) k₁ = f(t_n, y_n) + d,
+(1 − γhA) k₂ = f(t_n + h, y_n + h k₁) − 2 k₁ − d,
 y_{n+1} = y_n + (h/2)(3 k₁ + k₂).                                        (10.1)
 ```
 
-Two right sides, one matrix, two solves, no iteration. It is the two-stage
+Three right sides, one matrix, two solves, no iteration. It is the two-stage
 Rosenbrock method known as ROS2 (§17). It is derived here.
 
 **Order, for any matrix.** Expand in h with f, f′ at (t_n, y_n) and f_t = ∂f/∂t:
-k₁ = f + γhAf + O(h²). Then f(t_n + h, y_n + hk₁) = f + h f_t + h f′f + O(h²), and
+k₁ = f + γhAf + γhf_t + O(h²). Then f(t_n + h, y_n + hk₁) = f + h f_t + h f′f + O(h²),
+and
 
 ```
-k₂ = (1 + γhA)(−f + h f_t + h f′f − 2γhAf) + O(h²) = −f + h(f_t + f′f) − 3γhAf + O(h²),
-y_{n+1} = y_n + h f + (h²/2)(f_t + f′f) + h²[(3/2)γ − (3/2)γ] Af + O(h³).   (10.2)
+k₂ = (1 + γhA)(−f + h f_t + h f′f − 2γhAf − 3γhf_t) + O(h²)
+   = −f + h(f_t + f′f) − 3γh(Af + f_t) + O(h²),
+y_{n+1} = y_n + h f + (h²/2)(f_t + f′f) + (h²/2)[3γ − 3γ](Af + f_t) + O(h³).   (10.2)
 ```
 
-The terms in A cancel. The rest is the Taylor series of the solution, y″ = f_t +
-f′f. So the method is of **second order whatever A is**: a difference quotient
-for the Jacobian, and leaving the time derivative of f out of it, cost no order.
+The terms in A and the added terms in f_t cancel. The rest is the Taylor series of
+the solution, y″ = f_t + f′f. So the method is of **second order whatever A is**.
+It would be without d too, but not where it matters: a fast part that follows a
+moving valve, y′ = −L(y − φ(t)) with hL ≫ 1, then lags by γh. Tested on
+φ = cos t, L = 10⁵, h = 0.01: the error is 6.4·10⁻³ without d and below 2·10⁻⁴
+with it.
 
 **Stability.** For y′ = λy with A = λ and z = hλ: hk₁ = zy/(1 − γz) and
 hk₂ = y[z + (z − 2)z/(1 − γz)]/(1 − γz). Collecting over (1 − γz)²,
@@ -543,7 +573,18 @@ interest the error of that mode is 1.4·10⁻⁶ a step.
 
 **Jacobian.** Column j is [f(y + δ_j e_j) − f(y)]/δ_j with
 δ_j = √ε_m · max(|y_j|, s_j), ε_m the machine epsilon and s_j a scale of the
-state (its design value). f_t is left out; by (10.2) that is allowed.
+state (its design value). An engine takes it at t_n + h, and with the flow of
+every line that moves or begins to move raised to at least 10⁻² of its design
+flow. By (10.2) that is allowed. It is needed because a loss Kṁ² has no slope at
+ṁ = 0, while that of a valve just off its seat is huge: with the slope at rest
+the first flow overshoots, and halving the step does not help, because φ is then
+half as large as well.
+
+**Negative masses.** A method of second order gives a species that arrives through
+two volumes a wrong mass of the third order in h: the exact value is abc h³/6 for
+rates a, b, c in a chain, and that of (10.1) differs by (γ − γ² − 1/6) abc h³ =
+−1.37 abc h³. So the first step after ignition leaves a mass below zero in the
+chamber. Rule 1 below cuts the step until it is negligible.
 
 **Accumulators and invariants.** Let c·y be invariant: c·f(t, y) = 0 for all
 (t, y). Then c·[f(y + δe_j) − f(y)] = 0, so c·A = 0 for the difference quotient
@@ -563,16 +604,21 @@ uses θ(t_n), at the second θ(t_n + h). Flags (lit, primed, shut) are constant
 within a step and change between steps, which costs one step of first order per
 event. Three rules:
 
-1. A step whose result is not a state (a mass below −10⁻⁹ of its scale, a
-   temperature that is not positive, anything not finite) is repeated with half
-   the step, at most 12 times; then the run ends with `StepFailed`.
+1. A step whose result is not a state is repeated with half the step: anything
+   not finite, a gas mass below −10⁻⁹ of the design mass of its volume, a
+   temperature or pressure that is not positive, or X outside its table by more
+   than 10⁻³. After 12 halvings **in a row** the run ends with the error. After a
+   success the next piece is twice as long, up to the rest of the step. (The count
+   must start again after each success: a start needs it more than once a step.)
+   At most 200 pieces.
 2. A dome that would pass its priming mass by more than 10⁻⁶ of its capacity
    within a step ends the step where a straight line between its old and new
-   mass meets the priming mass; otherwise the stiff spring of (3.5) would be
-   entered with the mass of a whole step. A dome within 10⁻⁶ of its capacity
-   below the priming mass counts as primed.
-3. After a step, the flow of a shut line is set to zero and masses between
-   −10⁻⁹ of their scale and zero are set to zero.
+   mass meets the priming mass (at least 10⁻⁶ of the piece); otherwise the stiff
+   spring of (3.5) would be entered with the mass of a whole step. A dome within
+   10⁻⁶ of its capacity below the priming mass counts as primed.
+3. After a step, the flow of a shut line and negative flows, speeds and gas
+   masses are set to zero. The mass in a dome is left as it is: an empty one may
+   show some 10⁻⁷ kg below zero.
 
 The step is fixed and given by the caller. Rule 1 is a guard, not a step
 control: accuracy is the caller's, to be checked by halving the step.
@@ -593,7 +639,15 @@ B = UᵀAU, the roots of λ² − (tr B)λ + det B. If the second and third modu
 equal (a real slowest mode before a complex pair) only the first converges; the
 routine returns both with the residuals |AU v − λ U v|, and the caller reads the
 one whose residual is small. 200 sweeps at most, ended when both eigenvalues
-change by less than 10⁻¹⁰ of their modulus.
+change by less than 1.5·10⁻¹⁰ of their modulus.
+
+**The corner of the tables.** The design point is a node of every gas table, where
+the slopes of T_ad, 𝓡, c_p and c_w with X differ on the two sides. So the engine
+has two linearizations there, and the central difference gives their mean. In
+the test a small deviation along the slowest mode decays, in one time constant,
+by 1.0069 e-foldings on one side and 0.9932 on the other (full flow; 0.9992 and
+1.0007 for the gas generator), and the mean is 1 within 10⁻⁴. The difference
+does not depend on the size of the deviation or on the step.
 
 **Time constant from a record.** For a first-order lag y′ = (y_∞ − y)/τ,
 
@@ -693,6 +747,43 @@ choked nozzle settles at T = (H − H_ref)/c_p + T_ad and the pressure that pass
 ṁ. Small deviations of mass and energy decay with two rates near 1/θ and γ/θ;
 the test compares the eigenvalues of §11 with the decay of a record.
 
+### Measured on the two engines of `demonstration`
+
+Full flow: thrust and pressure of `cycle::raptor_class` RAPTOR_3 (250 tf, 326.5
+bar). Gas generator: 1 MN, 100 bar, turbine efficiency 0.6. **All inertias,
+speeds, volumes, lines, valve times and start sequences are invented**, so these
+numbers test the equations and predict no engine. Steps of 0.5 ms.
+
+| | full flow | gas generator |
+|---|---|---|
+| largest rate at the balance over its scale | 1.3·10⁻¹⁰ | 3·10⁻¹¹ |
+| t_J = Jω²/P of the shafts | 44 ms (oxygen), 60 ms (fuel) | 457 ms |
+| slowest mode −1/λ | 38.9 ms | 342 ms |
+| time constant (11.1) of a 1 % step of the power valves | 39.3 ms | 356 ms |
+| the same with a diluted core (−1/λ; t_J 52 and 72 ms) | 41.3 ms | – |
+| 90 % of the chamber pressure after | 0.44 s | 1.13 s |
+| pressure at 3 s over the design value | 1.000000 | 0.99953 |
+| vacuum impulse after cut-off, seconds of full thrust | 0.092 | 0.191 |
+| pressure at power valves 0.2 open | 0.624 | 0.652 |
+
+The time constant is 0.65 of the larger t_J for full flow and 0.78 for the gas
+generator. It grows as the engine is throttled: 50 ms at 0.62 of the pressure
+(full flow), 0.51 s at 0.39 (gas generator). When the power valves of the
+full-flow engine are closed slowly, the oxygen-rich preburner goes out at an
+opening of 0.134 and 0.585 of the pressure: its feed passes X = 0.9915, where the
+gas would be colder than the 300 K of its table. After a sudden step it goes out
+at 0.15 already. That is the edge of the gas model, not a measured flame limit.
+Deeper throttling with only these two valves is therefore not possible in this
+model; moving the main valves as well was not tried. The chug margin for a lag of
+0.2 ms (assumed) stays positive down to an opening of 0.2.
+
+*Steps.* From 2 ms down to 0.0625 ms every start and shutdown completes. The
+impulse to 3 s changes by 0.3 % (full flow) and 0.2 % (gas generator) over
+this range, that after cut-off by 0.4 % and 0.6 %. The highest temperature
+before the turbines during the full-flow start does **not** converge: 772 to
+923 K and 917 to 1086 K, because of the relighting of §7. A dome drains too far
+when its valve seats, by 0.4 % at 1 ms and half that at 0.5 ms.
+
 ## 14. What is not modeled
 
 - Two-phase flow, boiling and chilldown in lines, domes and jacket; vapor ahead
@@ -712,6 +803,9 @@ the test compares the eigenvalues of §11 with the decay of a record.
 - Any controller. Valve schedules are open loop.
 - Kick pumps, so the single-shaft staged cycles, and the expander.
 - The boil-off of the dome contents after cut-off, and its impulse.
+- Condensation. After cut-off the gas of a volume expands to the ambient
+  pressure and may end at some 80 K, where water and propellant would be liquid.
+  Temperatures after the pressure has fallen are not predictions.
 
 ## 15. Tests that follow
 
@@ -719,7 +813,8 @@ the test compares the eigenvalues of §11 with the decay of a record.
 and 0 < R < 1 on the negative axis; γ² − 2γ + ½ = 0; second order on a nonlinear
 problem with a known solution, with the exact Jacobian's difference quotient and
 with a wrong matrix (A = 0), ratio of errors 4 for half the step; a stiff
-problem at a step 10³ above the fast scale; a linear invariant with an
+problem at a step 10³ above the fast scale, with the lag γh that dropping d
+would leave; a linear invariant with an
 accumulator to round-off, and lost when G is dropped.
 *Parts.* The valve follows its command no faster than its rate and holds its
 ends; (13.1), both forms; (13.3) within the integration error, the impulse
@@ -729,19 +824,25 @@ back E; a volume alone against its eigenvalues.
 *The table.* Node 0 is the cycle's state; between two nodes the temperature is
 within a stated error of `burn`; at 1 bar the density error is the
 compressibility factor; c_w returns the cycle's enthalpy drop at π_d.
-*The engine.* **Every rate vanishes at the balance**, relative to its scale,
+*The engine.* **Every rate vanishes at the balance**, below 10⁻⁹ of its scale,
 for the full-flow engine with both descriptions of the fuel-rich gas and for
 the gas generator engine, and a run from there stays; mass and gas energy of
-(9.1) to round-off through a start, a throttle step and a shutdown; the rotor
-defect falls fourfold for half the step; the slowest eigenvalue against the
-decay of a record that starts along its mode; a throttle step converges with
-order 2; the time constant of (11.1) against −1/λ for a lag; a start from rest
-reaches the balance; a start without igniter leaves unburnt mass and no
-pressure; a shut valve passes nothing; the dome mass after cut-off; refusals of
-every constructor argument.
+(9.1) below 10⁻⁹ of what was pumped and injected through a start and a shutdown;
+the rotor defect falls fourfold for half the step; the chamber pressure under
+moving valves converges with order 2 (steps of 50, 25, 12.5 µs; above 0.1 ms
+the fast parts are not resolved and the ratio is nearer 3); the classical
+Runge–Kutta method at 2 µs gives the same states within 10⁻³ of their scales;
+the slowest eigenvalue against the decay of a record on both sides of the corner
+(§11); the time constant of (11.1) within 5 % of −1/λ, and the same for twice the
+duration; a start from rest reaches the balance, for both engines; the same
+start twice gives the same bits; a start without igniter leaves unburnt mass, no
+enthalpy and no pressure, and injects nothing before a dome is full; shut valves
+pass nothing and leave full domes; refusals of the constructors.
 *Outside.* The steady state against `cycle` is the outside check of the
-equations; the eigenvalues are checked against NumPy on the same matrix; a
-published start transient was not found with enough data (§17).
+equations; the eigenvalues were compared with NumPy 2.5.5 on the same matrices
+(ten digits, one value kept in the test). **Not done:** a comparison with a
+published start transient. None was at hand and none was looked for beyond the
+Starship sources of §17.
 
 ## 16. Interface
 
@@ -776,40 +877,44 @@ time, oxidizer_fraction }`, `StepFailed { time }`, `NotForThisCycle`,
 - `GasNode { oxidizer_fraction, reference_enthalpy, temperature, heat_capacity,
   gas_constant, expansion_heat_capacity }`.
 - `ReactingGas::new(nodes)`: at least one node, X strictly rising in (0, 1),
-  T, c_p − 𝓡 and c_w − 𝓡 positive. `at(X)` → node by linear interpolation and
-  linear continuation; `lowest()`, `highest()` X of the end nodes; `contains(X)`.
-- `InertGas::new(gas_constant, heat_capacity_ratio)`; `DATUM_TEMPERATURE` = 298.15.
+  T, 𝓡, c_p − 𝓡 and c_w − 𝓡 positive. `at(X)` → node by linear interpolation
+  (exact at both ends) and linear continuation; `lowest()`, `highest()` X of the
+  end nodes; `contains(X)`; `nodes()`.
+- `InertGas::new(gas_constant, heat_capacity_ratio)`; `specific_enthalpy(T)`.
 - `GasContent { oxidizer_mass, fuel_mass, inert_mass, energy }`;
-  `gas_state(table, inert, volume, content)` → `GasState { temperature, pressure,
-  density, specific_enthalpy, gas_constant, expansion_ratio (γ_w),
-  oxidizer_fraction, reacting_share }`: (4.4).
-  `content_at(table, inert, volume, X, temperature, pressure)`: the content of
-  reacting gas alone at a state; `inert_content(inert, volume, T, p)`.
+  `gas_state(table, inert, volume, content)` → `VolumeState { temperature,
+  pressure, density, specific_enthalpy, gas_constant, expansion_ratio (γ_w),
+  oxidizer_fraction, reacting_share }`: (4.4). With a reacting share of 10⁻⁶ or
+  less X is moved into the table (0/0 gives the lowest X).
+- `reacting_content(table, volume, X, T, p)`, `inert_content(inert, volume, T, p)`.
 - `nozzle_flow_function(γ, z)` = Ψ of (4.7).
 - `expansion_exponent(enthalpy_drop, pressure_over_density, pressure_ratio)` =
-  n̄ of (4.5): bisection on [1 + 10⁻⁶, 3], 200 halvings.
+  n̄ of (4.5): 60 bisections on [1 + √ε_m, 3]; refuses a drop outside.
 
 `network`
-- `EngineModel`: the parts of §8 as plain data (below), `ambient_pressure`.
-  `state_count()`, `stiff_count()`, `scales()`.
-- `Controls { line_valves, supply_valves, igniters }`: one `ValveSchedule` per
-  line and per supply, one `Igniter { on_time, off_time, minimum_pressure }` per
-  volume fed by liquids.
-- `Flags { lit: per volume, primed: per line }`.
-- `rates(model, flags, line_openings, supply_openings, state)` → rates of all
-  states: §§3 to 6.
-- `Snapshot`: time, speeds, line flows, injected flows, dome pressures, pump
-  outlet and inlet pressures, per volume the `GasState`, thrust, and the
-  ratios of §12. `snapshot(model, flags, openings, state)`.
+- `EngineModel { shafts, pumps, lines, volumes, turbines, injectors, nozzles,
+  supplies, jacket, inert, ambient_pressure, chamber }`: plain data, vectors of
+  `Shaft`, `PumpUnit`, `LiquidLine`, `GasVolume`, `TurbinePath`, `GasInjector`,
+  `NozzlePath`, `GasSupply`, an optional `Jacket`; fields and units in the code.
+  Parts refer to each other by index.
+- `with_supply(to, effective_area, pressure, temperature)`.
+- `proper_state_count()`, `state_count()`, `scales()`, `content(volume, state)`,
+  `accumulator(Accumulator)`, `shaft_accumulator(shaft)`.
+- `Flags { lit: per volume, primed: per line }`, `Openings { lines, supplies }`.
+- `evaluate(flags, openings, state)` → `Instant { speeds, lines, pumps, volumes,
+  turbines, injectors, nozzles, supplies, jacket_heat_flow, vacuum_thrust }`.
+- `rates(flags, openings, state)` → rates of all states: §§3 to 6.
+- `LiquidLine::resistance_at(opening)`: (3.2); `priming_mass(density, back)`.
 
 Order of the states: speeds; line flows; dome masses; pump heats e; jacket ΔH_J
-(if any); per volume m_o, m_f, m_i, E. Then the accumulators: pump mass in
-(oxidizer, fuel); supplied mass; nozzle mass; unburnt (oxidizer, fuel); injected
-enthalpy; supplied enthalpy; nozzle enthalpy; jacket heat; per shaft turbine
-work, pump work, drag work; impulse.
+(if any); per volume m_o, m_f, m_i, E. Then the accumulators: pumped oxidizer,
+pumped fuel, supplied mass, nozzle mass, unburnt oxidizer, unburnt fuel, injected
+enthalpy, supplied enthalpy, nozzle enthalpy, jacket heat, vacuum impulse; then per
+shaft turbine work, pump work, drag work.
 
-Scales, in the same order: ω_d; design flow of the line; ρ̄V_D; w of the pump;
-Q̇_d/ṁ_J; for each volume its design mass three times and m_d c_p T_d.
+Scales, in the same order: ω_d; design flow of the line; ρ̄V_D; w − w_s of the
+pump (at least 10⁻³ w_s); Q̇_d/ṁ_J; for each volume its design mass three times and
+m_d 𝓡_d T_d γ_w/(γ_w − 1).
 
 `from_cycle`
 - `ShaftHardware { design_speed, moment_of_inertia, drag_torque, turbine_stage,
@@ -822,21 +927,42 @@ Q̇_d/ṁ_J; for each volume its design mass three times and m_d c_p T_d.
   in the order of §8.
 - `full_flow_model(engine, state, performance, hardware, inert, ambient_pressure)`,
   `gas_generator_model(…)` → `EngineModel`. `NotForThisCycle` for another cycle.
-- `burner_tables(…)`, `chamber_table(…)`: §4.2.
+- `burner_tables(engine, gas_model, turbine_duty, oxidizer_enthalpy,
+  fuel_enthalpy, turbine_efficiency)` → tables before and behind the turbine.
 
 `simulation`
-- `Simulation::at_design(model, controls)`: the steady state of §8, all flags
-  set. `Simulation::at_rest(model, controls, temperature)`: no speed, no flow,
-  empty domes, every volume full of inert gas at the ambient pressure and
-  `temperature`, no flags.
-- `advance(step)`: one step with the rules of §10; `run(until, step, record)`.
-- `time()`, `state()`, `flags()`, `snapshot()`, `ledger()` → `Ledger { mass,
-  gas_energy, rotor_energy: per shaft }`, the left sides of (9.1);
-  `watch()` → `Watch` with an `Extreme { time, value }` for each item of §12;
-  `impulse()`; `dome_masses()`; `unburnt()`.
-- `injector_stiffness()` → per line s; `residence_time(volume)`;
-  `chug_margin(combustion_lag)` → per liquid-fed lit volume
-  s_min − `neutral_stiffness_ratio(τ_c/θ)`.
+- `Igniter { on_time, off_time, minimum_pressure }`; `Controls { line_valves,
+  supply_valves, igniters }`: one schedule per line and per supply, one igniter per
+  volume (not read for a volume fed by gas). `Controls::steady(model)`: lines
+  open, supplies shut, no igniter.
+- `Simulation::at_design(model, controls)`: the steady state of §8, all flags set.
+  `Simulation::at_rest(model, controls, temperature)`: no speed, no flow, empty
+  domes, every volume full of inert gas at the ambient pressure, which must be
+  positive. Both at time 0.
+- `advance(step)`: one step with the rules of §10; `run(end, step, record)`.
+- `time()`, `state()`, `flags()`, `openings()`, `instant()`, `rates()`,
+  `accumulated(which)`, `impulse()`, `chamber_pressure_ratio()`,
+  `mixture_ratio()` (in the pumps), `dome_masses()`, `unburnt()`.
+- `ledger()` → `Ledger { mass, gas_energy, rotor_energy: per shaft }`, the left
+  sides of (9.1). `watch()` → `Watch { turbine_temperature, cavitation_margin,
+  reverse_pressure, speed_ratio: Extreme { time, value } each, flameouts }`.
+- `injector_stiffness()` → per line, `None` unless primed and lit;
+  `residence_times()`; `chug_margin(combustion_lag)` = the least s −
+  `neutral_stiffness_ratio(τ_c/θ)` over the liquid injectors of lit volumes.
+
+`throttling`
+- `engine_modes(simulation)` → the two slowest `Mode`s of a steady engine.
+- `shaft_times(model)` = t_J of each shaft.
+- `throttle_step(model, positions, duration, step, combustion_lag)` →
+  `ThrottlePoint { chamber_pressure_ratio, mixture_ratio, time_constant,
+  least_stiffness, chug_margin }`: line valves moved from open to `positions`
+  within one step. `NoConvergence` if a burner goes out.
+
+`demonstration` (all numbers invented)
+- `full_flow_engine(materials, chemistry)`, `gas_generator_engine(materials)`;
+  `full_flow_run(…)`, `gas_generator_run(…)`: `Simulation`s from rest with a start
+  and a cut-off at `CUTOFF_TIME`; `full_flow_hardware()`,
+  `gas_generator_hardware()`.
 
 ## 17. Constants, estimates and public sources
 
@@ -848,25 +974,29 @@ Q̇_d/ṁ_J; for each volume its design mass three times and m_d c_p T_d.
 | nodes between pure propellant and design point | 8, at most 64 a side | chosen; the interpolation error is measured in a test |
 | reacting share below which X is not checked | 10⁻⁶ | chosen: below it the gas is inert to that accuracy |
 | negative mass that is set to zero; that fails a step | 10⁻⁹ of the scale | chosen: round-off of a difference of flows over a step |
-| halvings of a failed step | 12 | chosen: 1/4096 of the step |
+| halvings in a row; pieces of a step | 12; 200 | chosen: 1/4096 of the step |
+| opening that counts as shut | 10⁻⁶ | chosen: loss 10¹² times that of the open valve |
+| x₀ of (4.8) | 10⁻³ of the design drop | chosen: far below a running engine |
+| least flow of a line in the Jacobian | 10⁻² of the design flow | chosen; no effect on the order |
+| X outside its table that fails a step | 10⁻³ | chosen: stirring keeps X between the inflows, so only the error of a step gets there |
 | priming tolerance | 10⁻⁶ of the capacity | chosen: a pressure step of 10⁻⁶ ρ̄𝒶², under 1 kPa |
 | difference steps | √ε_m and ∛ε_m of the scale | optimum of first- and second-order quotients |
-| sweeps and tolerance of the eigenvalue iteration | 200, 10⁻¹⁰ | chosen |
+| sweeps and tolerance of the eigenvalue iteration | 200, 1.5·10⁻¹⁰ (10⁻² √ε_m) | chosen |
 | bracket of n̄ | (1, 3] | isentropic exponents of these gases lie between 1.1 and 2.7 |
 
 **No hardware number of a transient is public for Raptor or any engine like
 it:** moments of inertia, speeds, volumes, lines, valve rates, sequences. The
 tests use values that are stated there as invented, to exercise the equations.
-`/…/research/starship/STARSHIP-DATA.md` records that start, shutdown and
-throttle response times have no public source, and that planned timelines give
-event times to the second only. So the time constant found in §11 is a property
-of the invented hardware. What can be said for a Raptor-class engine is its
-value in units of t_J.
+A search of public sources on Starship (2026-12-25) found no start, shutdown or
+throttle response time; planned timelines give event times to the second only.
+So the time constants of §13 are properties of the invented hardware. What can
+be said for a Raptor-class engine is their value in units of t_J.
 
-Public, accessed 2026-12-25:
+Lowest demonstrated throttle of Raptor, 40 %: `EngineCycles.md`.
 
-- Raptor 2 has no torch igniters in the main chamber; throttle 40 to 100 %:
-  `EngineCycles.md` §13 and the sources of the Starship data sheet.
+Paper (title, authors, volume and pages checked at crossref.org, 2026-12-26;
+the text itself was not read):
+
 - ROS2: J. G. Verwer, E. J. Spee, J. G. Blom, W. Hundsdorfer, *A second-order
   Rosenbrock method applied to photochemical dispersion problems*, SIAM J. Sci.
   Comput. 20 (1999) 1456–1480, doi 10.1137/S1064827597326651. Named as the

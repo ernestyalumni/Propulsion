@@ -1,0 +1,54 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::engine_dynamics",
+  "derivation": "documents/derivations/EngineTransients.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "equations": [
+        "11-6",
+        "11-7",
+        "11-9"
+      ],
+      "printed_pages": "412-423",
+      "supports": "order of the steps of a start and a stop, spin-up by stored gas or tank head (simulation, demonstration); pressure balance of a feed branch and losses that go as the square of the flow (network). No equation of a transient is given there"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": [
+        "8-22"
+      ],
+      "printed_pages": "322 for the delays of a start",
+      "supports": "filling of the passages behind a valve as a delay of the start (priming of the domes, network and simulation); flow of heat to the jacket as the 0.8 power of the mass flux (network)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/006-6-liquid-propellant-rocket-engine-fundamentals.md",
+      "printed_pages": "233, section 6.9",
+      "supports": "water hammer when a valve closes (test of network); no equation there, the rigid column is derived in the note"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/003-3-nozzle-theory-and-thermodynamic-relations.md",
+      "equations": [
+        "3-20",
+        "3-24"
+      ],
+      "printed_pages": "section 3.3",
+      "supports": "critical pressure ratio and choked mass flow (gas, network)"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/chapters/5-liquid-rocket-propulsion-systems.md",
+      "printed_pages": "209, 267",
+      "supports": "larger injector drop for a throttled engine and a pump whose head falls with flow, as background of the throttle path (derivation, section 0)"
+    },
+    {
+      "url": "https://doi.org/10.1137/S1064827597326651",
+      "title": "A Second-Order Rosenbrock Method Applied to Photochemical Dispersion Problems, SIAM J. Sci. Comput. 20 (1999) 1456-1480",
+      "accessed": "2026-12-26",
+      "supports": "origin of the two-stage method (stiff). Only the bibliographic record was read; order and stability are derived in section 10 of the note"
+    }
+  ]
+}

@@ -6,7 +6,8 @@
 //! whose steady state is the balance of [`cycle`](super::cycle).
 //!
 //! - [`stiff`]: the L-stable two-stage Rosenbrock method that integrates it.
-//! - [`slow_modes`]: the slowest eigenvalues, and a time constant from a record.
+//! - [`slow_modes`]: the slowest eigenvalues, and a time constant from a
+//!   record.
 //! - [`valve`]: opening schedules with a limited rate.
 //! - [`gas`]: the content of a gas volume, its temperature and pressure.
 //! - [`network`]: the equations of an engine.
