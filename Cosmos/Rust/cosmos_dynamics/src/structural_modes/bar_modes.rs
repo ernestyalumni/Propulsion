@@ -166,6 +166,18 @@ impl<T: RealField> AxialModes<T>
       nodes.extend([column.bottom_station, column.surface_station()]);
     }
     let mesh = Mesh::new(beam, model.maximum_element_length, nodes)?;
+    if count == 0
+    {
+      // A nearly empty tank does not stand in the way of a basis without axial
+      // modes.
+      return Ok(Self
+      {
+        mesh,
+        columns: Vec::new(),
+        angular_frequencies: Vec::new(),
+        shapes: Vec::new(),
+      });
+    }
     let last_wall_value = 2 * mesh.elements.len();
     let mut size = last_wall_value + 1;
     let mut columns = Vec::new();

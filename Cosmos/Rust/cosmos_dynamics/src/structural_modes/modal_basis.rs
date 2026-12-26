@@ -200,7 +200,8 @@ impl<T: RealField, const N: usize> ModalBasis<T, N>
 
   /// Integral of `v_i' v_j' + w_i' w_j'` from `lower` to `upper` (m), 1/(kg m).
   /// Summed with the masses, `sum_k m_k S(O, x_k)`, it is the matrix `G` of the
-  /// contract, for any loading.
+  /// contract, for any loading. `O` is the gimbal plane: let the beam begin
+  /// there.
   pub fn slope_products(&self, lower: T, upper: T)
     -> Result<[[T; N]; N], StructuralModesError>
   {

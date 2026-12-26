@@ -307,6 +307,11 @@ A column on a rigid bottom in a wall that is fixed axially (u = 0): k = (2n − 
 - (31) ω_n = (2n − 1)(π/2)c/h, and the mass that mode n carries under a uniform
   acceleration of the bottom is 8m/(π²(2n − 1)²).
 
+If instead the wall has no mass and nothing holds its upper end, then F = 0, u′ = −2νP/EA by
+(26), and w′ = −P[1/(AK_e) + 4ν²/EA]. With (25) the bracket is [1/K_l + 2R/(Et)]/A: Poisson's
+ratio drops out, and (31) holds with this modulus in place of K_e. This is the pressure wave of
+a pipe with expansion joints, (25) that of a pipe held along its axis.
+
 In general, for z = (u, F, w, P) with P = pA and harmonic motion,
 
 - (32) u′ = (F − 2νP)/EA, F′ = −ω²m_w u, w′ = 2νu′ − P/(AK_e), P′ = ω²ρA w,
@@ -486,9 +491,8 @@ positive, the load never buckles the beam. Known cases, in units of EI/ℓ²:
 
 The compression in (39) follows the axis, whose slope is v′. If it stayed normal to the section
 instead, v′² would become v′² − (v′ − ψ)², and the same calculation for the pinned beam gives
-P(1 + P/κGA) = P_E instead of (45). The two forms are in use side by side. They differ by the
-fraction (P/κGA)² of the critical load: 1.4 % at most for the stack of section 13, and nothing at
-its lift-off thrust. The contract's G has v′, and so has this module.
+P(1 + P/κGA) = P_E instead of (45). The two differ by the fraction (P/κGA)² of the critical load,
+at most 1.4 % for the stack of section 13. The contract's G has v′, and so has this module.
 
 For a rocket, (47) is the number that matters. Silverberg and Beal show that a vehicle whose
 gimbal follows its attitude diverges at the same thrust, whatever the gain: the
@@ -525,7 +529,7 @@ For the reference loading, the particles built from these sections reproduce M =
 coupling to translation and rotation. For any other loading `flexible_body` computes the
 coupling from its own particles, K stays, and K_N comes from (41) with the masses of the
 moment. `slope_products(x₁, x₂)` returns S, so that G = Σ_k M_kS(0, x_k) for any table of
-masses.
+masses. The contract counts from the gimbal plane, x = 0, so the beam should begin there.
 
 **Damping.** Each mode is the damped oscillator η̈ + 2ζωη̇ + ω²η = φᵀF of `oscillator.tex` and
 of Wie (1.226). The ratio ζ is an input: neither these equations nor the books give it.
@@ -537,17 +541,19 @@ of joints and tanks decide.
 
 **9.1 Mesh.** Every interval between distinct stations is cut into equal elements, as few as
 keep each at or below the length l_max the caller gives. For an interval L that is
-⌈(L/l_max)(1 − √ε)⌉: a difference of stations that is three limits long up to rounding gets three
-elements and not four, and half the limit halves every element. In bending the nodes are only there: the
-frequencies then vary smoothly while a surface passes through the elements, at third
-order for a point mass inside an element. In bars, liquid ends and point masses are nodes
-too. Break points closer than √ε ℓ are one node; the geometry moves by less than 2 µm in 100 m.
+⌈(L/l_max)(1 − √ε)⌉: a difference of stations that is three limits long up to rounding gets
+three elements and not four. In bending there are no other nodes: the frequencies then vary
+smoothly while a surface passes through the elements, and a point mass inside an element costs
+one order of convergence. In bars, the ends of liquid columns and point masses are nodes too.
+One that is closer than √ε ℓ to a node already there is that node; the geometry moves by less
+than 2 µm in 100 m.
 
 **9.2 Quadrature.** The integrands are polynomials between the breaks of the integrand: the
 degree is 7 for m N_vᵀN_v with linear m, and 6 for N(x)N_v′ᵀN_v′ with quadratic N. Four Gauss
 points on each piece are exact to degree 7. Pieces end at nodes, at the ends of liquid
-columns, and for N(x) at point masses. The mass ahead of x is summed in closed form:
-trapezoids of the linear tables, ρA(x_b + h − x) for liquids, and whole point masses.
+columns, and for N(x) also at point masses, at forces, and at the stations of the table that the
+masses come from. The mass ahead of x is summed in closed form: trapezoids of the linear tables,
+ρA(x_b + h − x) for liquids, and whole point masses.
 
 **9.3 Round-off.** The entries 12EI/l³ of K hold a relative error ε, and rounding does not know
 that a rigid motion strains nothing: the errors act like springs to ground. Short elements and
@@ -578,18 +584,19 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 ## 10. What is refused
 
 - Table: fewer than two stations; stations not ascending, more than two at one place, a jump at an
-  end; stiffnesses and mass per length not positive; inertias negative; a point mass or a column of
-  liquid outside the beam; anything not finite.
-- Shell and liquid: a property that is not positive; a Poisson's ratio outside [0, ½]; a wall thicker
-  than a tenth of the radius. At that limit (1) is a quarter of a percent below the exact annulus,
-  whose second moment is πR³t(1 + t²/4R²). A thickness in millimetres is refused by it.
-- Mesh and modes: an element length that is not positive; more than 500 elements; a result that (49)
-  calls spoiled; more modes than the mesh has with inertia, for example any torsion when J = 0; a
-  column of liquid so short that both its ends are one node (axial modes only).
-- Load: not finite, or outside the beam; masses of a beam with other ends than that of the modes; in
-  (44) a free beam with ∫N dx = 0.
-- Use: a station outside the beam or the liquid, a mode or column that does not exist, and the same
-  mode on two coordinates (the mass matrix of `flexible_body` would be singular).
+  end; stiffnesses and mass per length not positive; inertias negative; a point mass or a column
+  of liquid outside the beam; anything not finite.
+- Shell and liquid: a property that is not positive; a Poisson's ratio outside [0, ½]; a wall
+  thicker than a tenth of the radius. At that limit (1) is a quarter of a percent below the exact
+  annulus, whose second moment is πR³t(1 + t²/4R²). A thickness in millimetres is refused by it.
+- Mesh and modes: an element length that is not positive; more than 500 elements; a result that
+  (49) calls spoiled; more modes than the mesh has with inertia, for example any torsion when J =
+  0; a column of liquid so short that both its ends are one node (only when axial modes are
+  wanted).
+- Load: not finite, or outside the beam; masses of a beam with other ends than that of the modes;
+  in (44) a free beam with ∫N dx = 0.
+- Use: a station outside the beam or the liquid, a mode or column that does not exist, and the
+  same mode on two coordinates (the mass matrix of `flexible_body` would be singular).
 
 ## 11. Tests
 
@@ -604,12 +611,12 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | T7 | Rotary inertia alone: 18.275705881 and 42.592497149 for J/m = (ℓ/10)² | flexible-body note |
 | T8 | A very heavy mass at one end turns the free beam into a cantilever | (14) |
 | T9 | Shaft and bar: nπ, or odd multiples of π/2 with one end held (a pin holds the bar and not the shaft); a shaft with end inertias against its transcendental equation | section 4 |
-| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; tank between dry walls and two tanks against (32) | (31), (32) |
+| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν; tank between dry walls and two tanks against (32) | (31), (32) |
 | T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
 | T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations; a rigid rotation gives the first moment of the mass | (41) |
 | T13 | Buckling: (45), (46), (47), (48) | 7.4 |
 | T14 | Follower thrust: the one-mode terms and the table of section 7.3 from (43) in all elastic modes of 20 elements; the two frequencies meet between 109 and 110.5 | (43) |
-| T15 | The shell helper against the exact annulus; (8) and (9) against the waves of the membrane shell with liquid | (1), (8), (9) |
+| T15 | The shell helper against the exact annulus and the growth of a sphere; (8) and (9) against the waves of the membrane shell with liquid | (1), (8), (9) |
 | T16 | The particles of `flexible_body` built from the sections have M = 1 and no coupling to rigid motion | section 8 |
 | T17 | Lengths, masses and times scaled by arbitrary factors scale frequencies, shapes and load factor | units |
 | T18 | Every refusal of section 10 | section 10 |
@@ -633,9 +640,9 @@ No material property is stored. Stiffnesses, masses and damping ratios are input
 
 **An estimate.** Both stages of block 3, full. The dimensions are measurements by third parties on
 photographs, the dry masses one published estimate. The sources were collected on 2026-12-25; the
-module `cosmos_flight::starship` is the place for such data, and the table here only records what the
-test T20 uses. x counts from the gimbal plane of the booster, taken 2.45 m above the exits of its
-outer nozzles; the skirt edge of the ship is at x = 69.85 m.
+module `cosmos_flight::starship` is the place for such data, and the table here only records what
+the test T20 uses. x counts from the gimbal plane of the booster, taken 2.45 m above the exits of
+its outer nozzles; the skirt edge of the ship is at x = 69.85 m.
 
 | Input | Value | Kind and source |
 |---|---|---|
@@ -657,11 +664,11 @@ outer nozzles; the skirt edge of the ship is at x = 69.85 m.
 | Tank bottoms | (30) with t_b = t | assumed; axial motion only |
 | Thrust at lift-off | 80.81 MN | official [S] |
 
-[G] *Starship and Super Heavy dimensions*, github.com/spacecraft-models/starship. [W] *SpaceX Starship
-(spacecraft)*, Wikipedia. [N] NIST, *Material Properties: 304 Stainless*. [D] Herberhold et al., CEAS
-Space Journal, 2025, doi 10.1007/s12567-025-00625-8. [S] spacex.com/vehicles/starship. [X] SpaceX on X,
-2024-08-03. [F] FAA, *Final Programmatic Environmental Assessment*, 2022. Addresses are in
-`citations.json`.
+[G] *Starship and Super Heavy dimensions*, github.com/spacecraft-models/starship. [W] *SpaceX
+Starship (spacecraft)*, Wikipedia. [N] NIST, *Material Properties: 304 Stainless*. [D] Herberhold
+et al., CEAS Space Journal, 2025, doi 10.1007/s12567-025-00625-8. [S]
+spacex.com/vehicles/starship. [X] SpaceX on X, 2024-08-03. [F] FAA, *Final Programmatic
+Environmental Assessment*, 2022. Addresses are in `citations.json`.
 
 Free–free bending with elements of at most 10 m; the first two frequencies of the full stack are
 within 0.03 % of those by transfer matrices:
@@ -674,13 +681,13 @@ within 0.03 % of those by transfer matrices:
 | booster half full | 0.95, 2.24, 3.77 |
 | booster with 5 % of its propellant | 1.22, 3.18, 6.05 |
 
-The first mode of the full stack has its nodes at x = 19 and 80 m. For unit displacement of the engine
-mount the section there turns by −0.052 rad/m, and the modal mass is 1740 t.
+The first mode of the full stack has its nodes at x = 19 and 80 m. For unit displacement of the
+engine mount the section there turns by −0.052 rad/m, and the modal mass is 1740 t.
 
-*What moves the first frequency.* A wall 20 % stiffer gives 0.79 Hz; a wall at 293 K throughout 0.69 Hz;
-a truss half as stiff as the wall 0.59 Hz; the dry masses at +45 t and +15 t and the common dome
-1.5 m higher change it by less than 1 %. So 0.6 to 0.8 Hz is what these data support, and the truss
-is the number to look for.
+*What moves the first frequency.* A wall 20 % stiffer gives 0.79 Hz; a wall at 293 K throughout
+0.69 Hz; a truss half as stiff as the wall 0.59 Hz; the dry masses at +45 t and +15 t and the
+common dome 1.5 m higher change it by less than 1 %. So 0.6 to 0.8 Hz is what these data support,
+and the truss is the number to look for.
 
 *Axial load at lift-off.* The thrust is 13 % of the thrust at which a steered vehicle diverges,
 (44); with the weaker truss 19 %. It moves the first frequency from 0.719 Hz to
@@ -691,9 +698,9 @@ is the number to look for.
 
 Either term alone is a worse description than neither.
 
-*Other modes.* The first axial mode, mostly the oxygen of the booster on its own compressibility and
-that of the hoops, is at 1.85 Hz, and between 1.48 and 1.90 Hz for bottoms from a tenth to ten times as
-stiff as (30). The first torsional mode is at 7.6 Hz.
+*Other modes.* The first axial mode, mostly the oxygen of the booster on its own compressibility
+and that of the hoops, is at 1.85 Hz, and between 1.48 and 1.90 Hz for bottoms from a tenth to ten
+times as stiff as (30). The first torsional mode is at 7.6 Hz.
 
 ## 14. Not modelled
 

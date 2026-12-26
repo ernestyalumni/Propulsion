@@ -792,6 +792,53 @@ fn a_column_on_a_rigid_bottom_has_quarter_waves_and_their_masses()
   }
 }
 
+#[test]
+fn liquid_in_a_wall_free_to_stretch_rings_like_a_pipe_with_expansion_joints()
+{
+  // Without a force in the wall Poisson's ratio drops out of the wave speed:
+  // 1/K = 1/K_l + 2R/(E t). Every other combination of (25) and (26) keeps it.
+  let (radius, thickness, youngs_modulus) = (4.5_f64, 0.004, 2.0e11);
+  let (height, density, bulk_modulus) = (20.0_f64, 1200.0_f64, 1.0e9);
+  let compliance =
+    1.0 / bulk_modulus + 2.0 * radius / (youngs_modulus * thickness);
+  let speed = (1.0 / (compliance * density)).sqrt();
+  for poisson_ratio in [0.0, 0.3, 0.5]
+  {
+    let shell = ThinCircularShell
+    {
+      radius,
+      thickness,
+      youngs_modulus,
+      poisson_ratio,
+      density: 7900.0,
+    };
+    let column = LiquidColumn::in_shell(
+      &shell, 0.0, height, density, bulk_modulus, 1.0e16).unwrap();
+    assert_close(
+      column.mass(), density * PI * radius * radius * height, 1.0e-14, "mass");
+    // A wall of a millionth of its mass: it only transmits force.
+    let mut section = shell.section().unwrap();
+    section.mass_per_length *= 1.0e-6;
+    let beam = VehicleBeam::new(
+      vec![row(0.0, section), row(height, section)], Vec::new(), vec![column])
+      .unwrap();
+    let modes = AxialModes::new(
+      &beam, &model(Timoshenko, Clamped, Free, 1.0), 2).unwrap();
+    for (mode, quarters) in [1.0, 3.0].into_iter().enumerate()
+    {
+      let wave_number = quarters * 0.5 * PI / height;
+      assert_close(
+        modes.angular_frequencies()[mode], wave_number * speed,
+        1.0e-7 + 1.1 * wave_number.powi(4) / 1440.0, "expansion joints");
+    }
+    // A wall that cannot stretch leaves 1 - nu^2 of the hoops' compliance.
+    let held = 1.0 / bulk_modulus + 2.0 * radius
+      * (1.0 - poisson_ratio * poisson_ratio) / (youngs_modulus * thickness);
+    assert_close(
+      column.wave_speed(), (1.0 / (held * density)).sqrt(), 1.0e-14, "held");
+  }
+}
+
 /// Walls, tanks and masses of the oracle's two examples, order-one numbers.
 fn tank_example(second_tank: bool) -> VehicleBeam<f64>
 {
@@ -1256,6 +1303,29 @@ fn the_shell_helper_matches_the_exact_annulus()
       section.torsional_stiffness, 2.0e11 / 2.6 * 2.0 * second_moment, error,
       "GJ");
   }
+}
+
+#[test]
+fn a_hemispherical_bottom_gives_by_the_growth_of_a_sphere()
+{
+  // Equation (29) with the growth of a sphere under pressure: strain
+  // p r (1 - nu) / (2 E t) in every direction, half the volume of the sphere.
+  let shell = ThinCircularShell
+  {
+    radius: 4.5_f64,
+    thickness: 0.004,
+    youngs_modulus: 2.0e11,
+    poisson_ratio: 0.3,
+    density: 7900.0,
+  };
+  let pressure = 1.0e5;
+  let strain = pressure * 4.5 * 0.7 / (2.0 * 2.0e11 * 0.004);
+  let growth = 2.0 / 3.0 * PI * 4.5_f64.powi(3)
+    * ((1.0_f64 + strain).powi(3) - 1.0);
+  let force = pressure * PI * 20.25;
+  assert_close(
+    shell.hemispherical_bottom_stiffness().unwrap(),
+    force / (growth / (PI * 20.25)), 2.0 * strain, "bottom");
 }
 
 /// `omega^2` of the bending wave of wave number `k` in a membrane shell that
@@ -1748,7 +1818,9 @@ fn a_table_that_does_not_describe_a_vehicle_is_refused()
   assert_eq!(
     AxialModes::new(&film, &BeamModel::in_flight(0.2), 1).err(),
     Some(LiquidColumnTooShort { index: 0 }));
-  assert!(BendingModes::new(&film, &BeamModel::in_flight(0.2), 1).is_ok());
+  assert!(
+    ModalBasis::new(
+      &film, &BeamModel::in_flight(0.2), [AssumedShape::BendingY(0)]).is_ok());
 }
 
 #[test]
