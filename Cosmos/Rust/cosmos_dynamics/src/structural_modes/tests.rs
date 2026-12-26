@@ -818,7 +818,8 @@ fn tanks_between_dry_walls_match_the_exact_axial_frequencies()
 {
   // Transfer matrices for (u, F, w, P), equation (32), mpmath 1.3.0 at 40
   // digits, the inputs of tank_example.
-  let one = [2.7956231797446, 5.5269634774705, 10.080765571152, 10.578737635825];
+  let one =
+    [2.7956231797446, 5.5269634774705, 10.080765571152, 10.578737635825];
   let one_held = [1.4030972013499, 5.5070087989907, 7.8042790477287];
   let two = [
     1.9276973507846, 3.4672679272005, 4.4079238241902, 6.0034439582107,
@@ -1011,7 +1012,11 @@ fn end_load(station: f64, force: f64) -> AxialLoad<f64>
 
 /// The load factor lies above the exact one by the error of the element, whose
 /// size for a uniform load is `(k l)^4 / 720` with `k^2 = N / EI`.
-fn assert_buckles_at(critical: f64, exact: f64, largest_wave: f64, context: &str)
+fn assert_buckles_at(
+  critical: f64,
+  exact: f64,
+  largest_wave: f64,
+  context: &str)
 {
   assert!(critical > exact, "{context}");
   assert_close(critical, exact, 1.1 * largest_wave.powi(4) / 720.0, context);
@@ -1407,7 +1412,8 @@ fn particles_of_the_reference_loading_have_unit_modal_mass_and_no_coupling()
   let products = basis.slope_products(-0.3, 0.7).unwrap();
   let slopes = basis.bending().slope_products(-0.3, 0.7).unwrap();
   // The bending mode behind each coordinate, by plane.
-  let plane = [Some((0, 0)), None, Some((1, 0)), None, Some((0, 1)), None, None];
+  let plane =
+    [Some((0, 0)), None, Some((1, 0)), None, Some((0, 1)), None, None];
   for i in 0..7
   {
     for j in 0..7
@@ -1518,8 +1524,8 @@ fn frequencies_and_shapes_scale_with_the_units()
     &scaled, &BeamModel::in_flight(0.1 / metre), coordinates).unwrap();
   let root = kilogram.sqrt();
   let (here, there) = (0.23, 0.23 / metre);
-  let (section, scaled_section) =
-    (old.structure_section(here).unwrap(), new.structure_section(there).unwrap());
+  let section = old.structure_section(here).unwrap();
+  let scaled_section = new.structure_section(there).unwrap();
   for i in 0..5
   {
     assert_close(
@@ -2174,7 +2180,10 @@ fn a_stack_like_starship_bends_at_seven_tenths_of_a_hertz()
   for &omega in &modes.angular_frequencies()[..2]
   {
     let exact = frequency_below(free_free, &pieces, omega, 0.01);
-    assert_close(omega, exact, 2.0e-4, "transfer matrices");
+    // (22) with m = 8.2e4 kg/m of the oxygen, EI = 2.43e11 N m^2, l = 9.4 m.
+    let wave = 9.4 * (omega * (8.2e4_f64 / 2.43e11).sqrt()).sqrt();
+    assert_close(
+      omega, exact, 1.2 * wave.powi(4) / 1440.0, "transfer matrices");
   }
   let slender = BendingModes::new(
     &full, &BeamModel { theory: EulerBernoulli, ..model }, 1).unwrap();

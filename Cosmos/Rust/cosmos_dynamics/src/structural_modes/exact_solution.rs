@@ -25,7 +25,9 @@ pub enum Piece
 
 fn identity() -> Matrix4
 {
-  core::array::from_fn(|i| core::array::from_fn(|j| f64::from(u8::from(i == j))))
+  core::array::from_fn(|i| {
+    core::array::from_fn(|j| f64::from(u8::from(i == j)))
+  })
 }
 
 fn product(a: &Matrix4, b: &Matrix4) -> Matrix4
