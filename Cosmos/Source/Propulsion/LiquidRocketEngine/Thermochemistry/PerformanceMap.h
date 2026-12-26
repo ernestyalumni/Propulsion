@@ -66,7 +66,8 @@ struct PerformancePoint
 };
 
 /// The body of a kernel: mix, burn, expand, match gamma. `chamber_pressure` in
-/// Pa. A mixture ratio that is not positive and finite is InvalidInput.
+/// Pa. A mixture ratio that is not positive and finite is InvalidInput. A point
+/// that fails is NaN but for its two arguments.
 template <std::floating_point Field>
 COSMOS_HOST_DEVICE PerformancePoint<Field> performance_point(
   const ThermodynamicTable<Field>& table,
@@ -94,12 +95,12 @@ COSMOS_HOST_DEVICE PerformancePoint<Field> performance_point(
     engine_concept.chemistry,
     engine_concept.carbon_phase)};
   point.status = performance.status;
-  point.chamber_temperature = performance.chamber.temperature;
-  point.chamber_molar_mass = performance.chamber.molar_mass;
   if (performance.status != SolutionStatus::Converged)
   {
     return point;
   }
+  point.chamber_temperature = performance.chamber.temperature;
+  point.chamber_molar_mass = performance.chamber.molar_mass;
   point.characteristic_velocity = performance.characteristic_velocity;
   point.vacuum_exhaust_velocity = performance.vacuum_exhaust_velocity;
   point.area_ratio = performance.exit.area_ratio;

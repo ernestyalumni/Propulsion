@@ -241,6 +241,7 @@ COSMOS_HOST_DEVICE void restore_sum(
   // ln S(t) is convex and rises, so Newton's method converges from any start.
   Field shift {zero};
   Field log_sum {zero};
+  bool is_last {false};
   for (int iteration {0}; iteration < maximum_iterations; ++iteration)
   {
     Field largest {zero};
@@ -267,10 +268,14 @@ COSMOS_HOST_DEVICE void restore_sum(
       }
     }
     log_sum = largest + std::log(sum);
-    if (std::fabs(log_sum) <= tolerance)
+    if (is_last)
     {
       break;
     }
+    // One step more than the test asks for. What is left of ln S changes ln x_j
+    // by w_j over the mean of w, 14 for a trace of N2 in hydrogen, and could
+    // keep the element balances from closing.
+    is_last = std::fabs(log_sum) <= tolerance;
     shift -= log_sum * sum / slope;
   }
 

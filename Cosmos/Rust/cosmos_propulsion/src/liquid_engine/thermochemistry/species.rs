@@ -688,14 +688,21 @@ impl<T: RealField> ThermodynamicTable<T>
       graphite[k] = graphite[k].continued_from(
         &graphite[k - 1], T::from_f64(GRAPHITE_BOUNDARIES[k - 1]));
     }
+    let mut liquid_water: [NasaPolynomial<T>; LIQUID_WATER_INTERVAL_COUNT] =
+      core::array::from_fn(
+        |k| NasaPolynomial::from_f64(&LIQUID_WATER_COEFFICIENTS[k]));
+    for k in 1..LIQUID_WATER_INTERVAL_COUNT
+    {
+      liquid_water[k] = liquid_water[k].continued_from(
+        &liquid_water[k - 1], T::from_f64(LIQUID_WATER_BOUNDARIES[k - 1]));
+    }
     Self
     {
       species,
       is_included,
       atomic_masses: core::array::from_fn(|i| T::from_f64(ATOMIC_MASSES[i])),
       graphite,
-      liquid_water: core::array::from_fn(
-        |k| NasaPolynomial::from_f64(&LIQUID_WATER_COEFFICIENTS[k])),
+      liquid_water,
       minimum_temperature: T::from_f64(minimum),
       maximum_temperature: T::from_f64(MAXIMUM_TEMPERATURE),
     }

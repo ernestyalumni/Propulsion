@@ -72,7 +72,8 @@ COSMOS_HOST_DEVICE bool are_atoms_of(
 /// takes up heat, Eq. (8.2), at the enthalpy of `propellants` and a pressure in
 /// Pa. With too much oxygen the oxygen is left; nitrogen stays N2. `fuel` is a
 /// gas of the table made of hydrogen, or of carbon and hydrogen, and the carbon
-/// of the mixture must be that of its hydrogen; else InvalidInput.
+/// of the mixture must be that of its hydrogen; else InvalidInput. So is a
+/// product that the table leaves out.
 template <std::floating_point Field>
 COSMOS_HOST_DEVICE GasState<Field> complete_combustion(
   const ThermodynamicTable<Field>& table,
@@ -101,7 +102,7 @@ COSMOS_HOST_DEVICE GasState<Field> complete_combustion(
   const Field fuel_amount {amounts[HYDROGEN] / hydrogen};
   if (!(fuel_amount > zero) ||
     !(std::fabs(amounts[CARBON] - carbon * fuel_amount) <=
-      static_cast<Field>(Detail::ATOM_TOLERANCE) * fuel_amount))
+      static_cast<Field>(Detail::ATOM_TOLERANCE) * carbon * fuel_amount))
   {
     return GasState<Field>::failed(SolutionStatus::InvalidInput, 0);
   }
@@ -154,7 +155,7 @@ COSMOS_HOST_DEVICE GasState<Field> diluted_core(
   const Field fuel_amount {one / table.molar_mass(fuel_index)};
   if (!(mixture_ratio > zero) || !std::isfinite(mixture_ratio) ||
     !(core_mixture_ratio > zero) || !std::isfinite(core_mixture_ratio) ||
-    !Detail::are_atoms_of(
+    !table.is_included(fuel_index) || !Detail::are_atoms_of(
       table, fuel_index, fuel_amount, fuel.element_amounts))
   {
     return GasState<Field>::failed(SolutionStatus::InvalidInput, 0);

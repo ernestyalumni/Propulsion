@@ -155,6 +155,7 @@ fn consists_of<T: RealField>(
 }
 
 /// A kilogram of gas made of `moles`, in mol, that holds `specific_enthalpy`.
+/// `frozen_state` refuses species the table leaves out.
 fn unreacting_gas<T: RealField>(
   table: &ThermodynamicTable<T>,
   moles: &[T; SPECIES_COUNT],
@@ -164,10 +165,6 @@ fn unreacting_gas<T: RealField>(
   let mut gas_amount = T::zero();
   for j in 0..SPECIES_COUNT
   {
-    if moles[j] > T::zero() && !table.is_included(j)
-    {
-      return GasState::failed(SolutionStatus::InvalidInput, 0);
-    }
     gas_amount = gas_amount + moles[j];
   }
   let composition = Composition

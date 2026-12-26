@@ -89,7 +89,7 @@ const THERMAL: usize = ELEMENT_COUNT;
 type Vector<T> = [T; UNKNOWN_COUNT];
 type Matrix<T> = [[T; UNKNOWN_COUNT]; UNKNOWN_COUNT];
 
-/// Where an iteration begins: any temperature and any composition.
+/// Where an iteration begins: any temperature and any composition, even NaN.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StartingPoint<T: RealField>
 {
@@ -442,7 +442,8 @@ impl<'a, T: RealField> GasProblem<'a, T>
     {
       if !self.is_present[j] { continue; }
       let atoms = self.table.atoms(j);
-      let fraction = start.mole_fractions[j].maximum(floor);
+      // In this order a NaN becomes the floor.
+      let fraction = floor.maximum(start.mole_fractions[j]);
       let weight = fraction.maximum(T::from_f64(START_WEIGHT_FLOOR));
       let potential = standard_states[j].chemical_potential()
         + self.logarithm_of_pressure + fraction.natural_logarithm();
@@ -469,9 +470,10 @@ impl<'a, T: RealField> GasProblem<'a, T>
     self.normalized(temperature, &potentials, standard_states, graphite)
   }
 
+  /// A NaN becomes the lower end.
   fn within_range(&self, temperature: T) -> T
   {
-    temperature.maximum(self.table.minimum_temperature())
+    self.table.minimum_temperature().maximum(temperature)
       .minimum(self.table.maximum_temperature())
   }
 
@@ -528,6 +530,7 @@ impl<'a, T: RealField> GasProblem<'a, T>
     let mut mole_fractions = [zero; SPECIES_COUNT];
     let mut logarithms = [zero; SPECIES_COUNT];
     let mut mean_weight = zero;
+    let mut is_last = false;
     for _ in 0..MAXIMUM_SHIFTS
     {
       let mut largest = zero;
@@ -561,10 +564,14 @@ impl<'a, T: RealField> GasProblem<'a, T>
       {
         mole_fractions[j] = mole_fractions[j] / sum;
       }
-      if logarithm_of_sum.absolute_value() <= tolerance
+      if is_last
       {
         break;
       }
+      // One step more than the test asks for. What is left of `ln S` changes
+      // `ln x_j` by `w_j / <w>`, 14 for a trace of N2 in hydrogen, and could
+      // keep the element balances from closing.
+      is_last = logarithm_of_sum.absolute_value() <= tolerance;
       shift = shift - logarithm_of_sum / mean_weight;
     }
     Iterate
@@ -610,8 +617,10 @@ impl<'a, T: RealField> GasProblem<'a, T>
         scale = scale + term.absolute_value();
       }
     }
-    value = value
-      + self.graphite_carbon() * iterate.graphite.chemical_potential();
+    let solid =
+      self.graphite_carbon() * iterate.graphite.chemical_potential();
+    value = value + solid;
+    scale = scale + solid.absolute_value();
     let gas_constant = T::from_f64(UNIVERSAL_GAS_CONSTANT);
     match self.assigned
     {
@@ -1550,6 +1559,70 @@ mod tests
       assert!((warm.temperature / cold.temperature - 1.0).abs() < 1.0e-12);
       assert!(warm.iteration_count <= limit, "{}", warm.iteration_count);
       assert!(2 * warm.iteration_count < cold.iteration_count);
+    }
+  }
+
+  #[test]
+  fn a_guess_that_is_no_number_does_no_harm()
+  {
+    let table = ThermodynamicTable::<f64>::new();
+    let amounts = mixture(METHANE, 3.6, 0.0);
+    let assigned = AssignedState::SpecificEnthalpy(-1.5e6);
+    let cold =
+      cold_solve(&table, &amounts, assigned, 1.0e7, CarbonPhase::GasOnly);
+    let failed = GasState::failed(SolutionStatus::NotConverged, 0);
+    for temperature in [f64::NAN, 3000.0]
+    {
+      let state = equilibrium(&table, &amounts, assigned, 1.0e7,
+        CarbonPhase::GasOnly, &StartingPoint::near(&failed, temperature));
+      assert!((state.temperature / cold.temperature - 1.0).abs() < 1.0e-12);
+    }
+  }
+
+  #[test]
+  fn what_is_left_of_the_sum_does_not_stall_the_balances()
+  {
+    // Heavy traces in hydrogen and a little gas over much graphite. Each of
+    // these ended as `NotConverged`, some in Rust and some in the C++ twin,
+    // when the shift stopped as soon as ln S was below its tolerance: a
+    // remainder of 1e-13 moves a trace by up to 14 times as much.
+    let table = ThermodynamicTable::<f64>::new();
+    for (amounts, pressure, temperature) in [
+      ([82.56105295128849, 8.312491271753391, 0.0003418165253231103,
+        4.4215678367527046e-10], 147471.44014354618, 5481.1177664202305),
+      ([82.71347374321432, 6.501625627222149, 2.625804559970923e-9,
+        2.308585346210393e-6], 1.2906096163600267, 3871.9005313367516),
+      ([83.25909319709457, 1.440594229482013e-9, 0.0, 6.66552745320958e-7],
+        2288.953445564972, 310.04835660952637),
+      ([83.25883712116782, 1.1561872668089389e-7, 0.00019281100451740008,
+        8.472489563093204e-10], 51.96709578843276, 308.405610189124),
+      ([1.6011460793504579, 803.19510404120081, 1.7467720321941216,
+        10.227201065602248], 249296.13625747786, 3079.972234253939),
+      ([24.826676545045757, 547.03987584860533, 7.9157327761718701,
+        1.6980365523993068], 9171.0863508024613, 2639.0970719638226),
+      ([0.00012124233978239184, 992.10129238972331, 2.1827523179915453e-05,
+        0.0014006094267411473], 1624.611191772552, 4384.146686592249)]
+    {
+      for phase in [CarbonPhase::GasOnly, CarbonPhase::GraphiteAllowed]
+      {
+        // No gas holds more carbon than hydrogen and oxygen atoms.
+        if phase == CarbonPhase::GasOnly
+          && amounts[CARBON] > amounts[HYDROGEN] + amounts[OXYGEN]
+        {
+          continue;
+        }
+        let state = cold_solve(&table, &amounts,
+          AssignedState::Temperature(temperature), pressure, phase);
+        assert!(state.is_converged());
+        for assigned in [
+          AssignedState::SpecificEnthalpy(state.specific_enthalpy),
+          AssignedState::SpecificEntropy(state.specific_entropy)]
+        {
+          let again = cold_solve(&table, &amounts, assigned, pressure, phase);
+          assert!(again.is_converged(), "{temperature} {assigned:?}");
+          assert!((again.temperature / temperature - 1.0).abs() < 1.0e-11);
+        }
+      }
     }
   }
 

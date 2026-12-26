@@ -214,6 +214,37 @@ pub fn element_amounts_of<T: RealField>(
   amounts
 }
 
+/// How far a composition may be from one kilogram, and its mole fractions from
+/// adding to one. Single precision needs this much for 26 terms.
+const COMPOSITION_TOLERANCE: f64 = 1.0e-5;
+
+/// Whether this is a kilogram of gases of the table, and perhaps graphite.
+fn is_a_kilogram<T: RealField>(
+  table: &ThermodynamicTable<T>,
+  composition: &Composition<T>) -> bool
+{
+  let zero = T::zero();
+  let one = T::one();
+  let tolerance = T::from_f64(COMPOSITION_TOLERANCE);
+  let mut sum = zero;
+  let mut molar_mass = zero;
+  for j in 0..SPECIES_COUNT
+  {
+    let fraction = composition.mole_fractions[j];
+    if !(fraction >= zero) || (fraction > zero && !table.is_included(j))
+    {
+      return false;
+    }
+    sum = sum + fraction;
+    molar_mass = molar_mass + fraction * table.molar_mass(j);
+  }
+  let mass = composition.gas_amount * molar_mass
+    + composition.graphite_amount * table.atomic_mass(CARBON);
+  composition.graphite_amount >= zero
+    && (sum - one).absolute_value() <= tolerance
+    && (mass - one).absolute_value() <= tolerance
+}
+
 const MAXIMUM_TEMPERATURE_ITERATIONS: usize = 100;
 /// Relative Newton step that ends the frozen iteration, in machine epsilons.
 /// The error left is of the order of its square, so this gives all digits there
@@ -226,6 +257,9 @@ const TEMPERATURE_TOLERANCE_IN_EPSILONS: f64 = 4096.0;
 /// Enthalpy and entropy rise with temperature at fixed composition and
 /// pressure, because the frozen heat capacity is positive. So the temperature
 /// is a single root, found by Newton's method inside a bracket.
+///
+/// A composition that is not a kilogram of gases of the table is
+/// `InvalidInput`. The search begins at `first_temperature`, K; any will do.
 pub fn frozen_state<T: RealField>(
   table: &ThermodynamicTable<T>,
   composition: &Composition<T>,
@@ -234,6 +268,7 @@ pub fn frozen_state<T: RealField>(
   first_temperature: T) -> GasState<T>
 {
   if !(pressure > T::zero()) || !pressure.is_finite()
+    || !is_a_kilogram(table, composition)
   {
     return GasState::failed(SolutionStatus::InvalidInput, 0);
   }
@@ -270,7 +305,8 @@ pub fn frozen_state<T: RealField>(
   let tolerance = T::from_f64(TEMPERATURE_TOLERANCE_IN_EPSILONS)
     * T::machine_epsilon();
   let (mut lower, mut upper) = (minimum, maximum);
-  let mut temperature = first_temperature.maximum(minimum).minimum(maximum);
+  // In this order a NaN becomes the lower end.
+  let mut temperature = minimum.maximum(first_temperature).minimum(maximum);
   for iteration_count in 1..=MAXIMUM_TEMPERATURE_ITERATIONS
   {
     let (value, slope) = excess(temperature);
@@ -481,12 +517,72 @@ mod tests
     let invalid = SolutionStatus::InvalidInput;
     assert_eq!(status(AssignedState::Temperature(1000.0), 0.0), invalid);
     assert_eq!(status(AssignedState::Temperature(f64::NAN), 1.0e6), invalid);
-    // Nothing at all has no enthalpy at any temperature.
+  }
+
+  #[test]
+  fn what_is_not_a_kilogram_of_the_tables_gases_is_refused()
+  {
+    let table = ThermodynamicTable::<f64>::new();
+    let gas = combustion_gas(&table);
+    let status = |table: &ThermodynamicTable<f64>, gas: &Composition<f64>| {
+      let states = [AssignedState::Temperature(1500.0),
+        AssignedState::SpecificEnthalpy(0.0),
+        AssignedState::SpecificEntropy(1.0e4)]
+        .map(|assigned| frozen_state(table, gas, assigned, 1.0e6, 1500.0));
+      assert_eq!(states[0].status, states[1].status);
+      assert_eq!(states[0].status, states[2].status);
+      states[0].status
+    };
+    let invalid = SolutionStatus::InvalidInput;
+    assert_eq!(status(&table, &gas), SolutionStatus::Converged);
     let nothing = Composition {
       mole_fractions: [0.0; SPECIES_COUNT], gas_amount: 0.0,
       graphite_amount: 0.0 };
-    let state = frozen_state(&table, &nothing,
-      AssignedState::SpecificEnthalpy(0.0), 1.0e6, 1500.0);
-    assert_eq!(state.status, SolutionStatus::NotConverged);
+    assert_eq!(status(&table, &nothing), invalid);
+    let heavy = Composition { gas_amount: 1.001 * gas.gas_amount, ..gas };
+    assert_eq!(status(&table, &heavy), invalid);
+    let sooty = Composition { graphite_amount: 1.0, ..gas };
+    assert_eq!(status(&table, &sooty), invalid);
+    let with = |changes: &[(Species, f64)]| {
+      let mut changed = gas;
+      for (species, change) in changes
+      {
+        changed.mole_fractions[species.index()] += change;
+      }
+      changed
+    };
+    assert_eq!(status(&table, &with(&[(Species::Oxygen, f64::NAN)])), invalid);
+    // The same mass and the same moles, but less than nothing of one gas.
+    let mass = |species: Species| table.molar_mass(species.index());
+    let (water, oxygen, hydrogen) = (mass(Species::Water),
+      mass(Species::Oxygen), mass(Species::Hydrogen));
+    let traded = -0.04 * (oxygen - hydrogen) / (water - hydrogen);
+    assert_eq!(status(&table, &with(&[(Species::Oxygen, -0.04),
+      (Species::Water, -traded), (Species::Hydrogen, 0.04 + traded)])),
+      invalid);
+    // Fractions that add to 1.1 weigh a kilogram all the same.
+    let mut crowded = gas;
+    for x in &mut crowded.mole_fractions { *x *= 1.1; }
+    crowded.gas_amount /= 1.1;
+    assert_eq!(status(&table, &crowded), invalid);
+    // A gas the table leaves out has data that may begin above its range.
+    let few = ThermodynamicTable::with_species(&[Species::Water,
+      Species::CarbonMonoxide, Species::CarbonDioxide, Species::Hydrogen,
+      Species::Oxygen]).unwrap();
+    assert_eq!(status(&few, &gas), invalid);
+  }
+
+  #[test]
+  fn a_guess_that_is_no_number_does_no_harm()
+  {
+    let table = ThermodynamicTable::<f64>::new();
+    let gas = combustion_gas(&table);
+    let find = |guess| frozen_state(&table, &gas,
+      AssignedState::SpecificEnthalpy(-3.0e6), 1.0e6, guess);
+    let expected = find(1500.0).temperature;
+    for guess in [f64::NAN, f64::INFINITY, -1.0]
+    {
+      assert!((find(guess).temperature / expected - 1.0).abs() < 1.0e-13);
+    }
   }
 }

@@ -250,6 +250,37 @@ COSMOS_HOST_DEVICE ElementAmounts<Field> element_amounts_of(
 namespace Detail
 {
 
+/// How far a composition may be from one kilogram and its mole fractions from
+/// adding to one. Single precision needs this much for 26 terms.
+inline constexpr double COMPOSITION_TOLERANCE {1.0e-5};
+
+/// Whether this is a kilogram of gases of the table, and perhaps graphite.
+template <std::floating_point Field>
+COSMOS_HOST_DEVICE bool is_a_kilogram(
+  const ThermodynamicTable<Field>& table,
+  const Composition<Field>& composition)
+{
+  const Field zero {static_cast<Field>(0)};
+  const Field one {static_cast<Field>(1)};
+  const Field tolerance {static_cast<Field>(COMPOSITION_TOLERANCE)};
+  Field sum {zero};
+  Field molar_mass {zero};
+  for (int j {0}; j < SPECIES_COUNT; ++j)
+  {
+    const Field x {composition.mole_fractions[j]};
+    if (!(x >= zero) || (x > zero && !table.is_included(j)))
+    {
+      return false;
+    }
+    sum += x;
+    molar_mass += x * table.molar_mass(j);
+  }
+  const Field mass {composition.gas_amount * molar_mass +
+    composition.graphite_amount * table.atomic_mass(CARBON)};
+  return composition.graphite_amount >= zero &&
+    std::fabs(sum - one) <= tolerance && std::fabs(mass - one) <= tolerance;
+}
+
 /// Everything section 5.1 says of a composition at T and p, with the
 /// derivatives of the frozen gas, section 5.4.
 template <std::floating_point Field>
@@ -305,7 +336,8 @@ COSMOS_HOST_DEVICE GasState<Field> frozen_state_at(
 
 /// The state of a gas whose composition is given, at an assigned temperature,
 /// enthalpy or entropy and a pressure in Pa. The search for the temperature
-/// begins at `first_temperature`, in K, which changes the speed only.
+/// begins at `first_temperature`, in K, which changes the speed only. A
+/// composition that is not a kilogram of gases of the table is InvalidInput.
 template <std::floating_point Field>
 COSMOS_HOST_DEVICE GasState<Field> frozen_state(
   const ThermodynamicTable<Field>& table,
@@ -320,7 +352,8 @@ COSMOS_HOST_DEVICE GasState<Field> frozen_state(
   const Field tolerance {
     static_cast<Field>(4096) * Utilities::MACHINE_EPSILON<Field>};
   if (!(pressure > zero) || !std::isfinite(pressure) ||
-    !std::isfinite(assigned.value))
+    !std::isfinite(assigned.value) ||
+    !Detail::is_a_kilogram(table, composition))
   {
     return GasState<Field>::failed(SolutionStatus::InvalidInput, 0);
   }

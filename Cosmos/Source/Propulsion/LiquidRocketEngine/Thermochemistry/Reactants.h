@@ -130,15 +130,15 @@ struct PropellantStream
   }
 
   /// A gas of the table at a temperature in K. Nothing if the temperature lies
-  /// outside the data of that gas.
+  /// outside the range of the table, or if the table leaves the gas out.
   static std::optional<PropellantStream> gas(
     const ThermodynamicTable<Field>& table,
     const Species species,
     const Field temperature)
   {
     const int j {index(species)};
-    if (!(temperature >=
-        static_cast<Field>(SPECIES_RECORDS[j].minimum_temperature)) ||
+    if (!table.is_included(j) ||
+      !(temperature >= table.minimum_temperature()) ||
       !(temperature <= table.maximum_temperature()))
     {
       return std::nullopt;
