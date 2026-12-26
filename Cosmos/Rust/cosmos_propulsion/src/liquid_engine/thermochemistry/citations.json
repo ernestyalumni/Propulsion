@@ -45,6 +45,24 @@
       "supports": "derivation note, section 8: measured c* of methane gas generators (p. 104), temperatures against equilibrium (p. 105), fits for RP-1 generators (p. 119)"
     },
     {
+      "url": "https://www.codata.info/resources/databases/key1.html",
+      "title": "CODATA Key Values for Thermodynamics",
+      "accessed": "2026-12-25",
+      "supports": "C++ tests only: heats of formation and entropies at 298.15 K"
+    },
+    {
+      "url": "https://physics.nist.gov/PhysRefData/Handbook/Tables/oxygentable5.htm",
+      "title": "NIST Handbook of Basic Atomic Spectroscopic Data, Energy Levels of Neutral Oxygen (O I)",
+      "accessed": "2026-12-25",
+      "supports": "C++ tests only: electronic levels for the partition function of O"
+    },
+    {
+      "url": "https://physics.nist.gov/PhysRefData/Handbook/Tables/nitrogentable5.htm",
+      "title": "NIST Handbook of Basic Atomic Spectroscopic Data, Energy Levels of Neutral Nitrogen (N I)",
+      "accessed": "2026-12-25",
+      "supports": "C++ tests only: electronic levels for the partition function of N"
+    },
+    {
       "slug": "Sutton-RocketPropulsionElements-9e",
       "artifact": "chapters/005-5-chemical-rocket-propellant-performance-analysis.md",
       "equations": [
@@ -63,7 +81,7 @@
         "5-23"
       ],
       "printed_pages": "161-166",
-      "supports": "not used: both set the Gibbs energy of the products equal to that of the reactants, which is not the condition of equilibrium (derivation note, section 16)"
+      "supports": "compared: 5-13 is the condition of equilibrium, but 5-23 and the text before 5-13 set the Gibbs energy of the products equal to that of the propellants, which is not (derivation note, section 16)"
     },
     {
       "slug": "Sutton-RocketPropulsionElements-9e",
@@ -121,7 +139,7 @@
         "4.51"
       ],
       "printed_pages": "167",
-      "supports": "not used: the change of Gibbs energy between reactants and products set to zero (derivation note, section 16)"
+      "supports": "not used: the text before it sets the change of Gibbs energy between reactants and products to zero, while the equation defines a standard change (derivation note, section 16)"
     },
     {
       "slug": "Humble-SpacePropulsionAnalysisDesign",

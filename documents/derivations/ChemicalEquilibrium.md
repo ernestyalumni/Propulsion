@@ -121,11 +121,13 @@ NASA's own codes to 10⁻⁵, not better.
 
 All gases change polynomial at 1000 K; graphite at 600 and 2000 K. NASA made
 neighbouring fits agree there [B, p. 3], but ten printed digits leave gaps: up
-to 4.5·10⁻⁸ in cp/R, 1.5·10⁻⁷ in h/RT (ozone) and 3.5·10⁻⁸ in s/R. They are
-harmless in size and not in kind. If the enthalpy of a mixture jumps up by a
+to 4.5·10⁻⁸ in cp/R, 1.5·10⁻⁷ in h/RT (ozone) and 3.5·10⁻⁸ in s/R. The fits of
+liquid water sum terms a thousand times their result, and at 373.15 K they miss
+each other by 5.2·10⁻⁵ in h/RT and 5.8·10⁻⁶ in s/R. The gaps are harmless in
+size and not in kind. If the enthalpy of a mixture jumps up by a
 hair at 1000 K, an assigned enthalpy inside the jump belongs to no temperature,
 and a solver that must meet it to 10⁻¹² never ends. So the table shifts b1 and
-b2 of the upper interval,
+b2 of the upper interval of every gas, of graphite and of liquid water,
 
     b1' = b1 + T_b [ (h/RT)_low − (h/RT)_high ],
     b2' = b2 + (s/R)_low − (s/R)_high       at the boundary T_b,         (2.4)
@@ -253,7 +255,9 @@ B3; C]:
 | `rp_1` | CH1.95 | 298.15 | −24717.7 | – |
 
 The CoolProp column is h_l(T_b) − h_ideal(298.15 K) + Δ_f h. NASA's hydrogen is
-parahydrogen, which is what a tank holds after conversion. Normal hydrogen,
+parahydrogen, which is what a tank holds after conversion. The element at zero
+is normal hydrogen, which lies 58 J/mol above parahydrogen at 298.15 K, so the
+−8926 J/mol that CoolProp's parahydrogen gives by itself becomes −8984. Normal hydrogen,
 liquid but not converted, lies 1.06 kJ/mol higher, or 0.53 MJ per kilogram of
 hydrogen. RP-1 is a blend; its formula and enthalpy are NASA's choice of a
 typical one.
@@ -472,12 +476,18 @@ allowed.
 *The shift.* ln S(t) with S(t) = Σ_j exp(z_j + t w_j) is convex and rises with
 slope Σ x_j w_j > 0. So Newton's method, t ← t − ln S/Σ x_j w_j, converges from
 any start, from the right after its first step. The largest exponent is taken
-out of the sum so that nothing overflows. It ends at |ln S| ≤ 512 eps, after at
-most 40 steps, and the mole fractions are divided by the last S.
+out of the sum so that nothing overflows. When |ln S| ≤ 512 eps it takes *one
+more* step and ends, after at most 40 in all, and the mole fractions are divided
+by the last S. The extra step matters. A remainder of ln S changes ln x_j by
+w_j/Σx_k w_k times itself, which is 14 for a trace of N2 in hydrogen. Without
+that step the balances of some mixtures went round in circles just above their
+tolerance: 105 of some 99 800 random (s, p) solves in the C++ twin.
 
 *The test.* If the dual value has fallen by more than 512 eps times the sum of
 the absolute values of its terms, τ is halved, up to 40 times. This asks for no
-minimum rise, so it is not a proof of convergence. The evidence is §4.8.
+minimum rise, so it is not a proof of convergence. The evidence is §4.8. The
+cuts above do nearly all the work: with this test removed, 319 648 random solves
+ended with the same statuses after 0.4 % more iterations.
 
 ### 4.6 Graphite
 
@@ -528,7 +538,9 @@ weighted least squares on (4.4),
     W_j = max(x_j, 10⁻⁶),   x_j raised to at least 10⁻²⁵,                (4.23)
 
 followed by the shift. The weights let the major species decide; the floors keep
-a start with zeros usable.
+a start with zeros usable. A NaN in a start counts as the floor, a NaN for its
+temperature as the lower end of the range, so a bad guess costs steps and nothing
+else.
 
 *Range.* When T stands at an end of the data and E still points outward, the
 thermal equation is replaced by θ = 0. That is the condition for a maximum over
@@ -604,23 +616,36 @@ from the cold start:
 
 | 6 × 95 634 solves | (T, p) | (h, p) | (s, p) |
 |---|---|---|---|
-| gas only: most iterations, mean | 39, 14.9 | 50, 18.7 | 50, 17.6 |
-| graphite allowed | 52, 17.2 | 72, 21.2 | 63, 20.0 |
+| gas only: most iterations, mean | 40, 14.9 | 50, 18.7 | 49, 17.6 |
+| graphite allowed | 52, 17.2 | 72, 21.3 | 64, 20.0 |
 
 None failed. Temperatures came back to 8.5·10⁻¹² and elements to 9.1·10⁻¹³. At
 exactly 300 and 6000 K the last digit decides whether an assigned h or s lies in
 the range, so about half of those states report the end of the range.
 
 *Random mixtures.* 400 000 random b_i over four decades, 10³ to 10⁸ Pa, any
-temperature: no failure where the elements can be held. Over fourteen decades,
-1 to 10¹⁰ Pa and with graphite allowed, every state was found at (T, p); of
-789 708 solves that had to find T again from h or s 58 failed, all of them
-nearly pure carbon.
+temperature, and 400 000 more over fourteen decades, 1 to 10¹⁰ Pa, each with and
+without graphite, and each found again from its h and its s: no failure where the
+elements can be held. The longest took 255 iterations, counting its solve
+without graphite and its solve with it.
 
-*Single precision.* The same scan ends with 0 failures at (T, p) and (h, p). At
-(s, p) 216 and 154 of 95 634 stop with `NotConverged`, all at exactly 6000 K.
-Elements are good to 5·10⁻⁴ and temperatures to 0.6 %, the worst near 300 K:
-there the heat of reaction is a hundred times RT, and it goes with the elements.
+*Limits.* Three were looked for and found. All end as `NotConverged`.
+
+- An element of less than some 10⁻⁶⁰ mol/kg. Newton's step asks ln x of a gas
+  that has to vanish to fall by one, so every decade costs ln 10 = 2.3 steps from
+  a cold start, and 200 run out. At 10⁻⁶⁰ none of 3868 random states failed, at
+  10⁻⁸⁰ a fifth, at 10⁻¹⁵⁰ nearly all. Give such an element as zero.
+- A table of so few gases that they do not span their elements, such as CO2, N2
+  and CH3 alone. The direction of π that no gas feels is then left to round-off,
+  and 1 % of such cases fail (922 of 115 655 random tables of one to seven
+  gases). Tables that span their elements never did (0 of 284 345).
+- Single precision at the end of the range. The same scan as above ends with no
+  failures at (T, p) and (h, p), and at (s, p) 250 and 166 of 95 634 stop, all at
+  exactly 6000 K: the end of the range is active in one step and not in the next,
+  and round-off keeps the residual above its tolerance, 1.2 times in the case
+  traced. Elements are
+  good to 5·10⁻⁴ and temperatures to 0.6 %, the worst near 300 K: there the heat
+  of reaction is a hundred times RT, and it goes with the elements.
 
 ## 5. Properties of the mixture
 
@@ -718,8 +743,12 @@ With 64 eps one search in 1500 for an assigned h never ended. In two million
 solves of random gases the longest took 21 steps; after 100 the status is
 `NotConverged`.
 
-The two ends of the range are tested first and give the range status, or
-`InvalidInput` if the assigned value is not finite. A frozen state has no
+A composition is refused as `InvalidInput` if it is not a kilogram: a fraction
+or an amount of graphite that is negative or NaN, a gas the table leaves out,
+fractions that add to one, or masses that add to a kilogram, only outside 10⁻⁵.
+Single precision needs that much for 26 terms. Then the two ends of the range are
+tested and give the range status, or `InvalidInput` if the assigned value is not
+finite. A frozen state has no
 element potentials: they are returned as zero, and so are the activities of
 carbon and water.
 
@@ -818,7 +847,7 @@ impulse and also the larger c*. Methane at O/F 3.6, 300 bar and ε = 40:
 
 | | c*, m/s | c_v, m/s | c_v/g_0, s | p_e, bar | T_e, K |
 |---|---|---|---|---|---|
-| shifting | 1850.94 | 3638.71 | 371.05 | 0.7828 | 1968.5 |
+| shifting | 1850.94 | 3638.71 | 371.04 | 0.7828 | 1968.5 |
 | frozen from the throat | 1850.94 | 3465.67 | 353.40 | 0.6003 | 1354.0 |
 | frozen from the chamber | 1817.87 | 3415.98 | 348.33 | 0.5905 | 1274.9 |
 
@@ -860,11 +889,11 @@ nozzle is assumed to flow full; separation belongs to `NozzlePerformance.md` §4
 | | fuel, p_c, ε | impulse, m/s, at O/F | c*, m/s, at O/F | T_c, K, at O/F |
 |---|---|---|---|---|
 | shifting | CH4, 300 bar, 40 | 3640.0 at 3.52 | 1884.6 at 2.97 | 3767 at 3.78 |
-| frozen | same | 3472.1 at 3.00 | 1859.9 at 2.85 | |
-| shifting | H2, 200 bar, 70 | 4555.9 at 5.10 | 2428.3 at 3.36 | 3739 at 7.79 |
-| frozen | same | 4491.5 at 4.10 | 2423.4 at 3.20 | |
+| frozen | same | 3472.1 at 2.99 | 1859.9 at 2.85 | |
+| shifting | H2, 200 bar, 70 | 4555.9 at 5.10 | 2428.3 at 3.36 | 3738 at 7.78 |
+| frozen | same | 4491.5 at 4.09 | 2423.4 at 3.20 | |
 | shifting | RP-1, 100 bar, 16 | 3325.6 at 2.65 | 1812.6 at 2.30 | 3758 at 3.01 |
-| frozen | same | 3153.6 at 2.30 | 1778.2 at 2.22 | |
+| frozen | same | 3153.7 at 2.30 | 1778.2 at 2.22 | |
 
 All lie on the fuel-rich side of the stoichiometric ratio, 3.989 for methane,
 7.937 for hydrogen: light molecules are worth more than the last degrees.
@@ -895,11 +924,11 @@ The two differ, and each spoils the other's quantity:
 | Expansion | ε | γ by thrust | its p_e over the real one | γ by p_e | its C_v over the real one |
 |---|---|---|---|---|---|
 | CH4, O/F 3.6, 300 bar | 40 | 1.1308 | 1.051 | 1.1434 | 0.992 |
-| same | 150 | 1.1366 | 1.110 | 1.1572 | 0.983 |
+| same | 150 | 1.1366 | 1.110 | 1.1572 | 0.982 |
 | CH4, O/F 3.4, 100 bar | 40 | 1.1350 | 1.071 | 1.1522 | 0.989 |
-| H2, O/F 6, 206 bar | 69 | 1.1786 | 1.111 | 1.2024 | 0.984 |
+| H2, O/F 6, 206 bar | 69 | 1.1785 | 1.111 | 1.2024 | 0.984 |
 | RP-1, O/F 2.36, 97 bar | 16 | 1.1684 | 1.050 | 1.1837 | 0.993 |
-| CH4, O/F 3.6, 300 bar, frozen | 40 | 1.2049 | 1.040 | 1.2149 | 0.995 |
+| CH4, O/F 3.6, 300 bar, frozen | 40 | 1.2049 | 1.040 | 1.2149 | 0.994 |
 
 All are shifting but the last. An exit pressure 5 to 11 % too high delays the
 onset of separation by as much: the model nozzle stays full too long. That is
@@ -984,8 +1013,9 @@ with n_c, x_c,j the core's composition per kilogram, F the fuel. The atoms add
 up to the b_i of the whole. T follows from the enthalpy of the whole; the core's
 own temperature drops out. A core that does not converge passes its status on.
 The fuel must hold the atoms of the gas F, again within 10⁻⁶, and r and r_c must
-be positive; else `InvalidInput`. If r ≥ r_c everything reacts. The one
-parameter r_c stands for how far the dilution goes before the reactions stop.
+be positive; else `InvalidInput`. If r ≥ r_c everything reacts, r_c being
+replaced by r. The state is that of a frozen gas (§5.4) in either case, so its cp
+and γ_s are the frozen ones and have no jump at r_c. The one parameter r_c stands for how far the dilution goes before the reactions stop.
 
 ### 8.3 Finite-rate chemistry
 
@@ -999,8 +1029,8 @@ how far it holds there. At 300 bar, temperatures in K:
 |---|---|---|---|---|---|---|---|
 | 0.2 | 766 | 753 | 683 | 551 | 531 | 516 | 537 |
 | 0.3 | 1020 | 947 | 936 | 749 | 725 | 705 | 737 |
-| 0.4 | 1235 | 1066 | 1177 | 910 | 882 | 857 | 901 |
-| 0.5 | 1427 | 1151 | 1353 | 1051 | 1019 | 989 | 1044 |
+| 0.4 | 1234 | 1066 | 1177 | 910 | 882 | 857 | 901 |
+| 0.5 | 1426 | 1151 | 1353 | 1051 | 1019 | 989 | 1044 |
 
 - After mixing nothing changes: 2 ms and 10 ms give the same gas. It is frozen.
 - Pressure matters little: at 69 and 900 bar the 1 ms column is 521 to 1002 K
@@ -1147,6 +1177,9 @@ There the gas is cold and the error is not small:
 | H2, 800 K | 1.02 (1.02) | 1.07 (1.07) | 1.14 (1.14) | 1.21 (1.20) |
 | H2O, 900 K | 0.96 (0.98) | 0.87 (0.95) | 0.76 (0.94) | 0.70 (1.02) |
 
+The equations of state behind this table end at 800 bar for oxygen and at 625 K
+for methane, so those entries for 900 bar and for 900 K are extrapolations.
+
 The temperature suffers less. At the enthalpy of the ideal gas, the real one is
 colder by 0, 6 and 15 K for O2 at 300, 600 and 900 bar, by 0, 5 and 12 K for CH4
 and by 17, 35 and 52 K for H2; steam would be hotter, by 81, 137 and 177 K. So
@@ -1272,18 +1305,33 @@ throw; constructors refuse:
 | `NonPositiveMixtureRatio` | r > 0 and finite |
 | `MapSizeMismatch` | room for n_r · n_p points |
 
-*For the C++ twin.*
+*C++* has these names in the namespace
+`Propulsion::LiquidRocketEngine::Thermochemistry`, with these differences:
 
-- `performance_point` must not call a mixing function that throws. Give the
-  arithmetic of (3.2) to a marked function, let the throwing factory call it,
-  and let `performance_point` test r itself and return `InvalidInput`.
-- `complete_combustion` and `diluted_core` need nothing that throws either.
-- NaN and the machine epsilon as scalar constants at namespace scope: the
-  functions of `std::numeric_limits` are host code to nvcc.
-- The coefficients live in the table, which the host builds: 649 numbers and 26
-  flags, 5.2 kB in double precision. A kernel takes a pointer to it rather than
-  a copy per thread. An iterate of the solver is 139 numbers, of which two are
-  alive.
+| Rust | C++ |
+|---|---|
+| `ThermodynamicTable::new()` | `with_all_species()` |
+| `species.index()` | `index(species)` |
+| `AssignedState::Temperature(T)`, `NozzleExit::AreaRatio(ε)`, … | `AssignedState::temperature(T)`, `NozzleExit::area_ratio(ε)`, …: a kind and a value |
+| `element_amounts_of` gives an array | it gives `ElementAmounts`, which holds one |
+| `propellants.element_amounts()` and `specific_enthalpy()` | fields |
+| `Option` for a gas out of range; no potential of liquid water | `std::optional`; NaN |
+| `Err(ThermochemistryError)` | `std::invalid_argument`, on the host only |
+
+- `PropellantStream::blended` is the arithmetic of (3.2) in a marked function.
+  `mixed` tests r, throws, and calls it; `performance_point` tests r itself and
+  returns `InvalidInput`. `equilibrium`, `frozen_state`, `rocket_performance`,
+  `complete_combustion` and `diluted_core` are marked too.
+- `PerformanceMapWork` is the map as a batch for `Utilities/Batch.h`.
+  `performance_map` runs it on the host, and `BatchOnDevice.h` can run it on a
+  GPU. The coefficients live in the table, which the host builds: 649 numbers and
+  26 flags, 5.2 kB in double precision. The work holds a pointer to it, on a
+  device to its copy there.
+- The kernels of `performance_point` in double and single precision and one of
+  the four solvers above compile for the NVPTX target with clang 23 and CUDA 13
+  headers and break no rule of nvcc that the check knows. They need 3.1 kB of
+  local memory per thread. That shows that they compile. None has run on a GPU.
+- Use double precision (§4.8).
 
 ## 13. Constants and web sources
 
@@ -1365,51 +1413,75 @@ Equilibrium
 16. A warm start finds the same state in less than half the iterations. Single
     precision finds it to 2·10⁻⁴.
 17. Everything §4.7 refuses gets its status, and NaN in every number.
+18. The mixtures that went round in circles (§4.5) converge. Random tables of one
+    to seven gases converge wherever the gases span their elements.
+19. Steam in equilibrium: its pressure over the activity of water is the vapour
+    pressure. Soot counts in h, s and cp of a frozen gas.
 
 Reactants
 
-18. The four liquids carry their assigned enthalpies. Mixing conserves mass,
+20. The four liquids carry their assigned enthalpies. Mixing conserves mass,
     atoms and enthalpy. A gas at 298.15 K has its heat of formation.
-19. Streams refuse what is not a kilogram of something.
+21. Streams refuse what is not a kilogram of something.
 
 Rocket
 
-20. Hydrogen atoms that may not recombine follow the formulas of γ = 5/3: at
+22. Hydrogen atoms that may not recombine follow the formulas of γ = 5/3: at
     ε = 3, M = 3, T_c/4 and p_c/32.
-21. ρu is largest at the throat, by trial of neighbouring pressures.
-22. s, h + u²/2 and ρuA are conserved. Momentum closes: u du = −dp/ρ, summed by
+23. ρu is largest at the throat, by trial of neighbouring pressures.
+24. s, h + u²/2 and ρuA are conserved. Momentum closes: u du = −dp/ρ, summed by
     Simpson's rule from throat to exit, gives the velocity that the energy gave.
     Thrust equals momentum flux plus pressure on the exit plane.
-23. Shifting > frozen from the throat > frozen from the chamber, in impulse.
-24. An exit given by the pressure found for an area ratio is the same exit.
-25. The kink of §6.2: near O/F 1.0145 the throat sits at the edge of the soot.
-26. Refusals: area ratio below one, exit pressure above the throat's.
+25. Shifting > frozen from the throat > frozen from the chamber, in impulse.
+26. An exit given by the pressure found for an area ratio is the same exit.
+27. The kink of §6.2: near O/F 1.0145 the throat sits at the edge of the soot.
+28. Refusals: area ratio below one, exit pressure above the throat's.
 
 Effective γ
 
-27. γ → C_v → γ and γ → π_e → γ. C_v equals Sutton Eq. 3-30 with p_a = 0.
-28. C_v falls with γ from ε = 2 on, and not at 1.7. Methane at O/F 2.6 and 1 bar
+29. γ → C_v → γ and γ → π_e → γ. C_v equals Sutton Eq. 3-30 with p_a = 0.
+30. C_v falls with γ from ε = 2 on, and not at 1.7. Methane at O/F 2.6 and 1 bar
     has a γ at ε = 2 if it shifts, and none if it freezes at the throat.
-29. A `FlightEngine` built from c* and γ has the thrust of the expansion in
+31. A `FlightEngine` built from c* and γ has the thrust of the expansion in
     vacuum and at sea level, and an exit pressure 5 % too high.
 
 Preburner
 
-30. (8.2) against an enthalpy balance done outside; no gas of the table has less
+32. (8.2) against an enthalpy balance done outside; no gas of the table has less
     enthalpy than its atoms are worth, and graphite has (§8.2).
-31. (8.3) against an independent calculation; r ≥ r_c gives equilibrium.
-32. The table of §8.4 and its bounds 0.88 and 1.12; the 1 ms column of §8.3.
-33. Hydrogen and oxygen-rich methane: all descriptions agree. RP-1 is refused.
+33. (8.3) against an independent calculation; r ≥ r_c gives equilibrium.
+34. The table of §8.4 and its bounds 0.88 and 1.12; the 1 ms column of §8.3.
+35. Hydrogen and oxygen-rich methane: all descriptions agree. RP-1 is refused.
 
 From outside
 
-34. NASA CEA2, example 8 [D]: ten properties of chamber and throat, five exits.
-35. NASA `cea` 3.3.4 [E]: methane, hydrogen, RP-1; 97 to 300 bar; shifting and
+36. NASA CEA2, example 8 [D]: ten properties of chamber and throat, five exits.
+37. NASA `cea` 3.3.4 [E]: methane, hydrogen, RP-1; 97 to 300 bar; shifting and
     frozen; ε from 2 to 165. Both within 10⁻⁵, the difference of R; traces
     within 3·10⁻⁵, and exit pressures within 5·10⁻⁵, where CEA stops searching.
-36. Cantera 3.2.0 with the same species data: 26 states from 300 to 5900 K and
+38. Cantera 3.2.0 with the same species data: 26 states from 300 to 5900 K and
     0.01 to 1000 bar, and 6 with graphite, within 3·10⁻⁷, the gaps of §2.2.
-37. The books: §16.
+39. The books: §16.
+
+*The C++ tests go other ways.* O, N and H follow from statistical mechanics,
+Sackur–Tetrode and the levels of their electrons. Heats of formation, entropies
+and the vapour pressure of water are those of CODATA; steam at its boiling point
+has the activity 1/φ of its fugacity coefficient. Printed fits meet to their last
+digits. Tables of three gases are solved by bisection of the law of mass action,
+the water-gas shift and soot beside CO and CO2 in closed form. In the full table
+no reaction among any five gases lowers G; G = Σ b_i λ_i (Euler); the derivatives
+obey their definitions and Maxwell's relation. The shifting nozzle is integrated
+by RK4 from (T, p) solves alone, a monatomic gas has rational area ratios, and
+staged combustion ends where direct combustion does. The numbers of `cea` 3.3.4
+are met too.
+
+*Mutations.* 91 changes of a sign, a factor, a rule or a digit were made in the
+Rust and 44 in the C++, one at a time. The module's own tests now find all but
+three, which reach the same state by another path: a temperature step in T
+instead of 1/T, no test of the dual value (§4.5), and a search for the exit that
+starts every solve from the throat or the chamber. The golden tables find the
+first of these as well. Several tests in both languages exist because a mutation
+survived without them.
 
 **Reference values** of this module, double precision, for the second
 implementation. Liquid oxygen and methane at O/F 3.6 and 300 bar, shifting,
@@ -1450,6 +1522,15 @@ Standard states:
 NASA's `cea` 3.3.4 gives 3762.40688 K, 1850.950572 and 3638.718367 m/s for the
 first case with its larger R.
 
+**The C++ twin** was written from this note and from `thermo.inp`, before its
+author had read the Rust. It reproduced every number of the tables above on its
+first run. The same inputs then went through both languages: 319 648 random
+mixtures, over up to fourteen decades, by (T, p), (h, p) and (s, p), and 30 000
+nozzles and preburners. In 108 of the first 159 492 mixtures one converged and
+the other did not, always by (h, p) or (s, p), which led to the extra step of
+§4.5. Now every status agrees, T, s, cp and γ_s within 1.6·10⁻¹², h within
+2.2·10⁻¹² and c* and c_v within 10⁻¹¹.
+
 **This note is enough.** Its author wrote the model a second time from the
 equations and the algorithm above and from `thermo.inp`, in Python (3.13.9,
 NumPy 2.5.5; not in the repository), and compared it with the Rust module: 1296
@@ -1462,30 +1543,39 @@ p_e least certain there.
 
 ## 15. Golden tables
 
-C++ emits, Rust reads. Suggested tables and tolerances. Two implementations stop
-at different points inside the tolerance of §4.8; T is then good to 10⁻¹¹, and a
-trace, whose exponent is some 100, to 10⁻⁹. Near ε = 1 allow 10⁻⁹ for p_e and
-T_e.
+`Cosmos/Rust/tools/emit_thermochemistry_golden.cpp` writes them from the C++,
+`golden_tests.rs` computes every row again. The two solvers stop at different
+points inside the tolerance of §4.8, so they agree to that and not to the last
+digit. All tolerances are relative; h is held to the larger of |h| and p/ρ.
 
-| Table | Columns | Tolerance, relative |
-|---|---|---|
-| `species` | T, j, cp/R, h/RT, s/R; graphite and liquid water as two more j | 1e−12 |
-| `equilibrium` | the b_i, kind and value of what is assigned, p, phase; status, T, M̄, h, s, cp, cp_f, γ_s, n_s, the π_i, all x_j above 1e−30 | 1e−10; h over max(\|h\|, RT/M̄); 1e−8 for x_j |
-| `performance` | propellants, r, p_c, kind and value of the exit, chemistry, phase; status, c*, c_v, p_e, T_e, M_e, ε, γ | 1e−10 |
-| `preburner` | description, r, r_c, p, added enthalpy; status, T, M̄, cp | 1e−10 |
+| Table | Rows | Columns | Tolerance | Worst |
+|---|---|---|---|---|
+| `species` | 301 | T, j; cp/R, h/RT, s/R of 26 gases and graphite, μ/RT of liquid water | 1e−13; water 1e−11 | 2.0e−14; 2.0e−12 |
+| `equilibrium` | 126 | what is assigned, p, phase, the b_i; status, the whole state, π_i, x_j | 2e−11; x_j and activities 1e−9 | 8.8e−13; 4.1e−10 |
+| `performance` | 63 | fuel, r, p_c, exit, chemistry, phase; status, the point, p_t, T_e, M_e | 1e−10; 5e−9 for p_t, and for the exit at ε = 1.01 | 1.3e−12; 4.7e−13 |
+| `preburner` | 22 | description, fuel, r, r_c, p, added enthalpy; status, the state | as `equilibrium` | 2.3e−14; 1.7e−13 |
 
-Rows worth having: both sides of 1000 K, 600 and 2000 K for graphite; a mixture
-at exact stoichiometry; nitrogen at 0 and 2 %; graphite present, absent and just
-formed; the kink of §6.2; each status once.
+Mole fractions below 10⁻³⁰ are not compared. The rows hold both sides of the
+boundaries of the fits, exact stoichiometry, nitrogen, graphite present, absent
+and just formed, the kink of §6.2 and every status.
+
+*Exact stoichiometry in the cold.* There only the traces of dissociation, x_t in
+all, say how the oxygen is shared, so a round-off in a balance moves every
+potential by eps/x_t. At 310 K x_t is 3·10⁻¹³, itself the round-off of the b_i:
+the traces are undetermined, and where eps/x_t exceeds 10⁻¹¹ the fractions are
+held to 10⁻¹⁴ absolute instead.
 
 ## 16. Findings in the sources
 
-1. **What equilibrium means.** Sutton Eqs. 5–13 and 5-23 and Humble Eq. 4.51
-   (p. 167) set the Gibbs energy of the products equal to that of the reactants.
-   That is not the condition. At the minimum Σ_j ν_j μ_j = 0 for every balanced
-   reaction, μ_j being the potentials *in the mixture*. Humble's ΔG° belongs to
-   K = exp(−ΔG°/RT), and the total G of the propellants is far above that of the
-   gas they burn to.
+1. **What equilibrium means.** Sutton's Eq. 5–13, dΔG/dn = 0, is the right
+   condition: G is stationary against any change of composition. But the sentence
+   before it calls the free energies of products and reactants "essentially
+   equal", Eq. 5-23 sets their difference to zero, with the propellants as the
+   reactants, and Humble says the same before Eq. 4.51 (p. 167), an equation that
+   only defines ΔG°. That is not the condition. At the minimum Σ_j ν_j μ_j = 0
+   for every balanced reaction among the gases that are there, μ_j being their
+   potentials *in the mixture*. ΔG° belongs to K = exp(−ΔG°/RT), and the total G
+   of the propellants is far above that of the gas they burn to.
 2. **Sutton Table 5-5, oxygen and methane.** The two mixture ratios are
    exchanged. The table gives 3.20 to frozen and 3.00 to shifting flow; every
    other pair has its larger ratio at shifting flow, as §6.6 demands. Exchanged,
