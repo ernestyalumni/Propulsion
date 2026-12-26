@@ -311,8 +311,9 @@ Humble's K_p is the exponential on the right with p° = 1 atm.
 *They are sufficient.* Along any change δn_j the second derivative of (4.2) is
 Σ_j (δn_j)²/n_j − (Σ_j δn_j)²/n, which the Cauchy–Schwarz inequality makes
 nonnegative, and zero only for δn_j ∝ n_j. Such a change adds mass and breaks
-(4.3). So G is strictly convex on the feasible set and has one minimum. A state
-that meets (4.3) and (4.4) is that minimum, whatever path led to it.
+(4.3). Graphite cannot make up for it, because every gas of the set also holds
+H, O or N. So G is strictly convex on the feasible set and has one minimum. A
+state that meets (4.3) and (4.4) is that minimum, whatever path led to it.
 
 ### 4.2 The dual problem at given T and p
 
@@ -762,9 +763,9 @@ when it is narrower than 4096 eps of its upper end.
 
     d ln ε/dx = (M² − 1)/(γ_s M²),                                       (6.5)
 
-zero at the throat and rising. So ln ε is convex in x, and Newton's method
-descends to the root from the right without crossing it. The start [A,
-Eqs. 6.21 and 6.22]:
+zero at the throat, and rising because M rises while γ_s changes little. So
+ln ε is convex in x, and Newton's method descends to the root from the right
+without crossing it. The start [A, Eqs. 6.21 and 6.22]:
 
     x₀ = √(3.294 ln²ε + 1.535 ln ε)                       for ε < 2,
     x₀ = γ_s + 1.4 ln ε − ln(p_c/p_t)                     for ε ≥ 2,     (6.6)
@@ -1104,7 +1105,7 @@ third. The shift of the equilibrium by the fugacities is left out. In every
 ln K it is of the order of Z − 1.
 
 **The ideal gas is good to 0.3 % of c* at 300 bar and 0.5 % at 500 bar**, on the
-low side. That is less than the efficiency is known.
+low side. The efficiency of a chamber is not known that well.
 
 ### 10.2 Preburners
 
@@ -1117,10 +1118,13 @@ There the gas is cold and the error is not small:
 | H2, 800 K | 1.02 (1.02) | 1.07 (1.07) | 1.14 (1.14) | 1.21 (1.20) |
 | H2O, 900 K | 0.96 (0.98) | 0.87 (0.95) | 0.76 (0.94) | 0.70 (1.02) |
 
-The enthalpy is off by less than what 15 K hold for O2 and CH4. So composition
-and temperature of a preburner may be taken from here, but **density, speed of
-sound and the flow a turbine nozzle swallows need a real equation of state**
-above some 100 bar.
+The temperature suffers less. At the enthalpy of the ideal gas, the real one is
+colder by 0, 6 and 15 K for O2 at 300, 600 and 900 bar, by 0, 5 and 12 K for CH4
+and by 17, 35 and 52 K for H2; steam would be hotter, by 81, 137 and 177 K. So
+the composition and temperature of oxygen-rich and methane-rich gas may be taken
+from here, and hydrogen-rich gas is a few tens of kelvins off. But **density,
+speed of sound and the flow a turbine nozzle swallows need a real equation of
+state** above some 100 bar.
 
 ## 11. Numerical methods and what they rely on
 
@@ -1323,9 +1327,9 @@ Equilibrium
 12. H2 ⇌ 2H. With y dissociated, y² = K/(K + 4P), and x, n, α, κ and cp follow
     in closed form.
 13. A single species: ideal-gas values, α = κ = 1.
-14. Graphite forms where the activity had passed one, lowers G there, and changes
-    nothing elsewhere. cp_j > a_Cj cp_s for all gases from 300 to 6000 K. Carbon
-    that no gas can hold needs graphite.
+14. Graphite forms where the activity had passed one, lowers G there, and
+    changes nothing elsewhere. cp_j > a_Cj cp_s for all gases from 300 to
+    6000 K. Carbon that no gas can hold needs graphite.
 15. 10⁻⁶ to 10⁻¹² of nitrogen by mass changes the other gases in proportion.
 16. A warm start finds the same state in less than half the iterations. Single
     precision finds it to 2·10⁻⁴.
@@ -1369,7 +1373,8 @@ From outside
 
 34. NASA CEA2, example 8 [D]: ten properties of chamber and throat, five exits.
 35. NASA `cea` 3.3.4 [E]: methane, hydrogen, RP-1; 97 to 300 bar; shifting and
-    frozen; ε from 2 to 165. Both within 10⁻⁵, the difference of R.
+    frozen; ε from 2 to 165. Both within 10⁻⁵, the difference of R; traces
+    within 3·10⁻⁵, and exit pressures within 5·10⁻⁵, where CEA stops searching.
 36. Cantera 3.2.0 with the same species data: 26 states from 300 to 5900 K and
     0.01 to 1000 bar, and 6 with graphite, within 3·10⁻⁷, the gaps of §2.2.
 37. The books: §16.
@@ -1431,8 +1436,8 @@ formed; the kink of §6.2; each status once.
    formation, not the enthalpy its heading names.
 5. **Humble Table 4.3** comes from tables of 1952. Its constants for OH and O
    differ from today's by a heat of formation 4.82 kJ/mol higher for OH and 1.65
-   lower for O; with that taken out they agree to 1 %. Water is off by 3 to 11
-   %.
+   lower for O; with that taken out they agree to 1 %. Water is off by up to
+   11 %.
 6. **Humble Table 4.2** (p. 158) gives liquid H2 −7.03 and liquid O2
    −9.42 kJ/mol; NASA assigns −9.012 and −12.979.
 7. **Humble, small things.** Eq. 4.5 has the sign of the work against Eqs. 4.4
@@ -1440,8 +1445,8 @@ formed; the kink of §6.2; each status once.
    with 70.538 where the text has 70.438. Eq. 4.59 (p. 177) defines a third γ.
 8. **"Inert methane" is not a safe description of a preburner.** It is right
    that soot and cracking do not happen. But the error of equilibrium has the
-   other sign from what that suggests: measured gas is colder than equilibrium,
-   and inert methane is hotter still, by 18 to 38 % of the measured temperature.
+   other sign from what that suggests: measured gas is at or below equilibrium,
+   and 15 and 28 % below inert methane, the means of the two series of §8.4.
 
 ## 17. Not modeled
 

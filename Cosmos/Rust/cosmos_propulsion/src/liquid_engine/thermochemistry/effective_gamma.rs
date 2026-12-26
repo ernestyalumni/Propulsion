@@ -23,7 +23,8 @@ pub const MINIMUM_HEAT_CAPACITY_RATIO: f64 = 1.01;
 pub const MAXIMUM_HEAT_CAPACITY_RATIO: f64 = 5.0 / 3.0;
 
 /// Below this area ratio the vacuum thrust coefficient does not fall with
-/// `gamma` over the whole range, so it does not determine it.
+/// `gamma` over the whole range: it has a minimum there, and rises everywhere
+/// at 1.5 and less. So it does not determine `gamma`.
 pub const MINIMUM_AREA_RATIO: f64 = 2.0;
 
 const MAXIMUM_ITERATIONS: usize = 100;
@@ -147,8 +148,8 @@ mod tests
         let thrust =
           constant_gamma_vacuum_thrust_coefficient(gamma, area_ratio);
         let pressure = constant_gamma_pressure_ratio(gamma, area_ratio);
-        // At an area ratio of 2 the slope is only -0.002, so the last digits
-        // of the thrust say little about gamma.
+        // At an area ratio of 2 the slope sinks to -0.002 near 5/3, so the last
+        // digits of the thrust say little about gamma.
         let tolerance = if area_ratio < 3.0 { 1.0e-10 } else { 1.0e-12 };
         let found = heat_capacity_ratio_for_thrust(thrust, area_ratio);
         assert!((found - gamma).abs() < tolerance, "{area_ratio} {gamma}");
@@ -177,7 +178,7 @@ mod tests
   fn the_vacuum_thrust_coefficient_falls_from_area_ratio_two_on()
   {
     // The premise of the match, on a fine grid; and the reason for the limit:
-    // at 1.5 the curve turns.
+    // at 1.7 the curve has a minimum, near gamma = 1.27.
     let falls = |area_ratio: f64| (0..200).all(|k| {
       let gamma = 1.01 + (5.0 / 3.0 - 1.01) * k as f64 / 200.0;
       constant_gamma_vacuum_thrust_coefficient(gamma + 1.0e-3, area_ratio)
@@ -187,7 +188,7 @@ mod tests
     {
       assert!(falls(area_ratio), "{area_ratio}");
     }
-    assert!(!falls(1.5));
+    assert!(!falls(1.7));
   }
 
   #[test]

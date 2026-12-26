@@ -8,9 +8,9 @@
 //! finite-rate runs behind them):
 //!
 //! - [`complete_combustion`]: the oxygen burns to carbon dioxide and water, and
-//!   the excess fuel only takes up heat. No other gas of the same atoms and
-//!   enthalpy is hotter. Oxygen/methane gas was measured 15 and 28 % colder,
-//!   the means of two test series.
+//!   the excess fuel only takes up heat. With methane no other gas of the same
+//!   atoms and enthalpy is hotter. Oxygen/methane gas was measured 15 and 28 %
+//!   colder, the means of two test series.
 //! - `equilibrium` without graphite: right on average for the staged combustion
 //!   tests, and 12 % too hot for the gas generator tests.
 //! - [`diluted_core`]: the oxygen burns with part of the fuel to equilibrium,

@@ -45,7 +45,9 @@ pub enum ExpansionChemistry
   Shifting,
   /// The composition of the chamber everywhere: reactions stop at once.
   FrozenFromChamber,
-  /// Equilibrium up to the throat, the composition of the throat after it.
+  /// Equilibrium up to the throat, the composition of the throat after it. The
+  /// frozen speed of sound is higher, so this gas would choke a little behind
+  /// the throat, with up to 0.2 % more flux; `c*` ignores that.
   FrozenFromThroat,
 }
 
