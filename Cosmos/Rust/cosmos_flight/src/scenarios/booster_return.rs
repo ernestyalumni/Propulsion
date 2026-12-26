@@ -2220,6 +2220,7 @@ mod tests
   /// and of gravity, and the change of its kinetic energy per mass is their
   /// work. Section 7 of the note has the term that the exhaust of a turning
   /// vehicle adds.
+  #[cfg_attr(debug_assertions, ignore = "minutes in debug: run in release")]
   #[test]
   fn the_velocity_and_energy_budgets_close()
   {

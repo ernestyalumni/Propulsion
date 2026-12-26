@@ -348,7 +348,7 @@ period are of one size, 0.2 to 0.8 mm, and only from 4 to 8 do they drop, by mor
 one step per period is accurate to a millimetre here and its error estimate is not. The origin O shakes with
 the stiffest modes and shows larger differences than the centre of mass.
 
-Use 64-bit numbers. Cost in release on one core of the M5: 0.5 s for the flip, 0.15 s for the landing.
+Use 64-bit numbers. Cost in release on one core: 0.24 s for the flip, 0.04 s for the landing.
 
 ## 11. Tests
 

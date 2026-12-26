@@ -39,8 +39,8 @@ The Rust is complete; the C++ and CUDA are not begun. Numbers from
     cargo run --release -p cosmos_flight --example booster_return -- --history /some/directory
     python3 Cosmos/Rust/tools/check_citations.py --only booster_return     # from the root
 
-Use release: in a debug build whole flights take ten seconds each, and the tests that fly several are ignored
-there. The suite takes about 25 s in release on an idle machine. `--history` writes `booster_flip.tsv` and
+Use release: a flight that takes a fraction of a second there takes ten seconds in a debug build, and eight
+of the 22 tests are ignored in debug. The whole of `cosmos_flight` took 12 s in release. `--history` writes `booster_flip.tsv` and
 `booster_landing.tsv`, one line per control period.
 
 ## Files and main functions
