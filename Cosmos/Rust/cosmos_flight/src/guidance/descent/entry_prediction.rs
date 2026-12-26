@@ -382,8 +382,16 @@ pub(super) fn predict_entry_refined<T: RealField, const N: usize>(
     }
     if after.altitude < bounds.floor_altitude
     {
-      let to_floor = ((now.altitude - bounds.floor_altitude)
-        / (now.altitude - after.altitude)).maximum(zero);
+      // Nothing of the step when it begins at or below the floor already.
+      let to_floor = if now.altitude > bounds.floor_altitude
+      {
+        (now.altitude - bounds.floor_altitude)
+          / (now.altitude - after.altitude)
+      }
+      else
+      {
+        zero
+      };
       if prediction.end != EntryEnd::SpeedReached || to_floor < part
       {
         part = to_floor;
@@ -843,6 +851,26 @@ mod tests
     // Climbing through the ceiling at once.
     let found = predict([1.29e5, 8000.0, 5.0], 0.0, 0.0);
     assert_eq!(found.end, EntryEnd::SkippedOut);
+  }
+
+  #[test]
+  fn a_flight_that_stays_below_the_floor_ends_where_it_begins()
+  {
+    // Upward, level and downward, from more below the floor than 120 m/s can
+    // climb.
+    let world = World::earth();
+    let vehicle = vehicle(0.0, 1.0e-9);
+    let bounds = EntryBounds::new(1.0, 33.0e3, 90.0e3).unwrap();
+    for degrees in [89.0, 0.0, -45.0]
+    {
+      let (position, velocity) =
+        start(&world.planet, 30.0e3, 120.0, degrees);
+      let found = predict_entry(
+        &world.planet, &world.atmosphere, &vehicle, &bounds,
+        &without_limits(), &position, &velocity, 0.0);
+      assert_eq!(found.end, EntryEnd::FellShort);
+      assert_eq!((found.duration, found.position), (0.0, position));
+    }
   }
 
   #[test]

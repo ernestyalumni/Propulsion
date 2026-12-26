@@ -84,7 +84,8 @@ pub struct RelativeState<T: RealField>
 {
   /// m, from the site to the vehicle, inertial components.
   pub position: Vector3<T>,
-  /// m/s
+  /// m/s, over the ground under the vehicle, inertial components: equation
+  /// (2.3). Its vertical part is the rate of the height.
   pub velocity: Vector3<T>,
   /// The vertical of the site, a unit vector.
   pub up: Vector3<T>,
@@ -122,7 +123,9 @@ pub fn relative_state<T: RealField>(
   let position = subtract(&navigation.position, &motion.position);
   RelativeState {
     position,
-    velocity: subtract(&navigation.velocity, &motion.velocity),
+    velocity: subtract(
+      &navigation.velocity,
+      &surface_frame_velocity(planet, &navigation.position)),
     up: motion.up,
     gravity: subtract(
       &gravitational_acceleration(planet, &add(&motion.position, &position)),
@@ -136,7 +139,8 @@ mod tests
 {
   use super::*;
   use crate::guidance::descent::test_flight::navigation_at;
-  use cosmos_numerical::linear_algebra::fixed_size::{add_scaled, scale};
+  use cosmos_numerical::linear_algebra::fixed_size::{
+    add_scaled, cross, scale};
   use cosmos_numerical::ode::runge_kutta::state_vector::
     runge_kutta_4_step_state;
 
@@ -194,7 +198,8 @@ mod tests
   }
 
   /// Equation (2.2): integrate the vehicle in inertial axes and compare the
-  /// change of the relative velocity with the relative gravity.
+  /// change of the relative velocity, in axes that turn with the planet, with
+  /// the relative gravity and the Coriolis acceleration.
   #[test]
   fn an_unpowered_vehicle_accelerates_with_the_relative_gravity()
   {
@@ -231,9 +236,21 @@ mod tests
       let rate = |a: &[f64; 3], b: &[f64; 3]|
         scale(&subtract(a, b), 1.0 / (2.0 * half));
       let acceleration = rate(&after.velocity, &before.velocity);
-      assert!(norm(&subtract(&acceleration, &now.gravity)) < 1.0e-7);
-      let velocity = rate(&after.position, &before.position);
+      // In inertial axes the vector turns with the planet once, which leaves
+      // one of the two parts of the Coriolis acceleration.
+      let spin = [0.0, 0.0, planet.rotation_rate];
+      let coriolis = cross(&spin, &now.velocity);
+      // The gravity has the centrifugal part of the site, not of the vehicle.
+      let height_part = cross(&spin, &cross(&spin, &now.position));
+      let expected =
+        subtract(&subtract(&now.gravity, &coriolis), &height_part);
+      assert!(norm(&subtract(&acceleration, &expected)) < 1.0e-7);
+      let velocity = subtract(
+        &rate(&after.position, &before.position),
+        &cross(&spin, &now.position));
       assert!(norm(&subtract(&velocity, &now.velocity)) < 1.0e-6);
+      let climb = (after.height - before.height) / (2.0 * half);
+      assert!((climb - dot(&now.velocity, &now.up)).abs() < 1.0e-6);
       // Straight up from the site.
       assert!((now.height - 3000.0).abs() < 1.0e-8);
       let sideways = subtract(&now.position, &scale(&now.up, 3000.0));

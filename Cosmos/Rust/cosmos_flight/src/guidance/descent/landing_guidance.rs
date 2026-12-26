@@ -26,6 +26,10 @@ pub const NATURAL_RANGE: f64 = 0.4;
 /// its greatest a quarter of the burn later.
 pub const NATURAL_START: f64 = 1.2;
 pub const NATURAL_PEAK: f64 = 1.35;
+/// The greatest braking on the way to an aim point that the vehicle would reach
+/// or not quite reach by itself, over the distance to it divided by the square
+/// of the time to go, is never more than this: equation (8.10).
+pub const AIM_PEAK: f64 = 4.0;
 
 /// A stop on the vertical at constant deceleration.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,7 +78,8 @@ pub fn sideways_demand<T: RealField>(
 }
 
 /// Whether engines that give `thrust` m/s^2 per mass can bring the vehicle from
-/// here to rest on the ground, wherever it comes down: equation (8.18).
+/// here to rest on the ground, wherever it comes down: equation (8.18). A
+/// vehicle slower than the touchdown speed is let go, which takes no thrust.
 /// `height` in m, speeds in m/s, `weight` the gravity in m/s^2.
 pub fn can_finish<T: RealField>(
   height: T,
@@ -85,7 +90,7 @@ pub fn can_finish<T: RealField>(
   thrust: T) -> bool
 {
   let stop = vertical_stop(height, descent_speed, touchdown_speed);
-  let upward = weight + stop.deceleration;
+  let upward = (weight + stop.deceleration).maximum(T::zero());
   let sideways = T::from_f64(NATURAL_PEAK) * sideways_speed / stop.time;
   upward * upward + sideways * sideways <= thrust * thrust
 }
@@ -251,14 +256,14 @@ pub struct LandingCommand<T: RealField>
 
 /// A point on the vertical of the site, and how to arrive there.
 #[derive(Clone, Copy)]
-struct Target<T: RealField>
+pub(super) struct Target<T: RealField>
 {
   /// m above the site.
-  height: T,
+  pub(super) height: T,
   /// m/s downward.
-  descent_speed: T,
+  pub(super) descent_speed: T,
   /// s, from there to the ground.
-  time_after: T,
+  pub(super) time_after: T,
 }
 
 impl<T: RealField> Target<T>
@@ -297,6 +302,21 @@ impl<T: RealField> Target<T>
       time_after: two * height / (first + last),
     })
   }
+
+  /// What the law steers for when the burn begins here: the gate while the
+  /// vehicle is above it, otherwise the ground.
+  pub(super) fn first(
+    burn: &LandingBurn<T>,
+    relative: &RelativeState<T>,
+    navigation: &NavigationState<T>) -> Self
+  {
+    let weight = -dot(&relative.gravity, &relative.up);
+    match Self::gate(burn, navigation, weight)
+    {
+      Some(gate) if relative.height > gate.height => gate,
+      _ => Self::ground(burn),
+    }
+  }
 }
 
 /// m, horizontal, inertial components: from the vehicle to where the law comes
@@ -310,12 +330,7 @@ pub fn natural_displacement<T: RealField>(
 {
   let up = &relative.up;
   let descent_speed = -dot(&relative.velocity, up);
-  let weight = -dot(&relative.gravity, up);
-  let target = match Target::gate(burn, navigation, weight)
-  {
-    Some(gate) if relative.height > gate.height => gate,
-    _ => Target::ground(burn),
-  };
+  let target = Target::first(burn, relative, navigation);
   let time = vertical_stop(
     relative.height - target.height, descent_speed, target.descent_speed).time;
   scale(
@@ -354,7 +369,6 @@ impl<T: RealField> LandingGuidance<T>
     greatest: T,
     time_to_go: T) -> Vector3<T>
   {
-    let two = T::from_f64(2.0);
     let square = time_to_go * time_to_go;
     let level = level.maximum(T::zero()).minimum(greatest);
     // The thrust that is asked for may turn no faster than the tilt rate.
@@ -373,11 +387,18 @@ impl<T: RealField> LandingGuidance<T>
     {
       *to_site
     };
-    // In the middle of the burn it stays within thrust and tilt.
-    let tilt = self.tilt_limit(time_to_go / two);
+    no_longer(&aim, self.farthest_aim(level, greatest, time_to_go))
+  }
+
+  /// m, equation (8.10): on the way to a point no further than this the
+  /// horizontal braking stays within the thrust and the tilt limit at half the
+  /// time to go. `level` between zero and `greatest`, m/s^2; time in s.
+  pub(super) fn farthest_aim(&self, level: T, greatest: T, time_to_go: T) -> T
+  {
+    let tilt = self.tilt_limit(time_to_go / T::from_f64(2.0));
     let authority = (level * tilt.tangent())
       .minimum((greatest * greatest - level * level).square_root());
-    no_longer(&aim, authority * square / T::from_f64(3.0))
+    authority * time_to_go * time_to_go / T::from_f64(AIM_PEAK)
   }
 
   /// Sections 8.2 to 8.6 and 8.8. `greatest` is the thrust per mass in m/s^2
@@ -421,7 +442,7 @@ impl<T: RealField> LandingGuidance<T>
         memory.deceleration = stop.deceleration.maximum(zero);
       }
     }
-    let to_aim = add(&to_site, &memory.aim_offset);
+    let to_aim = add(&to_site, &horizontal(&memory.aim_offset));
     let (climb, time) = if memory.tracking
     {
       // Equations (8.19), (8.20).
@@ -455,6 +476,16 @@ impl<T: RealField> LandingGuidance<T>
     PlannedDemand {
       demand, time_to_touchdown: stop.time + target.time_after }
   }
+}
+
+/// m/s^2, the thrust per mass at a throttle, not below zero.
+pub(super) fn thrust_per_mass<T: RealField>(
+  engines: &EngineCapability<T>,
+  throttle: T,
+  navigation: &NavigationState<T>) -> T
+{
+  (engines.thrust(throttle, navigation.ambient_pressure) / navigation.mass)
+    .maximum(T::zero())
 }
 
 /// The vector, shortened to `length` when it is longer.
@@ -515,7 +546,7 @@ pub fn landing_guidance<T: RealField>(
 
   // Which engines, and where they take the vehicle: section 8.7.
   let per_mass = |engines: &EngineCapability<T>, throttle: T|
-    (engines.thrust(throttle, pressure) / mass).maximum(zero);
+    thrust_per_mass(engines, throttle, navigation);
   let touchdown_speed = burn.touchdown_speed;
   let sideways_speed =
     norm(&add_scaled(&relative.velocity, descent_speed, up));
@@ -774,6 +805,23 @@ mod tests
   }
 
   #[test]
+  fn the_braking_to_come_is_bounded_by_the_distance_to_the_aim_point()
+  {
+    // From rest to the natural point, a speed times the time to go between 0
+    // and 2.5 distances: at most 4 distances over the square of the time, 3.375
+    // at the natural point. A vehicle that is faster has to brake harder.
+    let (distance, time) = (700.0, 13.0);
+    let peak = |ratio: f64| (0..=30000).map(|i| -profile(
+        distance, ratio * distance / time, time, i as f64 / 30000.0))
+      .fold(0.0, f64::max) * time * time / distance;
+    assert!(close(peak(0.0), AIM_PEAK, 1e-9));
+    assert!(close(peak(1.0 / NATURAL_RANGE), 3.375, 1e-9));
+    assert!((0..=250).all(|i| 
+      peak(0.01 * i as f64) <= AIM_PEAK * (1.0 + 1e-12)));
+    assert!(peak(3.0) > 1.05 * AIM_PEAK);
+  }
+
+  #[test]
   fn the_aim_point_keeps_turn_and_tilt_within_their_limits()
   {
     let guidance = guidance();
@@ -789,11 +837,11 @@ mod tests
       let aim =
         guidance.reachable_aim(&site, &velocity, level, greatest, time);
 
-      // The demand in the middle, from (8.7), against tilt and thrust.
-      let middle = norm(&aim) * 3.0 / (time * time);
+      // The bound (8.10) on the braking to come, against tilt and thrust.
+      let braking = norm(&aim) * AIM_PEAK / (time * time);
       let steepest = (level * guidance.tilt_limit(time / 2.0).tan())
         .min((greatest * greatest - level * level).sqrt());
-      assert!(middle <= steepest * (1.0 + 1e-12));
+      assert!(braking <= steepest * (1.0 + 1e-12));
 
       // How fast the thrust turns now, by a difference along the path, as if
       // it were as large as the one that brakes evenly.
@@ -809,7 +857,7 @@ mod tests
         free += 1;
         assert!(turn <= guidance.tilt_rate * 1.001);
       }
-      else if middle < steepest * (1.0 - 1e-12)
+      else if braking < steepest * (1.0 - 1e-12)
       {
         turning += 1;
         assert!(close(turn, guidance.tilt_rate, 1e-3));
@@ -852,12 +900,12 @@ mod tests
   fn from_rest_the_law_covers_what_the_closed_forms_say()
   {
     let (level, time) = (20.0, 10.0);
-    // Only the tilt holds: 3/14 of A T^2, equation (8.12).
+    // Only the tilt holds: 5/28 of A T^2, equation (8.12).
     let tilt = LandingGuidance::new(0.3, 0.3, 1.0e9, 1.0, 1.0).unwrap();
     let authority = level * 0.3_f64.tan();
     assert!(close(
       covered(&tilt, level, authority, time),
-      3.0 / 14.0 * authority * time * time, 1e-4));
+      5.0 / 28.0 * authority * time * time, 1e-4));
     // Only the turn holds: j T^3 / 30, with j the thrust times the rate. The
     // thrust is taken a million times larger than the braking.
     let turn = LandingGuidance::new(1.5, 1.5, 1.0e-6, 1.0, 1.0).unwrap();
@@ -878,6 +926,17 @@ mod tests
     {
       assert_eq!(
         can_finish(height, 50.0, 8.0, last, 9.81, thrust), expected);
+    }
+  }
+
+  #[test]
+  fn a_slow_vehicle_near_the_ground_can_always_finish()
+  {
+    // 0.1 m high and nearly at rest, with 2 m/s allowed: letting go for a
+    // moment does it, with engines that lift no more than the weight.
+    for height in [1.0, 0.3, 0.1, 0.01]
+    {
+      assert!(can_finish(height, 0.2, 0.0, 2.0, 3.7, 3.8), "{height}");
     }
   }
 

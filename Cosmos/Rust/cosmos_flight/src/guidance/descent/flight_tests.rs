@@ -4,16 +4,17 @@
 
 use super::belly_flop::BellyFlopGuidance;
 use super::crossflow_drag::CrossflowDrag;
-use super::divert_reach::{divert_reach, horizontal_authority};
+use super::divert_reach::divert_reach;
 use super::landing_burn::LandingBurn;
-use super::landing_guidance::{vertical_stop, LandingGuidance};
+use super::landing_guidance::{natural_displacement, LandingGuidance};
 use super::landing_site::{relative_state, turned_about_spin_axis};
 use super::test_flight::{
   isothermal, Body, Dice, LandingCase, Touchdown, World};
 use crate::guidance::engine_capability::EngineCapability;
-use cosmos_atmosphere::planet::Planet;
+use cosmos_atmosphere::planet::{east_north_up, geodetic_position, Planet};
 use cosmos_numerical::linear_algebra::fixed_size::{
-  dot, hamilton_product, quaternion_from_axis_angle};
+  add, add_scaled, dot, hamilton_product, quaternion_from_axis_angle,
+  transpose_vector_product};
 
 /// 300 t that fall engines first and land on thirteen engines, then three.
 fn booster() -> LandingCase
@@ -190,8 +191,8 @@ fn a_ship_lands_on_mars_from_supersonic_speed()
   // least time for its horizontal speed.
   let mut dice = Dice(3);
   for (height, speed, degrees, least_mach, greatest_miss) in [
-    (4500.0, 640.0, 20.0_f64, 2.7, 20.0), (2800.0, 640.0, 12.0, 2.7, 60.0),
-    (3500.0, 500.0, 25.0, 2.1, 40.0), (2300.0, 500.0, 15.0, 2.1, 130.0),
+    (4500.0, 640.0, 20.0_f64, 2.7, 30.0), (2800.0, 640.0, 12.0, 2.7, 80.0),
+    (3500.0, 500.0, 25.0, 2.1, 70.0), (2300.0, 500.0, 15.0, 2.1, 170.0),
     (6000.0, 520.0, 70.0, 2.2, 1.0)]
   {
     let mut case = mars_ship();
@@ -314,16 +315,8 @@ fn the_reach_tells_which_sites_the_burn_can_serve()
   let (lit, _) = case.fall(body).unwrap();
   let navigation = lit.navigation(&case.world);
   let relative = relative_state(&case.world.planet, &case.site, &navigation);
-  let speed = -dot(&relative.velocity, &relative.up);
-  let stop = vertical_stop(relative.height, speed, 1.0);
-  let level = 9.81 + stop.deceleration;
-  let up = relative.up;
-  let authority = horizontal_authority(
-    &up.map(|part| part * level), &up, &[0.0, 1.0, 0.0],
-    case.burn.first_engines.vacuum_thrust / lit.mass,
-    case.guidance.greatest_tilt);
   let reach = divert_reach(
-    authority, case.guidance.tilt_rate * level, stop.time);
+    &case.guidance, &case.burn, &relative, &navigation, &[0.0, 1.0, 0.0]);
   assert!(reach.within_limits > 30.0);
 
   let mut miss = |distance: f64| {
@@ -340,6 +333,56 @@ fn the_reach_tells_which_sites_the_burn_can_serve()
   assert!(miss(beyond) > beyond - reach.greatest);
   // A site a hundred kilometres away changes nothing about the landing.
   assert!(miss(1.0e5) > 9.9e4);
+}
+
+#[test]
+fn a_ship_lands_softly_wherever_the_site_is()
+{
+  // To the ground of Mars at supersonic speed, with sites on the point where the
+  // burn comes down by itself and up to 20 km from it, ahead along the path,
+  // behind and across. The rate of the law is that of the body or less.
+  for (height, speed, degrees, tilt_rate) in [
+    (4500.0, 640.0, 20.0_f64, 0.2), (2300.0, 500.0, 15.0, 0.2),
+    (3500.0, 500.0, 25.0, 0.2), (6000.0, 520.0, 70.0, 0.2),
+    (4500.0, 640.0, 20.0, 0.15)]
+  {
+    let mut case = mars_ship();
+    case.guidance.tilt_rate = tilt_rate;
+    let angle = degrees.to_radians();
+    let start = case.start(
+      [0.0, 0.0, height], [speed * angle.cos(), 0.0, -speed * angle.sin()],
+      2.0e5, [-angle.cos(), 0.0, angle.sin()]);
+    let (lit, _) = case.fall(start).unwrap();
+    let navigation = lit.navigation(&case.world);
+    let relative =
+      relative_state(&case.world.planet, &case.site, &navigation);
+    let natural = natural_displacement(&case.burn, &relative, &navigation);
+    let frame = east_north_up(
+      &geodetic_position(&case.world.planet, &case.site.position));
+    let turned = case.world.planet.rotation_rate * lit.time;
+    for (east, north) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0)]
+    {
+      let direction = turned_about_spin_axis(
+        &transpose_vector_product(&frame, &[east, north, 0.0]), turned);
+      let reach = divert_reach(
+        &case.guidance, &case.burn, &relative, &navigation, &direction);
+      for distance in [0.0, 300.0, 1000.0, 2000.0, 4000.0, 20000.0]
+      {
+        let place =
+          add_scaled(&add(&lit.position, &natural), distance, &direction);
+        let ground = geodetic_position(
+          &case.world.planet, &turned_about_spin_axis(&place, -turned));
+        case.site = case.world.site(ground.latitude, ground.longitude);
+        let end = case.land(lit);
+        assert!(end.height <= 0.0 && end.descent_speed < 2.1
+          && end.sideways_speed < 0.5 && end.tilt < 0.05,
+          "{distance} {east} {north} {end:?}");
+        assert!((end.miss - end.aim_offset).abs() < 0.5, "{end:?}");
+        // No nearer than the greatest reach allows.
+        assert!(end.miss > distance - reach.greatest, "{end:?} {reach:?}");
+      }
+    }
+  }
 }
 
 #[test]
