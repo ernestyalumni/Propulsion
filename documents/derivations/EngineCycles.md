@@ -88,6 +88,13 @@ Humble gives injectors and jackets as a share k of the chamber pressure (jacket
 constant c = 35 to 50 kPa (Eq. 5.18). For a given hardware Δp ∝ ṁ²/ρ (§8); at a
 design point the share is what a designer chooses.
 
+In (2.1) the share is one of the pressure p *behind the part*, not of the chamber
+pressure. For the main injector that is nearly the same. For the parts before a preburner
+it is not: there p is about twice p_c. An injector has to keep pressure oscillations of the
+burner it feeds out of the feed system, so a share of that burner's pressure is the
+natural reading for the preburner injector; for the jacket either may be meant. Losses that are
+shares of p_c can be given as constants c. §9 shows what the choice changes.
+
 The chain from the chamber upstream is: chamber pressure p_c; static pressure at
 the injector face p_c f, with f = 1.03 for liquids injected at rest and 0.98 for
 two gases with momentum (`ThrustChamberAndInjector.md`); injector (one loss for
@@ -186,7 +193,8 @@ The equations are published to 1000 K (oxygen, hydrogen) and 625 K (methane), an
 declared limit, temperature ends at 1600 K. Below 1.5 critical temperatures the
 gas is refused, so every isotherm that is used has one density. For a kerosene-rich
 gas there is no main component; it is ideal, and its equilibrium is a poor model
-(soot, unburnt vapor).
+(soot, unburnt vapor). It gives 900 K at r = 0.37 to 0.38. Sutton (§10.6) calls 0.33
+typical of a fuel-rich preburner, without its temperature.
 
 **Turbine.** w_t = η_t (h₁ − h_s(s₁, p_t)), and H₂ = H₁ − w_t. The turbine of an
 expander uses the reference equation of the fuel itself.
@@ -323,6 +331,11 @@ the solution up to 200 bar, and Newton's method needs three Jacobians. The itera
 when all residuals are below 10⁻¹⁰, or after a step below 10⁻⁷.
 That needs double precision: with 32-bit numbers the residuals stop near 5·10⁻⁵ and the
 answer is a named error of the solver.
+
+**Kerosene.** (6.1) counts unburnt fuel as warm methane. Kerosene breaks up when it is heated,
+and that takes much more heat: for 900 K (6.1) gives r = 0.17, where the equilibrium is below
+200 K and has no data. While the fuel-rich gas of the start is colder than its data,
+its r is multiplied by 1.25, at most up to that of the engine. Newton's method does the rest.
 
 If this fails, or lands on the other of the two solutions of §7, the solution is
 followed from a low chamber pressure. That also tells why there is none.
@@ -543,7 +556,7 @@ assumptions:
 | pump and turbine efficiency | 0.74, 0.79 | RD-170, the nearest published engine |
 | oxygen-rich gas | 772 K | RD-170 |
 | fuel-rich gas | 900 K | lower end of Sutton's usual range, §10.6 |
-| jacket, burner injectors | 0.15, 0.20 | Humble Eqs. 5.19, 5.20 |
+| jacket, burner injectors | 0.15, 0.20 | Humble Eqs. 5.19, 5.20, taken as shares of the pressure behind the part (§2) |
 | lines | 50 kPa | Humble Eq. 5.18, valves not in it |
 | main injector, face | 0.15, 0.98 | gas–gas case of `ThrustChamberAndInjector.md` |
 | jacket heat | 60 kJ/kg of propellant | **estimate** |
@@ -572,6 +585,14 @@ other assumptions, equilibrium gas, oxygen and methane pump in bar (816 and 938)
 | fuel-rich gas 850 / 950 K | 936, 1077 / 743, 855 | main injector 0.10 | 743, 854 |
 | oxygen-rich gas 700 / 822 K | 808, 929 / 821, 944 | jacket heat 0 / 120 kJ/kg | 801, 921 / 831, 956 |
 | boiling propellants | 878, 1010 | | |
+
+**The reading of Humble's shares matters as much as the chemistry.** With 0.15 and 0.20 of the
+*chamber* pressure for the jacket and the burner injectors, as his equations are printed, the pumps
+reach 648 and 697 bar with equilibrium gas and 616 and 639 bar with a diluted core: 11 to 26 %
+less than in the table. The RD-170 has 614 behind its oxygen pump for 546 in its preburner
+(kg/cm², Table 11-3), a share of 0.12 of the burner pressure or 0.27 of the chamber pressure, valve
+and line included. So neither reading is excluded, and the agreement below is not evidence for
+the first one.
 
 What else is public:
 
@@ -606,7 +627,17 @@ If no γ exists (ε < 2, for example) that is an error. The exit pressure is the
 real expansion (`NozzlePerformance.md` §6.6). For a gas generator engine F_vac and ṁ are those
 of the whole engine, and the force p_a A_x on the exhaust nozzle is missing in flight.
 Throttle range, time constant and separation law are inputs: a steady balance does not
-know them. The lowest demonstrated Raptor thrust is 40 %.
+know them.
+
+A throttle of `FlightEngine` is a share of the chamber pressure. Vacuum thrust is proportional to
+it and the force of the air on the exit is not, so a share f of the thrust against p_a needs
+
+```
+p_c/p_c,design = (f F(p_a) + p_a A_e)/F_vac,                              (10.2)
+```
+
+with A_e of both nozzles, as long as they flow full. The lowest demonstrated Raptor thrust, 40 %
+at sea level, is 43 % of the chamber pressure.
 
 For §9, sea level and vacuum version: γ = 1.131 and 1.136, η_F = 0.970 and 0.984, A_t = 0.0421 and
 0.0410 m². The vacuum engine uses the estimate of 375 s; its exit then is 2.27 m, against
@@ -633,6 +664,12 @@ influence coefficients; on one shaft the turbine counts as much as all pumps tog
 than there is; gas too hot; data ended; frozen fuel; two phases; r outside
 (r_f, r_o); expander above its temperature.
 *Checks from outside.* The independent program; the engines of §9.
+*By other routes* (C++). The pump pressures of §6 written down again, and the balance found by
+eliminating one unknown after the other; the limit as the sign change of the largest surplus; pump and
+turbine work as ∫ v dp; many small ideal pumps or turbines as one, and the reheat of many real
+turbines; the exhaust nozzle from the Mach number; Sutton's Problem 10-5 through the mass balance.
+*Golden vectors.* `cycle_{shaft, pump, turbine, balance, limit, corner, influence, raptor}.tsv`;
+the tolerances and their reasons are in `golden_tests.rs`.
 
 ## 12. Interface
 
@@ -656,7 +693,7 @@ refuses. T is the scalar type.
   Density: from the ideal value in steps of 1.2, at most 12, until the pressure is
   enclosed, then Brent to 4 ε. Temperature: Brent between max(1.5 T_crit, start of the
   table) and 1600 K, in units of 1600 K, to 4 ε.
-- `engine`: `Cycle`, `EngineSpecification`, `Engine::new`; `evaluate(OperatingPoint)` goes through
+- `engine`: `Cycle` (in C++ `EngineCycle`, because the namespace is `Cycle`), `EngineSpecification`, `Engine::new`; `evaluate(OperatingPoint)` goes through
   §3 to §5 once; `performance(state)`; `chamber_stream(state)`. `TurbineDuty::surplus()` is the
   shaft equation.
 - `network(engine, state)`: stations and components. The turbine of an expander starts at the
@@ -669,7 +706,8 @@ refuses. T is the scalar type.
 - `shaft_limit`: `ClosedShaft::new(κ, b)`; `surplus(A, π)`, `pressure_ratio_at_limit()`,
   `largest_loading()`, `pressure_ratio(A)`, none above the limit.
 - `highest_chamber_pressure(engine, highest discharge pressure or none)`: enter at 3 MPa (or lower, if
-  the goal is), and at a half, a quarter and an eighth of that if there is no solution; s grows by 0.6 s,
+  the goal is), and at a half, a quarter and so on of that if there is no solution or a pump is
+  already above the bound; a bound below all of these is `InvalidInput`; s grows by 0.6 s,
   at most 0.25 per turbine; each point is predicted on the line through the last two. Where a point is
   refused, a corner is looked for within the step. If it is a maximum the path ends there; if not, the step
   is halved, down to 1/64 of a full one, and stays short; with the shortest step the path ends in the
@@ -681,7 +719,8 @@ refuses. T is the scalar type.
 - `fixed_hardware`: `FixedHardware::new(engine, state, HardwareModel {turbine_stage,
   turbine_stage_count, pump})`; `influence_coefficients()`; `respond(parameter, factor)`, Newton
   to 10⁻⁹.
-- `flight_engine(state, performance, ThrottleBehavior)`.
+- `flight_engine(state, performance, ThrottleBehavior)`;
+  `Performance::throttle_at_thrust_fraction(f, p_a)` = (10.2).
 - `raptor_class`: `RAPTOR_2`, `RAPTOR_3`, `RAPTOR_3_VACUUM`, `Assumptions::sourced(chemistry)`,
   `MethaneAndOxygen::{new, specification, balance}`.
 
@@ -694,6 +733,7 @@ refuses. T is the scalar type.
 | highest gas temperature | 1600 K | chosen: above cooled turbines, Sutton §10.6 |
 | points of the continuation | 0.1 p₀ apart | chosen, tested |
 | first π for an expander estimate | 1.6 | chosen, inside Humble's 1.5 to 2.0 |
+| enrichment of a start that is too cold | 1.25 | chosen, §6 |
 | tolerances and path steps | §6, §7, §12 | chosen; reasons at their definitions |
 
 Accessed 2026-12-25:
