@@ -18,6 +18,7 @@
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Validation.h"
 #include "Propulsion/SolidRocketMotor/CombustionProducts.h"
 
+#include <algorithm>
 #include <cmath>
 #include <concepts>
 #include <numbers>
@@ -215,7 +216,7 @@ class ChamberGeometry
       const Field radius {chamber_radius() -
         (distance_from_face - cylinder_length_) *
           std::tan(convergent_half_angle_)};
-      return radius > throat_radius() ? radius : throat_radius();
+      return std::max(radius, throat_radius());
     }
 
   private:

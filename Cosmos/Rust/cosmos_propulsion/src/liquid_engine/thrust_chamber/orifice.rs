@@ -76,20 +76,23 @@ impl<T: RealField> InjectedFluid<T>
 {
   /// Mass flow per unit hole area, kg/(m^2 s), from the manifold to the face.
   /// Zero without a forward pressure difference: reverse flow is not modeled.
+  /// A NaN pressure gives a NaN.
   pub fn mass_flux(
     &self,
     discharge_coefficient: T,
     manifold_pressure: T,
     face_pressure: T) -> T
   {
+    let drop = manifold_pressure - face_pressure;
+    if !(drop > T::zero())
+    {
+      // `maximum` returns `self` if that is a NaN.
+      return drop.maximum(T::zero());
+    }
     match self
     {
-      Self::Liquid(liquid) =>
-      {
-        let drop = (manifold_pressure - face_pressure).maximum(T::zero());
-        discharge_coefficient
-          * (T::from_f64(2.0) * liquid.density * drop).square_root()
-      }
+      Self::Liquid(liquid) => discharge_coefficient
+        * (T::from_f64(2.0) * liquid.density * drop).square_root(),
       Self::Gas(gas) => forward_restriction_mass_flow(
         gas,
         discharge_coefficient,
@@ -155,7 +158,8 @@ impl<T: RealField> InjectedFluid<T>
       Self::Gas(gas) =>
       {
         let gamma = gas.heat_capacity_ratio();
-        if face_pressure <= manifold_pressure * critical_pressure_ratio(gamma)
+        // Also refuses a NaN.
+        if !(face_pressure > manifold_pressure * critical_pressure_ratio(gamma))
         {
           return Err(ThrustChamberError::ChokedOrifice);
         }
@@ -606,6 +610,20 @@ mod tests
     assert_eq!(for_area(147.0, &metres), Err(OrificeCountOutOfRange));
     assert_eq!(for_area(0.0, &metres), Err(NonPositiveArea));
     assert_eq!(for_area(f64::NAN, &metres), Err(NonPositiveArea));
+
+    // The largest number of holes is still allowed.
+    let most = OrificeGroup::new(MAXIMUM_ORIFICE_COUNT, 1.0e-3, 0.8).unwrap();
+    assert_eq!(most.count(), MAXIMUM_ORIFICE_COUNT);
+    let one_element =
+      OrificePattern::new(0.8, 1.0e-3, MAXIMUM_ORIFICE_COUNT).unwrap();
+    assert_eq!(for_area(most.total_area(), &one_element), Ok(most));
+
+    let exhaust = gas(750.0, 0.032, 1.33);
+    for (manifold, face) in [(f64::NAN, 1.0e6), (1.0e6, f64::NAN)]
+    {
+      assert_eq!(
+        exhaust.jet_velocity(0.8, manifold, face), Err(ChokedOrifice));
+    }
   }
 
   #[test]
@@ -616,6 +634,18 @@ mod tests
       assert_eq!(fluid.mass_flux(0.8, 1.0e6, 1.0e6), 0.0);
       assert_eq!(fluid.mass_flux(0.8, 1.0e6, 2.0e6), 0.0);
       assert_eq!(fluid.jet_velocity(0.8, 1.0e6, 2.0e6), Ok(0.0));
+    }
+  }
+
+  /// A simulation that has gone wrong must not look like a closed valve.
+  #[test]
+  fn a_nan_is_not_taken_for_rest()
+  {
+    for fluid in [liquid(1141.0), gas(750.0, 0.032, 1.33)]
+    {
+      assert!(fluid.mass_flux(0.8, f64::NAN, 1.0e6).is_nan());
+      assert!(fluid.mass_flux(0.8, 1.0e6, f64::NAN).is_nan());
+      assert!(fluid.flow_sensitivity(f64::NAN).is_nan());
     }
   }
 

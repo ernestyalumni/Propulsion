@@ -38,7 +38,7 @@ Field subsonic_mach_at_area_ratio(
   const Field heat_capacity_ratio)
 {
   const Field one {static_cast<Field>(1)};
-  if (!(area_ratio > one))
+  if (area_ratio <= one)
   {
     return one;
   }

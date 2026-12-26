@@ -20,8 +20,10 @@
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Orifice.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Validation.h"
 
+#include <algorithm>
 #include <cmath>
 #include <concepts>
+#include <limits>
 #include <numbers>
 
 namespace Propulsion
@@ -57,7 +59,7 @@ Field spray_half_angle(const Field filling_coefficient)
   const Field one {static_cast<Field>(1)};
   const Field phi {filling_coefficient};
   const Field core {one - phi};
-  if (!(core > static_cast<Field>(0)))
+  if (core <= static_cast<Field>(0))
   {
     // No core and no swirl: (1 - phi) ln(1 - phi) tends to 0.
     return static_cast<Field>(0);
@@ -71,13 +73,18 @@ Field spray_half_angle(const Field filling_coefficient)
   const Field cosine {
     std::sqrt(phi / (static_cast<Field>(2) - phi)) *
       (one + core * bracket / (phi * phi))};
-  return std::acos(cosine < one ? cosine : one);
+  return std::acos(std::min(cosine, one));
 }
 
-/// The phi in (0, 1] that belongs to a geometric characteristic A_g >= 0.
+/// The phi in (0, 1] that belongs to a geometric characteristic A_g >= 0. NaN
+/// for anything else.
 template <std::floating_point Field>
 Field filling_coefficient(const Field geometric_characteristic)
 {
+  if (!(geometric_characteristic >= static_cast<Field>(0)))
+  {
+    return std::numeric_limits<Field>::quiet_NaN();
+  }
   const Field one {static_cast<Field>(1)};
   return bisect(
     static_cast<Field>(0),
@@ -155,8 +162,8 @@ class SwirlElement
       const Field phi {ThrustChamber::filling_coefficient(
         geometric_characteristic())};
       const Field discharge {swirl_discharge_coefficient(phi)};
-      const Field zero {static_cast<Field>(0)};
-      const Field drop {pressure_drop > zero ? pressure_drop : zero};
+      // In this order a NaN stays a NaN.
+      const Field drop {std::max(pressure_drop, static_cast<Field>(0))};
       const Field speed {std::sqrt(two * drop / liquid.density())};
       const Field core {std::sqrt(one - phi)};
       return SwirlFlow<Field> {

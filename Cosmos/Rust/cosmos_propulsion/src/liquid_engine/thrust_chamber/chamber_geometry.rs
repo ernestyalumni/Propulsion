@@ -104,7 +104,8 @@ impl<T: RealField> ChamberGeometry<T>
     {
       return Err(ThrustChamberError::CharacteristicLengthTooShort);
     }
-    Ok(Self { cylinder_length, ..cone })
+    Self::new(
+      throat_area, contraction_ratio, convergent_half_angle, cylinder_length)
   }
 
   /// m.
@@ -300,6 +301,13 @@ mod tests
   }
 
   #[test]
+  fn a_nan_is_no_place_in_the_chamber()
+  {
+    let chamber = ChamberGeometry::new(0.01, 3.0, 0.5, 0.2).unwrap();
+    assert!(chamber.radius_at(f64::NAN).is_nan());
+  }
+
+  #[test]
   fn refuses_chambers_that_cannot_exist()
   {
     use ThrustChamberError::*;
@@ -308,8 +316,13 @@ mod tests
     assert_eq!(make(0.03, 0.99, 0.5, 0.1), Err(ContractionRatioBelowOne));
     assert_eq!(make(0.03, f64::NAN, 0.5, 0.1), Err(ContractionRatioBelowOne));
     assert_eq!(make(0.03, 3.0, 0.0, 0.1), Err(ConvergentHalfAngleOutOfRange));
-    // 30 degrees given as 30 rad.
-    assert_eq!(make(0.03, 3.0, 30.0, 0.1), Err(ConvergentHalfAngleOutOfRange));
+    // 30 degrees given as 30 rad, a flat step, and a cone that opens.
+    for angle in [30.0, core::f64::consts::FRAC_PI_2, 2.0]
+    {
+      assert_eq!(
+        make(0.03, 3.0, angle, 0.1), Err(ConvergentHalfAngleOutOfRange));
+    }
+    assert!(make(0.03, 3.0, 1.55, 0.1).is_ok());
     assert_eq!(make(0.03, 3.0, 0.5, -0.1), Err(NegativeLength));
     // The cone of a large contraction at a flat angle already exceeds L* A_t.
     assert_eq!(
@@ -319,6 +332,11 @@ mod tests
     assert_eq!(
       ChamberGeometry::from_characteristic_length(0.03, 3.0, 0.5, 0.0),
       Err(NonPositiveCharacteristicLength)
+    );
+    // L* A_t does not fit a double: no chamber of infinite length.
+    assert_eq!(
+      ChamberGeometry::from_characteristic_length(4.0, 3.0, 0.5, f64::MAX),
+      Err(NegativeLength)
     );
     assert_eq!(throat_area_for_thrust(0.0, 1.9, 5.0e6), Err(NonPositiveThrust));
     assert_eq!(

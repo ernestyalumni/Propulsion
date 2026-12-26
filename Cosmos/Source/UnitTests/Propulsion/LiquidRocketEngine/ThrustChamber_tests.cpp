@@ -420,6 +420,19 @@ TEST(ThrustChamberOrifice, NothingFlowsAgainstThePressure)
   }
 }
 
+TEST(ThrustChamberOrifice, NanIsNotTakenForRest)
+{
+  // A simulation that has gone wrong must not look like a closed valve.
+  for (const InjectedFluid<double>& fluid : {
+    InjectedFluid<double> {IncompressibleLiquid<double> {810.0}},
+    InjectedFluid<double> {manifold_gas(1.2)}})
+  {
+    EXPECT_TRUE(std::isnan(fluid.mass_flux(0.8, nan_value, 5.0e6)));
+    EXPECT_TRUE(std::isnan(fluid.mass_flux(0.8, 5.0e6, nan_value)));
+    EXPECT_TRUE(std::isnan(fluid.flow_sensitivity(nan_value)));
+  }
+}
+
 TEST(ThrustChamberOrifice, HoleCountIsTheNearestOneInArea)
 {
   const OrificePattern<double> pattern {0.8, 1.7e-3, 3};
@@ -493,7 +506,12 @@ TEST(ThrustChamberOrifice, RefusesWhatIsNoHole)
   EXPECT_THROW(
     (OrificeGroup<double> {maximum_orifice_count + 1, 1e-3, 0.8}),
     std::invalid_argument);
-  EXPECT_NO_THROW((OrificeGroup<double> {maximum_orifice_count, 1e-3, 0.8}));
+  // The ends of the ranges are allowed.
+  EXPECT_NO_THROW((OrificeGroup<double> {maximum_orifice_count, 1e-3, 1.0}));
+  const OrificePattern<double> most {1.0, 1e-3, maximum_orifice_count};
+  EXPECT_EQ(
+    OrificeGroup<double>::for_area(0.25e-6 * pi * 1e6, most).count(),
+    maximum_orifice_count);
   // 2 mm written as 2 m passes half a square metre per hole; 2 mm meant as
   // 2 micrometres needs a hundred million of them.
   // The last one asks for more holes than a std::size_t can count.
@@ -661,10 +679,15 @@ TEST(ThrustChamberImpingingJets, RefusesWhatIsNoJet)
       axial_impingement_angles(1.0, 1.0, bad),
       std::invalid_argument);
   }
-  // At 150 degrees the weak jet would have to point back at the injector.
+  // At 150 degrees the weak jet would have to point back at the injector,
+  // whichever it is. Two equal ones may meet at almost any angle.
   EXPECT_THROW(
     axial_impingement_angles(1.0, 4.0, 150.0 * degree),
     std::invalid_argument);
+  EXPECT_THROW(
+    axial_impingement_angles(4.0, 1.0, 150.0 * degree),
+    std::invalid_argument);
+  EXPECT_NO_THROW(axial_impingement_angles(4.0, 4.0, 179.0 * degree));
 }
 
 //------------------------------------------------------------------------------
@@ -803,7 +826,8 @@ TEST(ThrustChamberSwirlElement, SprayAngleOfAVeryThinFilm)
   // cos alpha = (3/2) sqrt(phi / 2) (1 + phi / 36 + O(phi^2)): the brace is
   // 1 + (1 - phi)(1/2 + phi / 6 + ...) = 3/2 - phi / 3 + ... and the root
   // sqrt(phi / 2) (1 + phi / 4 + ...).
-  for (const double filling : {1e-3, 1e-6, 1e-9, 1e-12, 1e-15})
+  // The last film is so thin that 1 - phi rounds to 1.
+  for (const double filling : {1e-3, 1e-6, 1e-9, 1e-12, 1e-15, 1e-17})
   {
     const double cosine {
       1.5 * std::sqrt(filling / 2.0) * (1.0 + filling / 36.0)};
@@ -861,6 +885,20 @@ TEST(ThrustChamberSwirlElement, FlowObeysBernoulliAtTheCoreAndContinuity)
     EXPECT_EQ(rest.axial_velocity, 0.0);
     EXPECT_EQ(rest.core_swirl_velocity, 0.0);
   }
+}
+
+TEST(ThrustChamberSwirlElement, NanIsNotTakenForRest)
+{
+  const SwirlFlow<double> flow {SwirlElement<double> {1e-3, 3e-3, 4e-6}.flow(
+    IncompressibleLiquid<double> {1000.0},
+    nan_value)};
+  EXPECT_TRUE(std::isnan(flow.mass_flow));
+  EXPECT_TRUE(std::isnan(flow.axial_velocity));
+  EXPECT_TRUE(std::isnan(flow.core_swirl_velocity));
+  EXPECT_TRUE(std::isnan(spray_half_angle(nan_value)));
+  EXPECT_TRUE(std::isnan(filling_coefficient(nan_value)));
+  EXPECT_TRUE(std::isnan(filling_coefficient(-1.0)));
+  EXPECT_EQ(filling_coefficient(0.0), 1.0);
 }
 
 TEST(ThrustChamberSwirlElement, RefusesWhatIsNoElement)
@@ -945,6 +983,12 @@ TEST(ThrustChamberGeometry, ContourJoinsFaceAndThroat)
     chamber.length(),
     0.2 + chamber.convergent_length(),
     1e-15);
+}
+
+TEST(ThrustChamberGeometry, NanIsNoPlaceInTheChamber)
+{
+  const ChamberGeometry<double> chamber {0.01, 3.0, 0.5, 0.2};
+  EXPECT_TRUE(std::isnan(chamber.radius_at(nan_value)));
 }
 
 TEST(ThrustChamberGeometry, CharacteristicLengthSetsTheCylinder)
@@ -1034,6 +1078,7 @@ TEST(ThrustChamberGeometry, RefusesWhatIsNoChamber)
     return ChamberGeometry<double> {area, ratio, angle, length};
   };
   EXPECT_NO_THROW(make(1.0, 1.0, 0.5, 0.0));
+  EXPECT_NO_THROW(make(1.0, 2.0, 89.0 * degree, 1.0));
   for (const double bad : {0.0, -1.0, nan_value, infinity})
   {
     EXPECT_THROW(make(bad, 2.0, 0.5, 1.0), std::invalid_argument);
@@ -1203,15 +1248,34 @@ TEST(ThrustChamberFiniteContraction, MachNumberIsTheSubsonicRoot)
   }
 }
 
+TEST(ThrustChamberFiniteContraction, NanIsNoContraction)
+{
+  EXPECT_TRUE(std::isnan(subsonic_mach_at_area_ratio(nan_value, 1.2)));
+  const NozzleEntranceState<double> state {
+    nozzle_entrance_state(1.0e7, 1800.0, 1.2, nan_value)};
+  EXPECT_TRUE(std::isnan(state.mach));
+  EXPECT_TRUE(std::isnan(state.pressure));
+  EXPECT_TRUE(std::isnan(state.velocity));
+  EXPECT_TRUE(std::isnan(state.impulse));
+}
+
 TEST(ThrustChamberFiniteContraction, FacePressureBalancesTheJets)
 {
-  for (const double gas : {0.0, 0.4e6, 9.0e6})
+  // The balance is the same in any unit of pressure.
+  for (const double unit : {1.0, 1.0e-2, 1.0e-6})
   {
-    for (const double liquid : {0.0, 35.0, 4000.0})
+    const double impulse {1.0e7 * unit * unit};
+    for (const double gas : {0.0, 0.04 * impulse, 0.9 * impulse})
     {
-      const double face {injector_face_pressure(1.0e7, gas, liquid)};
-      EXPECT_GT(face, 0.0);
-      EXPECT_RELATIVE(face + gas + liquid * std::sqrt(face), 1.0e7, 1e-15);
+      for (const double liquid : {0.0, 35.0 * unit, 4000.0 * unit})
+      {
+        const double face {injector_face_pressure(impulse, gas, liquid)};
+        EXPECT_GT(face, 0.0);
+        EXPECT_RELATIVE(
+          face + gas + liquid * std::sqrt(face),
+          impulse,
+          1e-15);
+      }
     }
   }
   for (const double gas : {1.0e7, 2.0e7, nan_value})
@@ -1402,7 +1466,7 @@ TEST(ThrustChamberWall, StripTakesTheShapeOfLeastPotentialEnergy)
     const ChannelWall<double> wall {
       width,
       thickness,
-      1.0 / (1.0 + 2.0 / (spring + 1e-300))};
+      spring / (spring + 2.0)};
     const double to_stress {
       6.0 * pressure * width * width / (thickness * thickness)};
     EXPECT_NEAR(
@@ -1523,6 +1587,105 @@ TEST(ThrustChamberWall, SurfacesBalanceTheFluidsAndTheSectionCarriesNoForce)
     1e-15);
 }
 
+TEST(ThrustChamberWall, HotWallKeepsItsLengthAndCarriesNoForce)
+{
+  // Along the channel the wall stays straight, so its two sides are equally
+  // long: (sigma_a - nu sigma_h) / E + alpha T is the same on both, at the rib
+  // and midway. Around the chamber heat bends nothing, because the ribs hold
+  // the wall flat: the moments still differ by p w^2 / 8.
+  const WallMaterial<double> material {metal()};
+  const double nu {material.poisson_ratio()};
+  const double width {1.4e-3};
+  const double thickness {0.6e-3};
+  const double hot {840.0};
+  const double cold {560.0};
+  for (const double restraint : {0.0, 0.6, 1.0})
+  {
+    for (const double coolant_pressure : {5.0e7, 1.0e7})
+    {
+      const ChannelWallStress<double> at {
+        ChannelWall<double> {width, thickness, restraint}.stress(
+          material,
+          ChannelWallLoad<double> {coolant_pressure, 2.2e7, hot, cold})};
+      const double thermal {material.elastic_modulus() *
+        material.thermal_expansion_coefficient() * (hot - cold)};
+      for (const auto& [gas, coolant] : {
+        std::pair {at.rib_root_gas_side, at.rib_root_coolant_side},
+        std::pair {at.mid_channel_gas_side, at.mid_channel_coolant_side}})
+      {
+        EXPECT_NEAR(gas.hoop + coolant.hoop, 0.0, 1e-14 * thermal);
+        EXPECT_NEAR(gas.axial + coolant.axial, 0.0, 1e-14 * thermal);
+        EXPECT_NEAR(
+          gas.axial - nu * gas.hoop + thermal,
+          coolant.axial - nu * coolant.hoop,
+          1e-14 * thermal);
+      }
+      EXPECT_RELATIVE(
+        (at.mid_channel_gas_side.hoop - at.rib_root_gas_side.hoop) *
+          thickness * thickness / 6.0,
+        (coolant_pressure - 2.2e7) * width * width / 8.0,
+        1e-12);
+      // Without the pressure, heat alone remains on both.
+      EXPECT_RELATIVE(
+        at.rib_root_coolant_side.hoop +
+          4.0 * restraint / (6.0 - 4.0 * restraint) *
+            at.mid_channel_coolant_side.hoop,
+        thermal / (2.0 * (1.0 - nu)) *
+          (1.0 + 4.0 * restraint / (6.0 - 4.0 * restraint)),
+        1e-12);
+    }
+  }
+}
+
+TEST(ThrustChamberWall, EveryPointCanGovern)
+{
+  // The strength falls steeply, so that a wrong temperature shows.
+  const TemperatureDependentStrength<double> strength {
+    {{300.0, 3.0e8}, {1000.0, 0.2e8}}};
+  // Hardly expands, so that the pressure decides. Not the data of an alloy.
+  const WallMaterial<double> stiff {110.0e9, 1.0e-8, 0.33, 320.0};
+  struct Case
+  {
+    WallMaterial<double> material;
+    double width_over_thickness;
+    double restraint;
+    double coolant_pressure;
+    double gas_pressure;
+    double hot;
+    std::size_t governing;
+  };
+  for (const Case& c : {
+    Case {metal(), 1.0, 1.0, 4.0e7, 1.0e7, 900.0, 0},
+    Case {stiff, 3.0, 1.0, 4.0e7, 0.4e7, 601.0, 1},
+    Case {stiff, 1.5, 1.0, 4.0e7, 0.2e7, 610.0, 2},
+    Case {stiff, 4.0, 0.2, 4.0e7, 1.0e7, 700.0, 3},
+    Case {stiff, 3.0, 0.3, 0.4e7, 4.0e7, 601.0, 4}})
+  {
+    const ChannelWall<double> wall {
+      c.width_over_thickness * 0.8e-3,
+      0.8e-3,
+      c.restraint};
+    const ChannelWallLoad<double> load {
+      c.coolant_pressure,
+      c.gas_pressure,
+      c.hot,
+      600.0};
+    const ChannelWallStress<double> at {wall.stress(c.material, load)};
+    const double middle {(c.hot + 600.0) / 2.0};
+    const std::array<double, 5> margins {
+      strength.margin(c.hot, at.rib_root_gas_side.effective()),
+      strength.margin(600.0, at.rib_root_coolant_side.effective()),
+      strength.margin(middle, at.rib_root_middle.effective()),
+      strength.margin(c.hot, at.mid_channel_gas_side.effective()),
+      strength.margin(600.0, at.mid_channel_coolant_side.effective())};
+    const auto least = std::min_element(margins.begin(), margins.end());
+    EXPECT_EQ(
+      static_cast<std::size_t>(least - margins.begin()),
+      c.governing);
+    EXPECT_EQ(wall.minimum_margin(c.material, load, strength), *least);
+  }
+}
+
 TEST(ThrustChamberWall, MarginIsTheLeastAndDependsOnRatiosOnly)
 {
   const ChannelWall<double> wall {1.0e-3, 0.7e-3, 0.72};
@@ -1614,6 +1777,8 @@ TEST(ThrustChamberWall, RefusesWhatIsNoWall)
       (WallMaterial<double> {1e11, 1e-5, bad, 300.0}),
       std::invalid_argument);
   }
+  // No expansion, and a material that is almost incompressible.
+  EXPECT_NO_THROW((WallMaterial<double> {1e11, 0.0, 0.49, 300.0}));
   for (const double bad : {-0.01, 1.01, nan_value})
   {
     EXPECT_THROW(
@@ -1655,6 +1820,10 @@ TEST(ThrustChamberStrength, IsDataAndNothingElse)
     EXPECT_THROW(strength.at(outside), std::invalid_argument);
     EXPECT_THROW(strength.margin(outside, 1.0e6), std::invalid_argument);
   }
+  // Two points are enough for a straight line.
+  const TemperatureDependentStrength<double> line {
+    {{300.0, 2.0e8}, {500.0, 1.0e8}}};
+  EXPECT_RELATIVE(line.at(450.0), 1.25e8, 1e-15);
   using Points = std::vector<StrengthPoint<double>>;
   for (const Points& bad : {
     Points {},
@@ -2013,12 +2182,46 @@ TEST(ThrustChamberDesign, RefusesImpossibleRequirements)
   refused([](Requirements& r) { r.heat_capacity_ratio = 1.0; });
   // A chamber too short for its own cone.
   refused([](Requirements& r) { r.characteristic_length = 0.1; });
-  // So soft an injector that its holes would not fit into the face.
-  refused([](Requirements& r)
+}
+
+TEST(ThrustChamberDesign, HolesOfBothPropellantsShareTheFace)
+{
+  // Softer injectors need more holes. Each propellant alone would fit; what
+  // counts is the sum.
+  const auto with_stiffness = [](const double oxidizer, const double fuel)
   {
-    r.oxidizer.stiffness_ratio = 1.0e-4;
-    r.fuel.stiffness_ratio = 1.0e-4;
-  });
+    ThrustChamberRequirements<double> requirements {gas_requirements()};
+    requirements.oxidizer.stiffness_ratio = oxidizer;
+    requirements.fuel.stiffness_ratio = fuel;
+    return requirements;
+  };
+  const ThrustChamberDesign<double> full {
+    design_thrust_chamber(with_stiffness(0.0155, 0.008))};
+  const double face {full.geometry.chamber_area()};
+  const double oxidizer_share {full.oxidizer.orifices.total_area() / face};
+  const double fuel_share {full.fuel.orifices.total_area() / face};
+  EXPECT_GT(oxidizer_share, 0.4);
+  EXPECT_GT(fuel_share, 0.4);
+  EXPECT_LT(oxidizer_share + fuel_share, 1.0);
+  // The area goes with the root of the pressure drop, so 1.6 times less of it
+  // is 1.26 times the area: 0.55 each, and 1.1 together.
+  EXPECT_THROW(
+    design_thrust_chamber(with_stiffness(0.0155 / 1.6, 0.008 / 1.6)),
+    std::invalid_argument);
+  EXPECT_LT(1.27 * std::max(oxidizer_share, fuel_share), 1.0);
+  // One propellant may take more than half, if the other leaves it the room.
+  for (const auto& [oxidizer, fuel] : {
+    std::pair {0.0155 / 1.8, 0.008 * 3.0},
+    std::pair {0.0155 * 3.0, 0.008 / 1.8}})
+  {
+    const ThrustChamberDesign<double> uneven {
+      design_thrust_chamber(with_stiffness(oxidizer, fuel))};
+    EXPECT_GT(
+      std::max(
+        uneven.oxidizer.orifices.total_area(),
+        uneven.fuel.orifices.total_area()),
+      0.5 * face);
+  }
 }
 
 } // namespace LiquidRocketEngineThrustChamber

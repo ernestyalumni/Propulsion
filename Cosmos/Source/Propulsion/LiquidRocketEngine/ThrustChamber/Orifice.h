@@ -19,6 +19,7 @@
 #include "Propulsion/SolidRocketMotor/CombustionProducts.h"
 #include "Propulsion/SolidRocketMotor/CompressibleFlow.h"
 
+#include <algorithm>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -102,15 +103,18 @@ class InjectedFluid
     }
 
     /// Mass flux in kg/(m^2 s) through the area of the hole. Zero without a
-    /// forward pressure difference.
+    /// forward pressure difference; a NaN pressure gives a NaN.
     Field mass_flux(
       const Field discharge_coefficient,
       const Field manifold_pressure,
       const Field face_pressure) const
     {
-      if (!(manifold_pressure > face_pressure))
+      const Field zero {static_cast<Field>(0)};
+      const Field drop {manifold_pressure - face_pressure};
+      if (!(drop > zero))
       {
-        return static_cast<Field>(0);
+        // std::max returns its first argument if that is a NaN.
+        return std::max(drop, zero);
       }
       return std::visit(
         [&](const auto& fluid)
@@ -175,9 +179,9 @@ class InjectedFluid
       const Field gamma {gas->heat_capacity_ratio()};
       const Field y {std::pow(one + stiffness_ratio, (gamma - one) / gamma)};
       const Field choking {(gamma + one) / two};
-      return y < choking ?
-        -(choking - y) / (gamma * (y - one)) :
-        static_cast<Field>(0);
+      return y >= choking ?
+        static_cast<Field>(0) :
+        -(choking - y) / (gamma * (y - one));
     }
 
   private:

@@ -1,9 +1,8 @@
 //! Bisection on a monotone predicate (note, §9).
 //!
-//! Private to this module: the library's root finders belong to
-//! `cosmos_numerical::root_finding`, which was still empty when this was
-//! written. The iterates are part of the note, so that the C++ twin follows
-//! them bit for bit.
+//! Private to this module, because `cosmos_numerical::root_finding` has no C++
+//! twin. The iterates are part of the note, so that the C++ here follows them
+//! bit for bit.
 
 use cosmos_numerical::field::RealField;
 

@@ -225,6 +225,12 @@ pub struct ChannelWallStress<T: RealField>
 
 /// The wall between hot gas and a coolant channel: a strip that spans from rib
 /// to rib.
+///
+/// It bends under the net pressure and carries the heat. The uniform stress
+/// that the rest of the chamber puts into the wall is not in here: its share of
+/// the hoop force p_gas r_i + p_coolant h, and what a cold jacket imposes
+/// (note, §8.2 and §8.3). Who knows the jacket adds it to `hoop` and `axial` of
+/// each point before asking for [`WallStress::effective`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChannelWall<T: RealField>
 {
@@ -326,7 +332,9 @@ impl<T: RealField> ChannelWall<T>
   }
 
   /// The least margin of safety over the five points, each at its own
-  /// temperature. An error if one of the temperatures is outside the data.
+  /// temperature: that of one channel under its own pressure and heat, without
+  /// the hoop force of the chamber. An error if one of the temperatures is
+  /// outside the data.
   pub fn minimum_margin(
     &self,
     material: &WallMaterial<T>,
@@ -595,7 +603,14 @@ mod tests
           assert!(axial.abs() < 1.0e-14 * scale);
           assert_eq!(gas_side.normal, -gas);
           assert_eq!(coolant_side.normal, -coolant);
+          // A fluid at rest does not shear the surface.
+          assert_eq!((gas_side.shear, coolant_side.shear), (0.0, 0.0));
         }
+        // The pressure passes through the wall from one value to the other, and
+        // halfway neither bending nor heat pulls.
+        let centre = stress.rib_root_middle;
+        assert_eq!(centre.normal, -(gas + coolant) / 2.0);
+        assert_eq!((centre.hoop, centre.axial), (0.0, 0.0));
         // Moment about the middle, positive when the gas side is in tension.
         let moment = |gas_side: WallStress<f64>, coolant_side: WallStress<f64>|
           (gas_side.hoop - coolant_side.hoop) / 2.0
@@ -701,27 +716,32 @@ mod tests
   }
 
   /// The least margin over the five points, each at its own temperature, for
-  /// walls in which a different point governs: the hot side of the rib root
-  /// under heat; the middle of a short ligament whose material hardly expands;
-  /// and mid-channel over a wide channel between soft ribs.
+  /// walls in which a different point governs. The hot side of the rib root
+  /// does under heat. In a material that hardly expands the others do: the wet
+  /// side of the root of a wide channel, the middle of a short ligament, and
+  /// mid-channel between soft ribs, on the wet side if the gas presses harder
+  /// than the coolant.
   #[test]
   fn the_margin_is_that_of_the_worst_point()
   {
     let strength = grcop_84();
+    // Not the data of an alloy: only the small expansion matters here.
     let invar_like = WallMaterial::new(1.1e11, 1.0e-7, 0.33, 310.0).unwrap();
-    for (width, restraint, material, governing) in
+    for (width, restraint, material, coolant, gas, hot, governing) in
     [
-      (0.7e-3, 1.0, copper(), 0),
-      (1.05e-3, 1.0, invar_like, 2),
-      (3.0e-3, 0.3, invar_like, 3),
+      (0.7e-3, 1.0, copper(), 4.2e7, 3.0e6, 780.0, 0),
+      (2.1e-3, 1.0, invar_like, 4.2e7, 3.0e6, 620.0, 1),
+      (1.05e-3, 1.0, invar_like, 4.2e7, 3.0e6, 780.0, 2),
+      (3.0e-3, 0.3, invar_like, 4.2e7, 3.0e6, 780.0, 3),
+      (2.1e-3, 0.3, invar_like, 3.0e6, 3.0e7, 620.0, 4),
     ]
     {
       let wall = ChannelWall::new(width, 0.7e-3, restraint).unwrap();
-      let load = ChannelWallLoad::new(4.2e7, 3.0e6, 780.0, 600.0).unwrap();
+      let load = ChannelWallLoad::new(coolant, gas, hot, 600.0).unwrap();
       let stress = wall.stress(&material, &load);
       let margins: Vec<f64> = points(&stress)
         .iter()
-        .zip([780.0, 600.0, 690.0, 780.0, 600.0])
+        .zip([hot, 600.0, (hot + 600.0) / 2.0, hot, 600.0])
         .map(|(point, temperature)|
           strength.at(temperature).unwrap() / point.effective() - 1.0)
         .collect();
@@ -806,6 +826,9 @@ mod tests
         WallMaterial::new(modulus, expansion, poisson, conductivity);
       assert_eq!(material, Err(error));
     }
+    // A wall that does not expand is allowed: it has no thermal stress.
+    let rigid = WallMaterial::new(1.0e11, 0.0, 0.3, 300.0).unwrap();
+    assert_eq!(rigid.thermal_bending_stress(500.0), 0.0);
     let wall = ChannelWall::<f64>::new;
     assert_eq!(wall(0.0, 1.0e-3, 1.0), Err(NonPositiveLength));
     assert_eq!(wall(1.0e-3, 0.0, 1.0), Err(NonPositiveLength));

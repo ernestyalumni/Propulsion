@@ -146,6 +146,7 @@ mod tests
     assert_eq!(make(2.0e-3, 2.0e-3, 1.0e-4), Err(NonPositiveLength));
     assert_eq!(make(2.0e-3, 2.5e-3, 0.0), Err(NonPositiveLength));
     assert_eq!(make(-2.0e-3, 2.5e-3, 1.0e-4), Err(NonPositiveLength));
+    assert_eq!(make(2.0e-3, f64::INFINITY, 1.0e-4), Err(NonPositiveLength));
     let from_areas = CoaxialElement::<f64>::from_areas;
     assert_eq!(from_areas(0.0, 1.0e-4, 1.0e-6), Err(NonPositiveArea));
     assert_eq!(from_areas(1.0e-6, 0.0, 1.0e-6), Err(NonPositiveLength));

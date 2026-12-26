@@ -245,13 +245,22 @@ mod tests
     assert_eq!(Jet::new(1.0, 30.0, -0.1), Err(JetInclinationOutOfRange));
     // 25 degrees given as 25 rad.
     assert_eq!(Jet::new(1.0, 30.0, 25.0), Err(JetInclinationOutOfRange));
-    // 60 degrees given as 60 rad.
-    assert_eq!(
-      axial_impingement_angles(1.0, 1.0, 60.0),
-      Err(ImpingementAngleOutOfRange)
-    );
-    assert_eq!(
-      axial_impingement_angles(1.0, 0.0, 1.0), Err(NonPositiveMomentum));
+    // 60 degrees given as 60 rad, parallel jets, and jets head on.
+    for included in [60.0, 0.0, core::f64::consts::PI]
+    {
+      assert_eq!(
+        axial_impingement_angles(1.0, 1.0, included),
+        Err(ImpingementAngleOutOfRange)
+      );
+    }
+    assert!(axial_impingement_angles(1.0, 1.0, 3.1).is_ok());
+    for (oxidizer, fuel) in [(1.0, 0.0), (0.0, 1.0)]
+    {
+      assert_eq!(
+        axial_impingement_angles(oxidizer, fuel, 1.0),
+        Err(NonPositiveMomentum)
+      );
+    }
     // Weak oxidizer jet at 120 degrees: it would have to point at the face.
     assert_eq!(
       axial_impingement_angles(0.1, 1.0, 2.0944),

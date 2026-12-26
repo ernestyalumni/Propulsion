@@ -341,6 +341,17 @@ mod tests
     );
   }
 
+  #[test]
+  fn a_nan_is_no_contraction()
+  {
+    assert!(subsonic_mach_at_area_ratio(f64::NAN, 1.2).is_nan());
+    let state = nozzle_entrance_state(1.0e7, 1800.0, 1.2, f64::NAN);
+    for value in [state.mach, state.pressure, state.velocity, state.impulse]
+    {
+      assert!(value.is_nan());
+    }
+  }
+
   /// NASA TM-100785 (Gordon & McBride 1988), Table III, as a check only: O2/H2
   /// at A_c / A_t = 1.58 with equilibrium chemistry prints p_inj / p_inf =
   /// 1.0848, p_inj / p_2 = 1.1955 and M = 0.413. Its isentropic exponent at

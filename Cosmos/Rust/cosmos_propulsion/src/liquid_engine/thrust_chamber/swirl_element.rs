@@ -38,7 +38,7 @@ pub fn spray_half_angle<T: RealField>(filling_coefficient: T) -> T
 {
   let one = T::one();
   let empty = one - filling_coefficient;
-  if !(empty > T::zero())
+  if empty <= T::zero()
   {
     return T::zero();
   }
@@ -51,10 +51,15 @@ pub fn spray_half_angle<T: RealField>(filling_coefficient: T) -> T
   cosine.minimum(one).arccosine()
 }
 
-/// phi in (0, 1) for a geometric characteristic A_g > 0: the inverse of
+/// phi in (0, 1] for a geometric characteristic A_g >= 0: the inverse of
 /// [`geometric_characteristic`], which falls strictly from infinity to zero.
+/// NaN for anything else.
 pub fn filling_coefficient<T: RealField>(geometric_characteristic: T) -> T
 {
+  if !(geometric_characteristic >= T::zero())
+  {
+    return T::from_f64(f64::NAN);
+  }
   let one = T::one();
   let root_of_two = T::from_f64(2.0).square_root();
   bisect(T::zero(), one, |filling|
@@ -260,6 +265,12 @@ mod tests
       let wave_speed = circulation * (ring / 2.0).sqrt() / (core * core);
       assert_close(flow.axial_velocity, wave_speed, 1.0e-11);
       assert_close(flow.core_swirl_velocity, circulation / core, 1.0e-12);
+      // The two coefficients it reports, by their definitions.
+      let nozzle = element.nozzle_radius().powi(2);
+      let loss_free_flow = PI * nozzle * (2.0 * 998.0 * 4.0e5_f64).sqrt();
+      assert_close(flow.filling_coefficient, ring / nozzle, 1.0e-14);
+      assert_close(
+        flow.discharge_coefficient, flow.mass_flow / loss_free_flow, 1.0e-14);
     }
   }
 
@@ -350,11 +361,12 @@ mod tests
   }
 
   /// cos(alpha) = sqrt(phi / (2 - phi)) (1 + (1 - phi) S) with the series
-  /// S = sum phi^k / ((k + 1)(k + 2)), which has no cancellation.
+  /// S = sum phi^k / ((k + 1)(k + 2)), which has no cancellation. The last of
+  /// these films are so thin that 1 - phi rounds to one.
   #[test]
   fn the_spray_angle_keeps_its_digits_for_a_very_thin_film()
   {
-    for exponent in 1..=14
+    for exponent in 1..=20
     {
       let filling = 0.5 * 10.0_f64.powi(1 - exponent);
       let series: f64 = (0..60)
@@ -378,6 +390,20 @@ mod tests
     assert_close(flow.mass_flow, 0.35, 1.0e-13);
     assert_close(flow.gas_core_radius + flow.film_thickness, radius, 1.0e-15);
     assert_eq!(element.flow(&oxygen, -1.0).mass_flow, 0.0);
+  }
+
+  #[test]
+  fn a_nan_is_not_taken_for_rest()
+  {
+    let water = IncompressibleLiquid::new(1000.0).unwrap();
+    let flow = element(2.0).flow(&water, f64::NAN);
+    assert!(flow.mass_flow.is_nan());
+    assert!(flow.axial_velocity.is_nan());
+    assert!(flow.core_swirl_velocity.is_nan());
+    assert!(spray_half_angle(f64::NAN).is_nan());
+    assert!(filling_coefficient(f64::NAN).is_nan());
+    assert!(filling_coefficient(-1.0_f64).is_nan());
+    assert_eq!(filling_coefficient(0.0_f64), 1.0);
   }
 
   #[test]
