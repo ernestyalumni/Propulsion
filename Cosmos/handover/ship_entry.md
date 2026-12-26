@@ -124,11 +124,12 @@ buckling knockdown, heat load, orbit speed, moment arm, authority axis). Each ma
 ## What the C++ version needs
 
 Nothing of it exists. The class `FallingBody` with `falling_body_guidance` and `glide_fall_miss` is
-missing in C++ as well (`Cosmos/Source/Flight/Guidance/`); start there.
+missing in C++ as well (`Cosmos/Source/Flight/Guidance/Descent/`); start there.
 
 Order: heating, buckling and orbit functions; `trimmed_ship`, `flap_authority`; `flight_from`;
 `starship` (host only: it searches the trims); `fly_ship_entry` as host and device function without
-allocation; judgement; `Cosmos/Source/UnitTests/Flight/ShipEntry_tests.cpp`, already registered.
+allocation; judgement; `Cosmos/Source/UnitTests/Flight/ShipEntry_tests.cpp`, to be added to
+`Cosmos/Source/UnitTests/CMakeLists.txt` beside `Flight/Starship_tests.cpp`.
 
 Tricky:
 
