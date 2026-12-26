@@ -31,6 +31,8 @@ pub mod stagnation_heating;
 pub mod strip;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod vehicle_tests;
 #[cfg(test)]
 mod wind_tunnel_tests;
