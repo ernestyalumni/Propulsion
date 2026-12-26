@@ -271,7 +271,7 @@ pub fn wind_axes<T: RealField>(direction: T) -> Matrix3<T>
 }
 
 /// The mean wind near flat ground of uniform roughness in a strong wind: a
-/// logarithm of height. NASA/TM-2008-215633 Eq. (2.8).
+/// logarithm of height. NASA/TM-2008-215633 Eq. (2.119) is this law at 18.3 m.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LogarithmicSurfaceLayer<T: RealField>
 {
@@ -1835,8 +1835,8 @@ mod tests
   fn sampled_turbulence_has_the_moments_of_the_theory()
   {
     // Moderate turbulence at 10 km in level flight and in a climb, over
-    // independent trajectories. There are 60 checks, so a right filter passes
-    // them all with a probability of 99.6 percent for a seed taken at random.
+    // independent trajectories. There are 54 checks, so a right filter passes
+    // them all with a probability of 99.7 percent for a seed taken at random.
     let trajectories = 20_000_u32;
     let n = f64::from(trajectories);
     let parameters = EarthTurbulence::new(TurbulenceSeverity::Moderate, 0.6)

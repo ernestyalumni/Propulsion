@@ -207,8 +207,8 @@ and is refused.
 ### 3.3 The surface layer
 
 **Assumption W2.** Near flat ground of uniform roughness the stress does not
-change with height, and buoyancy does nothing (neutral stratification, which
-strong wind brings about by mixing).
+change with height, and buoyancy does nothing. In a strong wind that is so: the
+term for the stability of the air in G08 Eq. (2.8) vanishes there (p. 2-19).
 
 The stress is `rho u*^2`. Away from the roughness the only velocity is u* and
 the only length is z, so `dU/dz = u* / (kappa z)` by dimensions. Integrating
@@ -219,10 +219,10 @@ U(z) = (u* / kappa) ln(z / z0),   zero below z0
 U(z) = U_r ln(z / z0) / ln(z_r / z0),     u* = kappa U_r / ln(z_r / z0)
 ```
 
-kappa = 0.4 (G08 Eqs. 2.8, 2.119). G08 Table 2-21, p. 2-19, gives z0: 1e-3 to
-1e-2 m for mown grass, 0.1 to 0.3 m for palmetto, 1e-4 to 1e-3 m for sand. MG01
-Eqs. (2.9) to (2.11), p. 6, uses the same law on Mars below 5 m, with
-z0 = 0.01 m.
+G08 Eq. (2.119) is this law at 18.3 m, with kappa = 0.4. G08 Table 2-21,
+p. 2-19, gives z0: 1e-3 to 1e-2 m for mown grass, 0.1 to 0.3 m for palmetto,
+1e-4 to 1e-3 m for sand. MG01 Eqs. (2.9) to (2.11), p. 6, uses the same law on
+Mars below 5 m, with z0 = 0.01 m.
 
 ### 3.4 Ground wind at Kennedy Space Center
 
@@ -725,7 +725,9 @@ G08 finds sigma_top from the risk over a vehicle's life instead. With u* = 1.011
 m/s and 3.95 m/s the formulas give G08 Table 2-70, its severe case, to 0.8
 percent in sigma and 4.3 percent in L (separate script).
 
-u* must be positive. With no wind at all the interpolation has no lower end.
+u* must be positive. With no wind at all the interpolation has no lower end. It
+goes with the *mean* wind: the launch limit of section 3.4 is a mean of 11.6 m/s
+at 18.3 m, which over palmetto with z0 = 0.2 m makes u* = 1.03 m/s.
 
 **From 304.8 m to 1 km** the library joins the two linearly. In G08 Table 2-70
 sigma jumps there, by 11 percent at 304.8 m and 30 percent at 762 m. A jump in
@@ -886,6 +888,8 @@ pi, and a subtraction can leave -0.
 - Patches. Turbulence comes in layers with calm between. A class here is
   everywhere or nowhere, and its sigma is a mean over the patches, not their
   spread.
+- The change of the turbulence with time where the vehicle is (section 5.1). One
+  that hovers in a calm meets the same gust for as long as it stays.
 - The length of the vehicle. One velocity acts on all of it. A gust that travels
   along a vehicle needs the wind at each station, which `OneMinusCosineGust`
   allows and the turbulence does not.
