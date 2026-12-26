@@ -643,7 +643,7 @@ mod tests
   #[test]
   fn statistics_and_tally_count_every_flight_once()
   {
-    let mut statistics = SampleStatistics::new();
+    let mut statistics = SampleStatistics::<f64>::new();
     assert_eq!((statistics.mean(), statistics.standard_deviation()), (0.0, 0.0));
     for value in [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]
     {

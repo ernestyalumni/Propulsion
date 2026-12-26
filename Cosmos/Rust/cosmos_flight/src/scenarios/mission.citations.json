@@ -1,0 +1,19 @@
+{
+  "module": "cosmos_flight::scenarios::mission",
+  "derivation": "documents/derivations/EarthAscentFlight.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/003-3-orbital-dynamics.md",
+      "equations": ["3.11", "3.15", "3.19", "3.24", "3.25", "3.122", "3.134"],
+      "printed_pages": "222-227, 254-257",
+      "supports": "energy, angular momentum and eccentricity vector of a Kepler orbit and its elements; the potential with J2; the regression of the node in one revolution, with which the propagated orbit is compared"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": ["10.126", "10.127"],
+      "supports": "mean and standard deviation of an ensemble of runs, with n - 1 in the denominator"
+    }
+  ]
+}
