@@ -190,7 +190,7 @@ fn a_flight_begins_where_the_interface_says()
   let flight = mission.flight_from(
     &configuration.site, configuration.approach_azimuth, &interface).unwrap();
   let navigation = true_navigation(
-    &mission.vehicle, &mission.environment, &FlightDispersions::none(),
+    &mission.vehicle, &mission.environment, &still_air(),
     &flight.state);
   assert!((navigation.altitude - interface.altitude).abs() < 1.0e-3);
   assert!((norm(&navigation.velocity) - interface.speed).abs() < 1.0e-6);
@@ -355,7 +355,7 @@ fn the_measured_atmosphere_has_the_density_of_the_flight()
 {
   let mission = mission();
   let dispersions =
-    FlightDispersions { density: 1.07, ..FlightDispersions::none() };
+    FlightDispersions { density: 1.07, ..still_air() };
   let mut state = mission.start.state;
   // The same motion, but at 60 km, where the flaps fly the ship.
   let up = scale(
@@ -420,13 +420,19 @@ fn a_dispersed_flight_is_drawn_from_seed_and_index()
   let other = draw(&mission, 4);
   assert!(first.0.density != other.0.density);
   assert!(first.1.state != other.1.state);
+  // The wind of a campaign blows: the air of the environment moves.
+  let environment = &mission.environment;
+  let wind = first.0.wind * environment.wind.unwrap().wind_at(12.0e3).speed;
+  assert!(wind > 5.0, "{wind}");
+  assert!(first.0.turbulence.is_some());
+  assert!(environment.turbulence_parameters(1.0e3).unwrap()
+    .standard_deviations[0] > 0.0);
   let calm = ShipEntryMission {
     spread: DispersionSpread::none(), ..mission.clone()
   };
   let (dispersions, flight) = draw(&calm, 3);
   assert_eq!(flight, calm.start);
-  assert_eq!(dispersions.density, 1.0);
-  assert_eq!(dispersions.navigation_errors.position, [0.0; 3]);
+  assert_eq!(dispersions, still_air());
 
   // The sample spread of many draws: 2000 flights know it to 1.6 percent.
   let densities: Vec<f64> =
@@ -443,7 +449,7 @@ fn a_dispersed_flight_is_drawn_from_seed_and_index()
 fn a_flight_can_pause()
 {
   let mission = mission();
-  let calm = FlightDispersions::none();
+  let calm = still_air();
   let fly = |pieces: &[usize]| {
     let mut flight = mission.start;
     for &periods in pieces
@@ -465,7 +471,7 @@ fn a_flight_can_pause()
 fn a_flight_that_ran_away_has_failed()
 {
   let mission = mission();
-  let calm = FlightDispersions::none();
+  let calm = still_air();
   let mut flight = mission.start;
   flight.state.motion.velocity[0] = f64::NAN;
   let status =
@@ -486,7 +492,7 @@ fn an_outcome_names_what_is_wrong()
   let criteria = LandingCriteria::estimates();
   let limits = FlightLimits::of(&mission);
   let mut outcome = mission.outcome(
-    ShipEntryStatus::Landed, &FlightDispersions::none(), &mission.start);
+    ShipEntryStatus::Landed, &still_air(), &mission.start);
   outcome.touchdown = Touchdown {
     time: 0.0, height: 0.0, miss: 1.0, descent_speed: 1.0,
     sideways_speed: 0.1, tilt: 0.01, angular_rate: 0.0,
@@ -601,7 +607,7 @@ fn the_nominal_flight_lands_and_its_budgets_close()
     mission: &mission, first: None, last: None, ignition: None, work: 0.0,
     torque: 0.0, propellant: 0.0, heat_load: 0.0, peak_heat_flux: 0.0 };
   let outcome = fly_to_the_end(
-    &mission, &FlightDispersions::none(), &mut flight, &mut budget);
+    &mission, &still_air(), &mut flight, &mut budget);
 
   assert_eq!(outcome.status, ShipEntryStatus::Landed);
   let short = outcome.landing_shortfalls(&LandingCriteria::estimates());
@@ -654,7 +660,7 @@ fn the_nominal_flight_lands_and_its_budgets_close()
 fn a_halved_step_changes_little()
 {
   let mission = mission();
-  let calm = FlightDispersions::none();
+  let calm = still_air();
   let mut flight = mission.start;
   while flight.phase != Phase::Landing
   {
@@ -690,7 +696,7 @@ fn fly_with_finer_steps(
   }
   let mut flight = *flight;
   assert_eq!(
-    fly_ship_entry(&finer, &FlightDispersions::none(), &mut flight,
+    fly_ship_entry(&finer, &still_air(), &mut flight,
       &mut NoRecorder, periods),
     ShipEntryStatus::Paused);
   flight.state.motion

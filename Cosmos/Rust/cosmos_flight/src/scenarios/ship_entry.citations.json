@@ -1,0 +1,44 @@
+{
+  "module": "cosmos_flight::scenarios::ship_entry",
+  "derivation": "documents/derivations/ShipEntryFlight.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/003-3-orbital-dynamics.md",
+      "equations": [
+        "3.39",
+        "3.42"
+      ],
+      "printed_pages": "233-234",
+      "supports": "Speed on an ellipse from the energy, and the angular momentum at apogee and perigee: (3.1) and (3.2) of the note, the state at the entry interface."
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [
+        "4-29"
+      ],
+      "printed_pages": "113-127",
+      "supports": "The same speed on an ellipse. The sentence after it calls a the major axis; the formula needs the semi-major axis."
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [],
+      "printed_pages": "127-131",
+      "supports": "In words only: re-entry heats and slows a vehicle, and a landing at a chosen place needs a given velocity vector at a given altitude and distance."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/19890017745/downloads/19890017745.pdf",
+      "title": "Tauber, A Review of High-Speed, Convective, Heat-Transfer Computation Methods, NASA TP-2914, 1989, equations (40), (41), pp. 6-7",
+      "accessed": "2026-12-25",
+      "supports": "Heat flux on the stagnation line of a swept cylinder: the ratio 1.29/1.83 and the factor 1 - 0.18 sin^2(sweep) of (2.2)."
+    },
+    {
+      "url": "https://ntrs.nasa.gov/api/citations/20205011530/downloads/20205011530%20Rev%202FINALa%201-2023.pdf",
+      "title": "Buckling of Thin-Walled Circular Cylinders, NASA/SP-8007-2020/REV 2, equations (8), (14), (15), pp. 23 and 26",
+      "accessed": "2026-12-26",
+      "supports": "The bending moment at which the bare skin buckles, (10.1)."
+    }
+  ]
+}

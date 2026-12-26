@@ -26,6 +26,10 @@ use cosmos_atmosphere::planet::{
   GeodeticPosition, Planet};
 use cosmos_atmosphere::planetary_atmosphere::{
   AtmosphereState, PlanetaryAtmosphere};
+use cosmos_atmosphere::wind::{
+  kennedy_launch_wind, EarthTurbulence, KennedySurfaceWind,
+  LogarithmicSurfaceLayer, TurbulenceSeverity, WindPercentile,
+  KENNEDY_LAUNCH_PEAK_WIND, REFERENCE_WIND_HEIGHT};
 use cosmos_dynamics::attitude_control::{
   AttitudeCommand, AttitudeControlError, PulsedJets, ENGINE_CAPACITY};
 use cosmos_dynamics::flexible_body::FlexibleState;
@@ -64,8 +68,8 @@ use crate::simulation::{
   EffectorSettings,
   FeedSelection, FlightCommand, FlightDispersions, FlightEnvironment,
   FlightRecorder, FlightSample, FlightSummary, FlightVehicle,
-  NavigationErrors, Peak, PhaseSettings, PhaseStatus, VehicleState,
-  SURFACE_CAPACITY};
+  NavigationErrors, Peak, PhaseSettings, PhaseStatus, TurbulenceModel,
+  VehicleState, SURFACE_CAPACITY};
 use crate::starship::aerodynamic_shape::{rigid_load, ship_aerodynamics};
 use crate::starship::data::ControlData;
 use crate::starship::linear_stability::{
@@ -98,8 +102,19 @@ pub const SWEEP_HEATING_LOSS: f64 = 0.18;
 /// Stefan-Boltzmann constant, W/(m^2 K^4), exact in the SI of 2019.
 pub const STEFAN_BOLTZMANN: f64 = 5.670_374_419e-8;
 
+/// Roughness length of the coastal flats around the pad, m: the upper end of
+/// NASA's range for sand (NASA/TM-2008-215633, Table 2-21).
+pub const ROUGHNESS_LENGTH: f64 = 1.0e-3;
+
 /// Standard gravity, m/s^2, in which load factors are counted.
 pub const STANDARD_GRAVITY: f64 = 9.806_65;
+
+/// The nominal flight: no dispersion, and the wind of the environment does not
+/// blow.
+pub fn still_air<T: RealField>() -> FlightDispersions<T>
+{
+  FlightDispersions { wind: T::zero(), ..FlightDispersions::none() }
+}
 
 /// The channel of the random stream from which this scenario draws its
 /// dispersions, and the one it hands to the turbulence. A choice.
@@ -252,7 +267,8 @@ fn skin_environment<T: RealField>(
   air: &AtmosphereState<T>,
   speed: T) -> AerodynamicEnvironment<T>
 {
-  let mut environment = AerodynamicEnvironment::with_insulated_wall(*air, speed);
+  let mut environment =
+    AerodynamicEnvironment::with_insulated_wall(*air, speed);
   environment.wall_temperature =
     environment.wall_temperature.minimum(parts.maximum_wall_temperature);
   environment
@@ -498,9 +514,12 @@ pub struct DispersionSpread<T>
   pub dry_mass: T,
   pub aerodynamic_force: T,
   pub crossflow_drag: T,
-  /// Of the factor on the mean wind, about one half. The factor is not
-  /// negative.
+  /// Mean and deviation of the factor on the wind of the environment. The
+  /// factor is not negative.
+  pub mean_wind: T,
   pub wind: T,
+  /// Whether the turbulence of the environment blows.
+  pub turbulence: bool,
   /// m and m/s on every axis of navigation; rad and rad/s on every body axis.
   pub navigation_position: T,
   pub navigation_velocity: T,
@@ -1200,7 +1219,8 @@ impl<T: RealField, const N: usize> ShipEntryMission<T, N>
     let feed = &engine.landing_feed;
     let ratio = engine.engine.mixture_ratio;
     let least = self.vehicle.dry_tanks();
-    let oxygen = state.propellant[feed.oxidizer_tank] - least[feed.oxidizer_tank];
+    let oxygen =
+      state.propellant[feed.oxidizer_tank] - least[feed.oxidizer_tank];
     let fuel = state.propellant[feed.fuel_tank] - least[feed.fuel_tank];
     Touchdown {
       time: state.time,
@@ -1403,7 +1423,9 @@ impl DispersionSpread<f64>
       dry_mass: 0.005,
       aerodynamic_force: 0.03,
       crossflow_drag: 0.10,
+      mean_wind: 0.5,
       wind: 0.25,
+      turbulence: true,
       navigation_position: 5.0,
       navigation_velocity: 0.05,
       navigation_attitude: 1.0e-3,
@@ -1420,7 +1442,8 @@ impl DispersionSpread<f64>
   {
     Self {
       density: 0.0, thrust: 0.0, specific_impulse: 0.0, dry_mass: 0.0,
-      aerodynamic_force: 0.0, crossflow_drag: 0.0, wind: 0.0,
+      aerodynamic_force: 0.0, crossflow_drag: 0.0, mean_wind: 0.0,
+      wind: 0.0, turbulence: false,
       navigation_position: 0.0, navigation_velocity: 0.0,
       navigation_attitude: 0.0, navigation_rate: 0.0, interface_speed: 0.0,
       interface_angle: 0.0, interface_range: 0.0, interface_cross_range: 0.0,
@@ -1470,7 +1493,13 @@ impl FlightLimits<f64>
 
 impl ShipEntryConfiguration<f64>
 {
-  /// To Starbase from the orbit of Flights 14 to 16, in still standard air.
+  /// To Starbase from the orbit of Flights 14 to 16, in standard air. The wind
+  /// of the environment is for dispersed flights: NASA's envelope over Kennedy
+  /// Space Center that is not exceeded half of the time in the windiest month,
+  /// from the west, with light turbulence.
+  ///
+  /// ASSUMPTION: the library has no wind statistics of Starbase; those of the
+  /// other coast of the Gulf stand in.
   pub fn starbase() -> Self
   {
     let planet = Planet::<f64>::earth();
@@ -1480,9 +1509,25 @@ impl ShipEntryConfiguration<f64>
       planet.gravitational_parameter, planet.equatorial_radius + 270.0e3,
       planet.equatorial_radius + 50.0e3, planet.equatorial_radius + altitude)
       .expect("the interface lies between perigee and apogee");
+    // Turbulence near the ground goes with the wind there: the mean of the
+    // greatest peak wind allowed for a launch, over sand.
+    let mean = KennedySurfaceWind::new(KENNEDY_LAUNCH_PEAK_WIND)
+      .expect("the launch limit is above the least peak wind")
+      .mean_speed(REFERENCE_WIND_HEIGHT);
+    let friction_velocity = LogarithmicSurfaceLayer::new(
+      mean, REFERENCE_WIND_HEIGHT, ROUGHNESS_LENGTH)
+      .expect("the reference height is above the roughness")
+      .friction_velocity();
     Self {
-      environment:
-        FlightEnvironment::calm(planet, us_standard_atmosphere_1976()),
+      environment: FlightEnvironment {
+        wind: Some(kennedy_launch_wind(
+          WindPercentile::Fifty, 1.5 * core::f64::consts::PI, 0.0)
+          .expect("the published winds form a profile")),
+        turbulence: Some(TurbulenceModel::Earth(
+          EarthTurbulence::new(TurbulenceSeverity::Light, friction_velocity)
+            .expect("the friction velocity is positive"))),
+        ..FlightEnvironment::calm(planet, us_standard_atmosphere_1976())
+      },
       // Pad 2 of Starbase, reported (map data, Wikipedia).
       site: GeodeticPosition {
         latitude: 25.9967_f64.to_radians(),
@@ -1714,7 +1759,8 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       neutral_of(subsonic.forward_deflection, subsonic.aft_deflection);
     // On the engines the forward flaps stay out and the aft ones fold: the
     // tail leads, and what is behind the centre of mass steadies it.
-    let landing_neutral = neutral_of(0.0, data.ship.aft_flaps.largest_deflection);
+    let landing_neutral =
+      neutral_of(0.0, data.ship.aft_flaps.largest_deflection);
     let in_entry = attitude_controller(
       &design.aerodynamic_gains, period, design.entry_rate,
       design.entry_acceleration)?;
@@ -1827,7 +1873,8 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     let aside = interface.cross_range / planet.equatorial_radius;
     let above = add_scaled(&scale(&up, back.cos()), -back.sin(), &forward);
     let along = add_scaled(&scale(&forward, back.cos()), back.sin(), &up);
-    let start_up = add_scaled(&scale(&above, aside.cos()), -aside.sin(), &right);
+    let start_up =
+      add_scaled(&scale(&above, aside.cos()), -aside.sin(), &right);
     let place = GeodeticPosition {
       latitude: start_up[2].asin(),
       longitude: start_up[1].atan2(start_up[0]),
@@ -1839,7 +1886,8 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
     // Equation (3.4): the inertial speed, with the part over the ground along
     // the great circle.
     let carried = surface_frame_velocity(planet, &position);
-    let carried_level = add_scaled(&carried, -dot(&carried, &vertical), &vertical);
+    let carried_level =
+      add_scaled(&carried, -dot(&carried, &vertical), &vertical);
     let level_speed = interface.speed * interface.flight_path_angle.cos();
     let with_track = dot(&carried_level, &level);
     let square = with_track * with_track - dot(&carried_level, &carried_level)
@@ -1871,7 +1919,7 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
 
   /// Flight `index` of the campaign: its dispersions and where it starts.
   /// Flight 0 is drawn like every other; the nominal flight is
-  /// `FlightDispersions::none()` from `self.start`.
+  /// [`still_air`] from `self.start`.
   pub fn dispersed_flight(
     &self,
     site: &GeodeticPosition<f64>,
@@ -1899,14 +1947,14 @@ impl ShipEntryMission<f64, SHIP_COORDINATES>
       dry_mass: factor(draws[0][3], spread.dry_mass),
       aerodynamic_force: factor(draws[1][0], spread.aerodynamic_force),
       crossflow_drag: factor(draws[1][1], spread.crossflow_drag),
-      wind: (0.5 + spread.wind * draws[1][2]).max(0.0),
+      wind: (spread.mean_wind + spread.wind * draws[1][2]).max(0.0),
       navigation_errors: NavigationErrors {
         position: vector(2, spread.navigation_position),
         velocity: vector(3, spread.navigation_velocity),
         attitude: vector(4, spread.navigation_attitude),
         angular_velocity: vector(5, spread.navigation_rate),
       },
-      turbulence: Some(RandomStream {
+      turbulence: spread.turbulence.then_some(RandomStream {
         seed: self.seed, trajectory: index, channel: TURBULENCE_CHANNEL }),
       ..FlightDispersions::none()
     };
