@@ -386,6 +386,12 @@ count as missed when Δt = 0.
 Why follow, and not jump: the same few lines limit the pitch-over, take gusts
 out of the direction of the gravity turn, and join the phases.
 
+*Error of the period.* Carried on with û′ between calls, the command is off by
+the second order in Δt. Over a gravity turn of 110 s with drag, J2 and rotation
+the position differs from an independent integration (SciPy 1.18.1, DOP853) by
+4 cm at Δt = 0.1 s, 1 cm at 0.05 s and 0.7 mm at 0.0125 s, the velocity by
+1 mm/s at 0.1 s.
+
 The attitude follows from û, û′ and n by section 4, the throttle by section 6.
 The memory is the phase, û and the time.
 
@@ -889,9 +895,9 @@ several thrusts and kicks, in wind too; the turning rate within ω_m always;
 (5.3) against the finite difference of the direction along a flight over the
 rotating Earth, and with 2Ω × v_a in its place a visible error; a whole turn
 with J2, rotation, drag and mass flow against an independent integration (SciPy,
-DOP853); no angle of attack in the gravity turn; a pitch table followed; zero
-velocity on the pad; vertical flight; a turned inertial frame turns the command
-and nothing else.
+DOP853), and its error of second order in the period; no angle of attack in the
+gravity turn; a pitch table followed; zero velocity on the pad; vertical flight;
+a turned inertial frame turns the command and nothing else.
 
 *Throttle.* q stays below q_m in flight; thrust over mass stays below a_m; (6.5)
 is below the minimum, meets it at w, and has a continuous slope; full throttle
