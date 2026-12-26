@@ -194,8 +194,8 @@ fn sample<T: RealField, const N: usize>(
       &instant.mass.integrals, &state.motion, &loads.total)
       .ok_or(StepFailure::SingularMassMatrix)?;
     moments = bending_moments(
-      vehicle, dispersions.dry_mass, &state.propellant, &instant.mass,
-      &state.motion, &acceleration, &loads.gravity, &items);
+      vehicle, dispersions.dry_mass, &state.propellant, &state.motion,
+      &acceleration, &loads.gravity, &items);
   }
   let mut bending_moment = zero;
   let mut bending_moment_station = zero;

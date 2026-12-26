@@ -4,19 +4,17 @@
 //! C++ twin: `Flight/Simulation/BendingMoment.h`.
 
 use cosmos_dynamics::flexible_body::{
-  BeamSection, FlexibleAcceleration, FlexibleState,
+  BodyPoint, FlexibleAcceleration, FlexibleState,
 };
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::{
-  add, cross, scale, subtract, zero_vector, Vector3,
+  add, add_scaled, cross, scale, subtract, zero_vector, Vector3,
 };
 
 use super::loads::LoadItems;
-use super::mass_properties::MassProperties;
-use super::section_load::SectionMotion;
+use super::tank::TANK_PARTICLE_COUNT;
 use super::vehicle::{
-  FlightVehicle, LoadStation, StationMasses, LOAD_STATION_CAPACITY,
-  TANK_CAPACITY,
+  FlightVehicle, LoadStation, LOAD_STATION_CAPACITY, TANK_CAPACITY,
 };
 
 /// Loads added up between the stations where the moment is wanted.
@@ -64,54 +62,115 @@ impl<T: RealField> LoadItems<T> for LoadsBetweenStations<T>
   }
 }
 
-/// Gravity minus the acceleration of a point, m/s^2: equation (9.2).
-/// `extra` is the displacement, velocity and acceleration of the point relative
-/// to its section, body components.
+/// Where a point of the body is, m from O, and gravity minus its acceleration,
+/// m/s^2: equation (9.2). `point` holds its undeformed position and its shapes.
 fn apparent_gravity<T: RealField, const N: usize>(
-  section: &BeamSection<T, N>,
+  point: &BodyPoint<T, N>,
   state: &FlexibleState<T, N>,
   acceleration: &FlexibleAcceleration<T, N>,
-  gravity: &Vector3<T>,
-  extra: &[Vector3<T>; 3]) -> (Vector3<T>, Vector3<T>)
+  gravity: &Vector3<T>) -> (Vector3<T>, Vector3<T>)
 {
-  let motion = SectionMotion::new(section, state);
   let omega = &state.angular_velocity;
-  let position = add(&motion.position, &extra[0]);
+  let mut position = point.position;
   // Of the point relative to the body axes.
-  let mut velocity = add(
-    &subtract(&motion.velocity, &cross(omega, &motion.position)), &extra[1]);
-  let mut second = extra[2];
-  for i in 0..N
+  let mut velocity = zero_vector();
+  let mut second = zero_vector();
+  for (i, shape) in point.mode_shapes.iter().enumerate()
   {
-    let rate = acceleration.generalized[i];
-    let shape =
-      [section.axial[i], section.lateral_y[i], section.lateral_z[i]];
-    for k in 0..3
-    {
-      second[k] = second[k] + shape[k] * rate;
-    }
+    position =
+      add_scaled(&position, state.generalized_displacement[i], shape);
+    velocity = add_scaled(&velocity, state.generalized_velocity[i], shape);
+    second = add_scaled(&second, acceleration.generalized[i], shape);
   }
   // omega x (omega x p) + 2 omega x p' = omega x (omega x p + 2 p').
-  velocity = scale(&velocity, T::one() + T::one());
-  let turning = cross(omega, &add(&cross(omega, &position), &velocity));
+  let turning = cross(
+    omega,
+    &add_scaled(&cross(omega, &position), T::one() + T::one(), &velocity));
   let of_point = add(
     &add(&acceleration.linear, &cross(&acceleration.angular, &position)),
     &add(&turning, &second));
   (position, subtract(gravity, &of_point))
 }
 
+/// Force and torque about O that act at each load station.
+struct StationForces<T>
+{
+  force: [Vector3<T>; LOAD_STATION_CAPACITY],
+  torque: [Vector3<T>; LOAD_STATION_CAPACITY],
+}
+
+/// Spreads the apparent weight of the liquid that is fixed to a tank along its
+/// depth: equation (9.4) of the note. `mass` is that of the liquid at each load
+/// station, `forces` and `positions` belong to the two particles that stand for
+/// it in the equations of motion. Sum and moment stay those of the particles.
+fn spread_liquid<T: RealField>(
+  mass: &[T],
+  station: &[T],
+  axis: &[Vector3<T>],
+  positions: &[Vector3<T>; 2],
+  undeformed: &[T; 2],
+  forces: &[Vector3<T>; 2],
+  result: &mut StationForces<T>)
+{
+  let zero = T::zero();
+  let mut total = zero;
+  let mut first = zero;
+  for (&mass, &x) in mass.iter().zip(station)
+  {
+    total = total + mass;
+    first = first + mass * x;
+  }
+  if !(total > zero)
+  {
+    return;
+  }
+  let centroid = first / total;
+  let mut second = zero;
+  for (&mass, &x) in mass.iter().zip(station)
+  {
+    second = second + mass / total * (x - centroid) * (x - centroid);
+  }
+  let force = add(&forces[0], &forces[1]);
+  // How the force grows along the depth, N/m.
+  let mut slope = zero_vector();
+  if second > zero
+  {
+    for k in 0..2
+    {
+      slope = add_scaled(
+        &slope, (undeformed[k] - centroid) / second, &forces[k]);
+    }
+  }
+  let mut rest = add(
+    &cross(&positions[0], &forces[0]), &cross(&positions[1], &forces[1]));
+  let share_at = |j: usize| {
+    scale(
+      &add_scaled(&force, station[j] - centroid, &slope), mass[j] / total)
+  };
+  for j in 0..mass.len()
+  {
+    rest = subtract(&rest, &cross(&axis[j], &share_at(j)));
+  }
+  for j in 0..mass.len()
+  {
+    let share = share_at(j);
+    result.force[j] = add(&result.force[j], &share);
+    result.torque[j] = add(
+      &result.torque[j],
+      &add_scaled(&cross(&axis[j], &share), mass[j] / total, &rest));
+  }
+}
+
 /// The bending moment (N m) at every load station, entry by entry; zero for the
 /// entries that are not used. Equation (9.3) of the note.
 ///
 /// `loads` holds the external loads of the instant, `acceleration` the solution
-/// of the equations of motion for them, `gravity` is in body components, m/s^2.
-/// `propellant` in kg is that of `mass`.
-#[allow(clippy::too_many_arguments)]
+/// of the equations of motion for them, `gravity` is in body components, m/s^2,
+/// `propellant` in kg.
 pub fn bending_moments<T: RealField, const N: usize>(
   vehicle: &FlightVehicle<T, N>,
   dry_mass_factor: T,
   propellant: &[T; TANK_CAPACITY],
-  mass: &MassProperties<T, N>,
   state: &FlexibleState<T, N>,
   acceleration: &FlexibleAcceleration<T, N>,
   gravity: &Vector3<T>,
@@ -120,110 +179,80 @@ pub fn bending_moments<T: RealField, const N: usize>(
   let zero = T::zero();
   let mut result = [zero; LOAD_STATION_CAPACITY];
   let stations = &vehicle.load_stations;
+  let count = stations.len();
   if stations.is_empty()
   {
     return result;
   }
   let mut loads = *loads;
-  let mut lumped = StationMasses::zero();
+  let mut position = [zero_vector(); LOAD_STATION_CAPACITY];
+  let mut specific = [zero_vector(); LOAD_STATION_CAPACITY];
   for (j, station) in stations.iter().enumerate()
   {
-    lumped.mass[j] = dry_mass_factor * station.structure_mass;
-    lumped.rotary_inertia[j] =
-      dry_mass_factor * station.structure_rotary_inertia;
+    (position[j], specific[j]) = apparent_gravity(
+      &station.section.point(zero, zero), state, acceleration, gravity);
   }
+
+  // The liquid pushes as its particles in the equations of motion do.
+  let mut liquid = StationForces
+  {
+    force: [zero_vector(); LOAD_STATION_CAPACITY],
+    torque: [zero_vector(); LOAD_STATION_CAPACITY],
+  };
   for (k, tank) in vehicle.tanks.iter().enumerate()
   {
     let (index, fraction) = tank.locate(propellant[k]);
     for (knot, share) in [(index, T::one() - fraction), (index + 1, fraction)]
     {
-      let liquid = &tank.knots[knot].load_stations;
-      for j in 0..stations.len()
+      let knot = &tank.knots[knot];
+      let mut at = [zero_vector(); TANK_PARTICLE_COUNT];
+      let mut force = [zero_vector(); TANK_PARTICLE_COUNT];
+      for (i, particle) in knot.particles.iter().enumerate()
       {
-        lumped.mass[j] = lumped.mass[j] + share * liquid.mass[j];
-        lumped.rotary_inertia[j] =
-          lumped.rotary_inertia[j] + share * liquid.rotary_inertia[j];
+        let (point, apparent) =
+          apparent_gravity(&particle.point(), state, acceleration, gravity);
+        at[i] = point;
+        force[i] = scale(&apparent, share * particle.mass);
       }
+      let [lower, upper, slosh] = &knot.particles;
+      spread_liquid(
+        &knot.load_station_mass[..count], &loads.station[..count],
+        &position[..count], &[at[0], at[1]],
+        &[lower.position[0], upper.position[0]], &[force[0], force[1]],
+        &mut liquid);
+      loads.add(slosh.position[0], &force[2], &cross(&at[2], &force[2]));
     }
   }
 
-  // Each slosh mass as an item of its own, at its displaced place.
-  for slosh in mass.slosh.iter().flatten()
-  {
-    lumped.add(
-      -slosh.mass, zero, slosh.station, &loads.station[..loads.count]);
-    let nearest = section_near(stations, slosh.station);
-    let (y, z) = (slosh.coordinates.y, slosh.coordinates.z);
-    let extra = [
-      [zero, state.generalized_displacement[y],
-        state.generalized_displacement[z]],
-      [zero, state.generalized_velocity[y], state.generalized_velocity[z]],
-      [zero, acceleration.generalized[y], acceleration.generalized[z]]];
-    let (position, specific) =
-      apparent_gravity(&nearest, state, acceleration, gravity, &extra);
-    let force = scale(&specific, slosh.mass);
-    loads.add(slosh.station, &force, &cross(&position, &force));
-  }
-
+  let [p, q, r] = state.angular_velocity;
   let mut force = zero_vector();
   let mut torque = zero_vector();
-  for j in (0..stations.len()).rev()
+  for j in (0..count).rev()
   {
+    let station = &stations[j];
     force = add(&force, &loads.force[j + 1]);
     torque = add(&torque, &loads.torque[j + 1]);
-    let section = &stations[j].section;
-    let (position, specific) = apparent_gravity(
-      section, state, acceleration, gravity,
-      &[zero_vector(); 3]);
-    let [_, moment_y, moment_z] = subtract(&torque, &cross(&position, &force));
+    let [_, moment_y, moment_z] =
+      subtract(&torque, &cross(&position[j], &force));
     result[j] = (moment_y * moment_y + moment_z * moment_z).square_root();
-    let weight = scale(&specific, lumped.mass[j]);
-    force = add(&force, &weight);
-    torque = add(&torque, &cross(&position, &weight));
+    let weight =
+      scale(&specific[j], dry_mass_factor * station.structure_mass);
+    force = add(&force, &add(&weight, &liquid.force[j]));
+    torque = add(
+      &torque, &add(&cross(&position[j], &weight), &liquid.torque[j]));
     let mut turning = acceleration.angular;
     for i in 0..N
     {
       let rate = acceleration.generalized[i];
-      turning[1] = turning[1] - section.slope_z[i] * rate;
-      turning[2] = turning[2] + section.slope_y[i] * rate;
+      turning[1] = turning[1] - station.section.slope_z[i] * rate;
+      turning[2] = turning[2] + station.section.slope_y[i] * rate;
     }
     // J omega' + omega x (J omega) of the disk that the station stands for.
-    let [p, q, r] = state.angular_velocity;
-    let across = lumped.rotary_inertia[j];
+    let across = dry_mass_factor * station.structure_rotary_inertia;
     let gyroscopic =
-      dry_mass_factor * stations[j].structure_axial_inertia - across;
+      dry_mass_factor * station.structure_axial_inertia - across;
     torque[1] = torque[1] - (across * turning[1] + gyroscopic * p * r);
     torque[2] = torque[2] - (across * turning[2] - gyroscopic * p * q);
   }
   result
-}
-
-/// The section at a station between two load stations, linear between theirs.
-fn section_near<T: RealField, const N: usize>(
-  stations: &[LoadStation<T, N>],
-  station: T) -> BeamSection<T, N>
-{
-  let mut index = 0;
-  while index + 2 < stations.len()
-    && station >= stations[index + 1].section.station
-  {
-    index += 1;
-  }
-  let (lower, upper) =
-    (&stations[index].section, &stations[index + 1].section);
-  let fraction =
-    (station - lower.station) / (upper.station - lower.station);
-  let blend = |a: &[T; N], b: &[T; N]| -> [T; N] {
-    core::array::from_fn(|i| a[i] + fraction * (b[i] - a[i]))
-  };
-  BeamSection
-  {
-    station,
-    axial: blend(&lower.axial, &upper.axial),
-    lateral_y: blend(&lower.lateral_y, &upper.lateral_y),
-    lateral_z: blend(&lower.lateral_z, &upper.lateral_z),
-    slope_y: blend(&lower.slope_y, &upper.slope_y),
-    slope_z: blend(&lower.slope_z, &upper.slope_z),
-    torsion: blend(&lower.torsion, &upper.torsion),
-  }
 }

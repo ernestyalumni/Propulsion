@@ -669,11 +669,53 @@ fn no_bending_moment_is_left_at_the_tail()
   };
   let rigid = moment_at_the_tail(
     &rigid, &RigidShapes, start.propellant, &dispersions);
-  // Rigid and sloshing: all but the slices of the liquid. With little liquid:
-  // the shapes between the stations. Full tanks bend at three points in the
-  // equations of motion and along their depth here, which is most of the rest.
+  // The shapes between the stations, and in the first and the last the forces
+  // of drain and exhaust, are what is left.
   assert!(rigid < 5.0e-4 && light < 5.0e-3, "{rigid} {light}");
-  assert!(still < 0.04 && full < 0.04, "{still} {full}");
+  assert!(still < 5.0e-3 && full < 5.0e-3, "{still} {full}");
+}
+
+/// A vehicle with 200 t of liquid that vibrates and sloshes in empty space. No
+/// load acts on it from outside, so its ends feel no moment, however large the
+/// moment between them is. What is left at the tail comes from the shapes of the
+/// structure, taken at the stations only: it falls as the square of their
+/// distance.
+#[test]
+fn a_vibrating_vehicle_has_free_ends()
+{
+  let fine = free_end_moment(30);
+  assert!(fine < 0.03, "{fine}");
+  let ratio = free_end_moment(20) / fine;
+  assert!((ratio - 1.5 * 1.5).abs() < 0.15, "{ratio}");
+}
+
+/// The moment at the tail over the greatest one, for a number of intervals.
+fn free_end_moment(intervals: usize) -> f64
+{
+  let mut parts = complete_parts();
+  // Many rings in every interval, so that their places in it do not matter.
+  parts.structure = beam().structure(DRY_MASS, 1.8, 200);
+  // One station behind the last mass, which has all of the vehicle ahead.
+  parts.load_stations = core::iter::once(-1.0).chain((0..=intervals)
+    .map(|k| LENGTH * k as f64 / intervals as f64)).collect();
+  let vehicle = FlightVehicle::new(&parts, &beam()).unwrap();
+  let mut motion = FlexibleState::<f64, FULL>::rigid(
+    [2.0e7, 0.0, 0.0], [0.0; 3], identity_quaternion(), [0.02, -0.03, 0.05]);
+  motion.generalized_displacement =
+    [0.1, -0.2, 0.15, 0.1, 0.01, -0.02, 0.01, 0.01];
+  motion.generalized_velocity =
+    [0.2, 0.1, -0.3, 0.2, 0.1, 0.2, -0.1, 0.3];
+  let mut propellant = vehicle.full_tanks();
+  propellant[0] = 1.5e5;
+  propellant[1] = 4.5e4;
+  let mut state = VehicleState::new(0.0, motion, propellant);
+  let summary = fly(
+    &vehicle, &deep_space(), &phase(0.001, 1, 0.001), &vacuum(), &mut state,
+    hold(identity_quaternion(), 0.0));
+  let moments = &summary.bending_moment_envelope;
+  assert!(summary.bending_moment.value > 1.0e6);
+  assert_eq!(moments[intervals + 1], 0.0);
+  moments[0] / summary.bending_moment.value
 }
 
 /// Equal rings at the middles of equal pieces.

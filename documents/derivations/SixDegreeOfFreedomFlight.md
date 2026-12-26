@@ -470,33 +470,44 @@ Free body of everything ahead of station x_s, about the axis point p_s:
   mass, first moment and moment of inertia of the two shares are those of the mass, since
   (1 − φ)x_j² + φx_j+1² = x² + (x − x_j)(x_j+1 − x). The rotary inertia may be negative.
   A particle of the structure has i = ½m(y² + z²), the mean of the two axes. The liquid of
-  each knot is taken in 64 slices of its depth, i = 0; what its inertia J_yy in the equations
-  of motion (4.2) differs from that of the slices, Δ = J_yy − Σm_ix_i², is added to the
-  stations in proportion to their share of the liquid: liquid turns with less than its rigid
-  inertia.
-- (9.2) each station mass, at its displaced position p, has the apparent weight
-  w = m(g − a_O − ω̇ × p − ω × (ω × p) − 2ω × ṗ − p̈), ṗ, p̈ = Σ(u_i, v_i, w_i)η̇_i, η̈_i,
+  each knot is taken in 64 slices of its depth, and only its masses m_j are kept: they say
+  where it pushes, not how hard.
+- (9.2) a mass m of the structure at a station, at its displaced position p, has the apparent
+  weight w = m(g − a_O − ω̇ × p − ω × (ω × p) − 2ω × ṗ − p̈), ṗ, p̈ = Σ(u_i, v_i, w_i)η̇_i, η̈_i,
   and the couple −[J_jα_j + ω × (J_jω)] on y and z, α_j = ω̇ + Σ_i(0, −w_i′, v_i′)η̈_i,
-  J_j = diag(I_x,j, I_j, I_j), I_j its rotary inertia. I_x,j is the inertia about the axis:
-  m(y² + z²) of the particles of the structure, shared like their mass, and nothing for the
-  liquid. In components, −I_jα_j,y − (I_x,j − I_j)ω_xω_z and −I_jα_j,z + (I_x,j − I_j)ω_xω_y.
+  J_j = diag(I_x,j, I_j, I_j), I_j its rotary inertia. I_x,j is the inertia about the axis,
+  m(y² + z²) of the particles, shared like their mass. In components,
+  −I_jα_j,y − (I_x,j − I_j)ω_xω_z and −I_jα_j,z + (I_x,j − I_j)ω_xω_y.
 - (9.3) M(x_s) = Σ_ahead [(p − p_s) × (f + w) + C] = M_O − p_s × F_ahead, with M_O and
   F_ahead the sums about O of all loads and weights at stations greater than x_s.
+- (9.4) the liquid pushes as the three particles of (4.2) do, for those are what the equations
+  of motion know. The apparent weights w₁, w₂ of the pair that is fixed to the tank, at x₁, x₂,
+  become station forces that grow linearly along the depth:
+  f_j = (m_j/m)[W + (x_j − x̄)D], W = w₁ + w₂, D = [(x₁ − x̄)w₁ + (x₂ − x̄)w₂]/s²,
+  m = Σm_j, mx̄ = Σm_jx_j, ms² = Σm_j(x_j − x̄)². Then Σf_j = W, Σ(x_j − x̄)f_j is the first
+  moment of the pair, and what the displaced positions leave of the moment about O,
+  Σp_k × w_k − Σp_j × f_j, is shared like m_j. The slosh mass is an item of its own at its
+  displaced position. Both knots around the fill count with their shares.
 
-The slosh mass is taken out of the station masses at x₁, split as in (9.1), and put back
-as one item at its displaced position with its own η̈; its section is interpolated between
-the stations around it. The sums run once from the nose to the tail. What is recorded is
-(M_y² + M_z²)^½. The accelerations are those of FB (8) for the same loads, so the sum over the
-whole vehicle vanishes, but for
+The sums run once from the nose to the tail. What is recorded is (M_y² + M_z²)^½. The
+accelerations are those of FB (8) for the same loads, so the sum over the whole vehicle
+vanishes, but for
 
-- the liquid of a bending vehicle: in the equations of motion it takes part in the bending at
-  its three particles, here along its depth. This left 3 percent of the greatest moment at
-  the tail of the test vehicle with 160 t of liquid, 0.2 percent with 3 t;
+- the shapes of the structure, taken at the stations instead of at its particles: an error of
+  second order in the distance of the stations (T12). In the flights of the tests it is
+  0.4 percent of the greatest moment at the tail, for a vehicle that vibrates violently in
+  empty space 3 percent with 31 stations;
 - the forces of drain and exhaust, InternalFlow, which are not put on stations: 2 percent of
   the greatest moment for a rigid test vehicle that turns in a vacuum with 930 kg/s, less in
   the air, where the moments are larger;
 - half the rotary inertia of one interval h of the stations, which sits at the station itself:
   Fh³/(2ℓ²) for the beam of T12.
+
+Why not evaluate (9.2) along the depth of the liquid: the first version did. With the
+curvature of a bending mode the mean acceleration of the column differs from that of the three
+particles, by little for the column but by much against the light structure that must carry
+the difference. In the vibrating vehicle above a moment of the size of the greatest one was
+left at the free tail, and could be recorded as the greatest.
 
 ## 10. Phases
 
@@ -611,11 +622,12 @@ zero at both ends because λ(ℓ²/12 + k²) = 2k².
   thousandth of them. With an exact criterion the same equations give 109.69 (FM:
   109.689192). At 109.727 the pair already has an imaginary part of 30 in ω². According to
   FM, Beal prints 109.9; the scan could not be rendered here and was not read again.
-- **Four errors of the first version of this module**, found when it was built a second time:
+- **Five errors of the first version of this module**, found when it was built a second time:
   (6.10) kept ω_xω_yξ and left out the products of rates in α, which nearly cancel it; the
   couple of (9.2) had no ω × (Jω), which left 5 kN m at the free tail of a vehicle that spins
   and cones; the rotary inertia of an empty tank was 0/0, and with it every bending moment
-  between the first two knots; a filter that a later phase brought in began from zero.
+  between the first two knots; a filter that a later phase brought in began from zero; the
+  bending moment gave the liquid another acceleration than the equations of motion, (9.4).
 - **Zipfel** keeps one centre of mass and one inertia and takes moments about it. With
   drain and slosh that point is not fixed in the body, so FB takes O. Same physics.
 

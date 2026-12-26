@@ -1,8 +1,11 @@
 //! The builder: what it computes from the parts, and what it refuses.
 
-use cosmos_dynamics::flexible_body::{ShapeIntegrals, StructuralModel};
+use cosmos_dynamics::flexible_body::{
+  FlexibleState, ShapeIntegrals, StructuralModel,
+};
 use cosmos_dynamics::gimbal::GimbalAngles;
 use cosmos_dynamics::propellant_slosh::{LateralSlosh, LiquidState};
+use cosmos_numerical::linear_algebra::fixed_size::identity_quaternion;
 
 use super::synthetic::*;
 use crate::simulation::*;
@@ -61,9 +64,9 @@ fn a_tank_keeps_the_rigid_body_integrals_of_its_liquid()
       assert!(close(knot.integrals.inertia[2][2], inertia, 1.0e-12));
       // Liquid does not follow the roll of its tank.
       assert!(knot.integrals.inertia[0][0].abs() < 1.0e-9);
-      let lumped: f64 = knot.load_stations.mass.iter().sum();
+      let lumped: f64 = knot.load_station_mass.iter().sum();
       assert!(close(lumped, given.mass, 1.0e-12));
-      let moment: f64 = knot.load_stations.mass.iter().enumerate()
+      let moment: f64 = knot.load_station_mass.iter().enumerate()
         .map(|(k, mass)| 2.0 * k as f64 * mass).sum();
       // The slices are 1/64 of the depth.
       assert!(close(moment, given.mass * center, 1.0e-3));
@@ -266,11 +269,19 @@ fn an_empty_tank_adds_nothing()
     load_stations: complete.load_stations,
   }, &RigidShapes).unwrap();
   let knot = &vehicle.tanks[0].knots[0];
-  assert_eq!(knot.load_stations.mass, [0.0; LOAD_STATION_CAPACITY]);
-  assert_eq!(knot.load_stations.rotary_inertia, [0.0; LOAD_STATION_CAPACITY]);
+  assert_eq!(knot.load_station_mass, [0.0; LOAD_STATION_CAPACITY]);
   assert_eq!(knot.integrals.inertia, [[0.0; 3]; 3]);
   let empty = mass_properties(&vehicle, 1.0, &vehicle.dry_tanks());
   assert_eq!(empty.integrals.mass, vehicle.structure_integrals.mass);
+
+  // Turning end over end pulls the vehicle straight and does not bend it.
+  let motion = FlexibleState::<f64, 0>::rigid(
+    [7.0e6, 0.0, 0.0], [0.0; 3], identity_quaternion(), [0.0, 0.2, 0.0]);
+  let mut state = VehicleState::new(0.0, motion, vehicle.dry_tanks());
+  let summary = fly(
+    &vehicle, &deep_space(), &phase(0.01, 1, 0.01), &vacuum(), &mut state,
+    hold(identity_quaternion(), 0.0));
+  assert!(summary.bending_moment_envelope.iter().all(|m| *m < 1.0e-6));
 }
 
 /// What guidance knows of the engines is what the loads make of them: thrust in
