@@ -1564,7 +1564,7 @@ pub mod super_heavy
   /// Designed here with the linear analysis of `starship::linear_stability`:
   /// the fastest loop with the filter of the design for the booster alone
   /// that keeps 40 degrees of phase from 76.8 t of oxygen on thirteen engines
-  /// down to 25 t on three; the gain may rise by 12.6 dB. The note, section 6.
+  /// down to 25 t on three; the gain may rise by 12.6 dB. The note, section 4.4.
   pub fn landing_gains<T: RealField>() -> ControlData<T>
   {
     ControlData
@@ -1603,7 +1603,7 @@ pub mod super_heavy
   /// A choice: full thrust gives the gimbals the most to turn with.
   pub const FLIP_THROTTLE: f64 = 1.0;
   /// Share of the gimbal range that the commanded turn plans to use. A
-  /// choice: the rest is for slosh, air and errors. See the note, section 4.
+  /// choice: the rest is for slosh, air and errors. See the note, section 3.2.
   pub const FLIP_GIMBAL_SHARE: f64 = 0.15;
   /// rad/s. A choice.
   pub const FLIP_RATE: f64 = 0.2;
@@ -2527,9 +2527,8 @@ mod tests
         u32::from(result.monitor.slosh_displacement > limit);
       assert_eq!(result.summary.slosh_held_time, 0.0);
     }
-    // With a liquid that starts a tenth of a metre aside, some copies pass
-    // the range in which the slosh model is linear.
-    assert!(beyond_linear_slosh <= 4, "{beyond_linear_slosh}");
+    // The liquid stays in the range in which the slosh model is linear.
+    assert_eq!(beyond_linear_slosh, 0);
   }
 
   /// Twenty dispersed landings with the same seed. Success is what

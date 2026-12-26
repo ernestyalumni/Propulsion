@@ -467,7 +467,7 @@ fn a_ship_comes_down_on_its_belly_and_lands_on_the_site()
   assert!(worst.stays_below([0.1, 0.1, 2.0, 0.1, 0.04]), "{worst:.2?}");
 }
 
-/// Equation (8.25): below the least sideways time the horizontal gains stand
+/// Equation (8.20a): below the least sideways time the horizontal gains stand
 /// still and the vertical part goes on with the true time to go; above it, and
 /// for a law that was not given one, nothing changes.
 #[test]

@@ -1,0 +1,72 @@
+{
+  "module": "cosmos_flight::scenarios::booster_return",
+  "derivation": "documents/derivations/BoosterReturnFlight.md",
+  "sources": [
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/007-7-rotational-maneuvers-and-attitude-control.md",
+      "equations": [
+        "7.73",
+        "7.100"
+      ],
+      "printed_pages": "430-439",
+      "supports": "rotation about the eigenaxis with feedback on the quaternion error; compared with the turn that is commanded in time here"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/009-9-attitude-and-structural-control.md",
+      "equations": [
+        "9.2",
+        "9.4"
+      ],
+      "printed_pages": "536-537",
+      "supports": "how a slosh pendulum under thrust answers the gimbal"
+    },
+    {
+      "slug": "Zipfel-ModelingAndSimulationOfAerospaceVehicleDynamics-2000",
+      "artifact": "ocr-compare/zipfel-pagebox-672.marker.md",
+      "equations": [
+        "10.126",
+        "10.127"
+      ],
+      "printed_pages": "460-468",
+      "supports": "repeated flights with random starts and what their number says"
+    },
+    {
+      "url": "https://github.com/egnaro9/flight-replay",
+      "title": "Flight Replay: telemetry read from the official webcast overlays, Flights 11 to 16. E. Hill",
+      "accessed": "2026-12-25",
+      "supports": "speed and altitude at staging of Flight 16; engines lit in the landing burn of Flight 15; peak dynamic pressure of the descent"
+    },
+    {
+      "url": "https://github.com/SofieBrink/StarshipTelemetryExtractor",
+      "title": "Starship Telemetry Extractor, Flights 4 to 6",
+      "accessed": "2026-12-25",
+      "supports": "speed and altitude at the start of the landing burn"
+    },
+    {
+      "url": "https://www.spacex.com/launches/starship-flight-15",
+      "title": "Starship Flight 15, mission page. SpaceX",
+      "accessed": "2026-12-25",
+      "supports": "thirteen engines, then three, in the landing burn; its planned length"
+    },
+    {
+      "url": "https://web.archive.org/web/20200402122214if_/https://www.spacex.com/sites/spacex/files/starship_users_guide_v1.pdf",
+      "title": "Starship Users Guide, Revision 1.0. SpaceX, 2020",
+      "accessed": "2026-12-25",
+      "supports": "load factors of 6 g along and 2 g across the axis, used as limits of the peaks"
+    },
+    {
+      "url": "https://www.faa.gov/space/stakeholder_engagement/spacex_starship_ksc/SpaceX-SSH-LC-39A-Final-EIS-Volume-II-AppC1-Noise-Report-Part1.pdf",
+      "title": "Final EIS LC-39A, Appendix C.1, Noise Report. FAA, 2026",
+      "accessed": "2026-12-25",
+      "supports": "highest total thrust of a booster landing, compared with the nominal flight"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/SpaceX_Starbase",
+      "title": "SpaceX Starbase. Wikipedia",
+      "accessed": "2026-12-25",
+      "supports": "coordinates of Pad 2"
+    }
+  ]
+}

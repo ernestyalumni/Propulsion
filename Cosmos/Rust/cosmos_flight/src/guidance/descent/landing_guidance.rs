@@ -152,7 +152,7 @@ pub struct LandingGuidance<T: RealField>
   /// rad, the angle between nose and demanded thrust at which the turn at the
   /// beginning of the burn is over.
   pub alignment_angle: T,
-  /// s, the same for the horizontal part alone, equation (8.25): its gains
+  /// s, the same for the horizontal part alone, equation (8.20a): its gains
   /// stop growing when the time to go falls to this. Zero, from `new`, leaves
   /// it to `least_time_to_go`. Thrust is turned by turning the body, the
   /// vertical part goes through the throttle and may be quicker.

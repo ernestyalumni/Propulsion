@@ -1087,6 +1087,19 @@ The gain on the speed error in (8.19) has the same rate `3/T_m`. So `T_m` is the
 choose, from the attitude loop: `√12/T_m` must stay well below its bandwidth. A thrust that is
 short by `ηP` leaves a speed error of `ηP T_m/3` at the ground.
 
+**A slower horizontal part.** The throttle answers in a few tenths of a second, a body of 70 m turns in
+several. One `T_m` for both makes the vertical part as slow as the horizontal one. A law made with
+`with_least_sideways_time(T_h)`, `T_h ≥ T_m`, uses in the horizontal part of every phase
+
+```text
+P_h = 12x_a/T_s² − 6u/T_s ,     T_s = max(T, T_h),   T = T_m in the last seconds , (8.20a)
+```
+
+and the same `T_s` in the aim rule (8.10), which asks what this law can do. The vertical part keeps `T`.
+Without it `T_h = 0`, and `T_s = T`. The price is an offset that is still closing when the vehicle
+arrives: with (8.21) and `T_h` for `T_m`, `e^(−3t/T_h)` of it is left after `t` seconds. The reach of
+section 9 is that of the law without `T_h`. In C++ this option does not exist yet.
+
 The phase begins anew for every target: a change of engines, or from the gate to the ground, clears
 the memory of it. The gate is passed in this phase too, and is then a point on the way.
 
@@ -1383,6 +1396,7 @@ drag_share(argument) -> T                                                       
 attitude_by_shortest_turn(quaternion, nose) -> Quaternion                           // (8.26)
 natural_displacement(burn, relative, navigation) -> Vector3                         // (8.8)
 LandingGuidance::new(greatest_tilt, touchdown_tilt, tilt_rate, least_time_to_go, alignment_angle)
+LandingGuidance::with_least_sideways_time(self, time) -> Result<Self>               // (8.20a), Rust only
   .tilt_limit(time) -> T                                                            // (8.23)
   .reachable_aim(to_site, velocity, level, greatest, time_to_go) -> Vector3         // (8.9), (8.10)
 LandingMemory::new()   { turned, second_engines, toward_gate, tracking, deceleration, aim_offset, cut_off }
