@@ -144,6 +144,9 @@ is exact for one strip of any length. Check: a cone of length ℓ and half-angle
 as one strip (r_m = ℓ tan θ/2, r′ = −tan θ) has its force at (2/3)ℓ/cos²θ behind
 the apex, the known centre of pressure of a cone in conical flow.
 
+A strip needs L > 0, r_m > 0 and |r′|L ≤ 2r_m, the last with a slack of 8 roundings
+of r_m so that a pointed end is allowed.
+
 Axial forces that are even about the axis have no moment about it. Loads are
 returned as (F, M) about the axis point x_m. About O: M_O = M + x_m e_x × F.
 
@@ -290,10 +293,10 @@ A strip has three parts:
 The bracket is the pressure on a cone of the local slope (TN D-6996, eq. 10), held
 to the stagnation pressure. Against exact conical flow (Taylor and Maccoll, solved
 with SciPy 1.18.1 for γ = 1.4) it is off by −6 to +3 % for half-angles of 5–20° and
-Mach 1.5–5, and by −16 % at 30° and Mach 1.5. Below Mach 1 a closed forebody has almost no pressure
-drag; cones of 15° and 20° climb to their supersonic value between Mach 0.9 and
-1.25 (Piland & Putland, NACA RM L54A27, Fig. 6, p. 13, NTRS 19930089303). From
-there to Mach 2 the pressure drag of the ogives of TM X-3128 is nearly constant,
+Mach 1.5–5, and by −16 % at 30° and Mach 1.5. Below Mach 1 a closed forebody has
+almost no pressure drag; cones of 15° and 20° climb to their supersonic value
+between Mach 0.9 and 1.25 (Piland & Putland, NACA RM L54A27, Fig. 6, p. 13,
+NTRS 19930089303). From there to Mach 2 the pressure drag of the ogives of TM X-3128 is nearly constant,
 while the formula would keep rising toward Mach 1; hence the 1.5 in β. On a blunt
 tip the formula is too high: a hemisphere gets C_A = 1.09 at Mach 2, against
 ½C_s = 0.83 in Newtonian flow.
@@ -320,8 +323,8 @@ taken at a reference temperature T*:
   for R* ≤ 1000, and C_F = 0 for Re_a = 0.
 
 The first law is turbulent (Prandtl and Schlichting), the second laminar (Blasius);
-the larger is taken, so the boundary layer is turbulent above R* = 1.3·10⁴. It is a mean
-over the length ℓ, applied evenly. The 120 K of Sutherland's formula is for air and
+the larger is taken, so the boundary layer is turbulent above R* = 1.3·10⁴. It is a
+mean over the length ℓ, applied evenly. The 120 K of Sutherland's formula is for air and
 is used for all gases: for CO₂ at 200 K it changes C_F by 3 %. A wall in balance
 with a turbulent layer has T_w = T[1 + 0.88 · ½(γ−1)M²] (TN D-6945).
 
@@ -462,7 +465,8 @@ from the hinge to the free edge. For a deflection δ, right-handed about h,
 
 - (30) d = cos δ d₀ + sin δ h × d₀, n = h × d, centroid r_h + ed.
 
-Let V be the velocity of the centroid and s = |V·n|/V.
+h and d₀ are normalized. If then |h·d₀| > 10⁻³ the flap is refused; a smaller
+remainder is taken out of d₀. Let V be the velocity of the centroid and s = |V·n|/V.
 
 **Shape of the curve at low speed.** Kirchhoff's flow past a plate leaves the edges
 along free streamlines of constant pressure. Let the speed there be 1, ν = dw/dz,
@@ -524,7 +528,8 @@ line in that plane. It is the moment of the air on the flap; the actuator holds 
 ## 9. Grid fins
 
 A lattice of thin walls turns the flow through each cell. Let A be the frontal area
-of the fin, e_s its span axis, normal to e_x, and δ its deflection about e_s. The
+of the fin, e_s its span axis, normal to e_x in the sense of section 8, and δ its
+deflection about e_s. The
 axis of the cells and the direction across them are
 
 - (36) g = cos δ e_x + sin δ e_s × e_x, k = e_s × g.
@@ -657,8 +662,9 @@ disagreement between the tunnels.
   is neglected.
 - Centre of pressure of plates above Mach 4.6: (33) keeps the shift of the data,
   Newtonian theory has none. The two differ by 0.06 c at 60°.
-- Side walls and fins behind a retro plume. High-temperature chemistry, except in
-  (38). Interaction of two stages.
+- Side walls and fins behind a retro plume. An end in free-molecular flow does not
+  know its engines. High-temperature chemistry, except in (38). Interaction of two
+  stages.
 
 ## 14. Numbers without a firm source
 
@@ -721,3 +727,26 @@ All tables are fields of one coefficient set, so that better data can replace th
 13. The same in single precision, and with thin air, zero density and rest.
 14. Without engines or wind the air takes energy from the vehicle: F·V < 0 for a body
     of any profile, at any angle and in every regime.
+
+## 17. Names in the code
+
+| Name | What it computes |
+|---|---|
+| `AerodynamicStrip`, `EndFace`, `LocalFlow`, `AerodynamicLoad` | section 2; `pressure_arm` is δ of (3) |
+| `rigid_body_flow` | (1) |
+| `stagnation_pressure_coefficient`, `vacuum_pressure_coefficient` | C_s of (5); 2/(γM²) |
+| `circumference_integrals`, `newtonian_strip_force` | (8), (9) as I₀ and I₁/b; (10) |
+| `ward_factor`, `potential_strip_force`, `leading_end_force`, `crossflow_strip_force` | (13), (12), (14), (15) |
+| `AerodynamicCoefficients` | the tables; `crossflow_drag` and `end_factor` are (16) |
+| `windward_slope_pressure_coefficient`, `skin_friction_coefficient`, `leading_face_pressure_coefficient` | (18), (19), (21) per q |
+| `EngineExhaust` | thrust and exit area of the engines on one end |
+| `MolecularStream`: `traction`, `strip_load`, `plate_traction` | (25), (27), (34) |
+| `bridging_weights` | (28) with its switch |
+| `FlapSurface`, `plate_normal_force_coefficient` | (30), (33); (32) |
+| `GridFin` | (36), (37) |
+| `BodyAerodynamics`: `strip_load`, `end_face_load`, `flap_load`, `grid_fin_force` | (23) and (29) over the laws above |
+| `StagnationPoint`: `heat_flux`, `equilibrium_wall_temperature` | (38), (40) |
+| `newtonian_triangle_load`, `newtonian_surface_load` | (41) |
+
+A strip returns its load about the axis at its station, an end about its centre, a
+flap about its hinge position, a grid fin at its position.
