@@ -31,8 +31,8 @@ namespace Starship
 {
 
 /// Terms of the Ritz series for the radial shape, equation (6.3). Fourteen give
-/// the root to 2e-12 for a tube of a third of the tank, 6e-6 for one of 9 %, and
-/// at worst 1.5e-4 for one of 2 % (against SciPy's Bessel functions).
+/// the root to 2e-12 for a tube of a third of the tank, 6e-6 for one of 9 %,
+/// and at worst 1.5e-4 for one of 2 % (against SciPy's Bessel functions).
 inline constexpr std::size_t ANNULAR_SLOSH_TERMS {14};
 /// Nodes that integrate the products of the terms, equation (6.4).
 inline constexpr std::size_t ANNULAR_SLOSH_NODES {28};

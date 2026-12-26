@@ -1212,8 +1212,8 @@ TEST(StarshipPitchPlaneTests, LinearizesTheSimulationInVacuum)
 }
 
 /// At the greatest dynamic pressure, with the air: rigid motion and slosh. The
-/// linear model leaves out the moment of the drag on the bent axis (note, 10.3),
-/// which lowers the first bending frequency by half a percent. At that
+/// linear model leaves out the moment of the drag on the bent axis (note,
+/// 10.3), which lowers the first bending frequency by half a percent. At that
 /// resonance the two would differ by a quarter.
 TEST(StarshipPitchPlaneTests, LinearizesTheSimulationInAir)
 {
