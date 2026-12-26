@@ -262,7 +262,7 @@ mod tests
   /// Burnt oxygen and methane at 3700 K and at 2200 K against Cantera 3.2.0,
   /// gri30.yaml, mixture-averaged transport, 300 bar, same mole fractions.
   /// Cantera uses another potential for each species and another average of
-  /// the conductivity.
+  /// the conductivity: 4 and 2 % apart in viscosity, 2 and 8 % in conductivity.
   #[test]
   fn burnt_oxygen_and_methane_against_cantera()
   {
@@ -275,8 +275,6 @@ mod tests
       [(3700.0, 1.0623476e-4, 0.3843939), (2200.0, 7.3940943e-5, 0.2494771)]
     {
       let found = gas_transport_properties(temperature, &gas).unwrap();
-      println!("{} {}", found.dynamic_viscosity / viscosity,
-        found.frozen_thermal_conductivity / conductivity);
       assert_close(found.dynamic_viscosity, viscosity, 0.05);
       assert_close(found.frozen_thermal_conductivity, conductivity, 0.08);
     }

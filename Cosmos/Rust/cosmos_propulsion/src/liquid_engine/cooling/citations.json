@@ -1,0 +1,158 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::cooling",
+  "derivation": "documents/derivations/RegenerativeCooling.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": ["8-14", "8-15", "8-16", "8-17", "8-18", "8-19"],
+      "printed_pages": "311-312",
+      "supports": "wall_balance: resistances in series; cooling_jacket: heat load as the sum over the wall"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": ["8-20", "8-22"],
+      "printed_pages": "312-313",
+      "supports": "bartz: film-temperature form; 8-22 as scanned lacks the exponent 0.8 on the density ratio and is not used as it stands"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "printed_pages": "313-315",
+      "supports": "book_tests: Example 8-1 and Table 8-4, which follow from a tenth of the printed liquid film coefficient"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "printed_pages": "296",
+      "supports": "channel_flow: friction loss of the jacket, Eq. 8-11 (the scan prints its number with a dash)"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/008-8-thrust-chambers.md",
+      "equations": ["8-24", "8-25", "8-26"],
+      "printed_pages": "318-321",
+      "supports": "channel_flow: equivalent diameter and Colburn's form, compared; cooling_jacket: energy of the coolant; radiation_cooling: radiated heat"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0151.md",
+      "equations": ["3.178"],
+      "printed_pages": "131",
+      "supports": "adiabatic_wall: definition of the recovery factor; the cause given there, radiation, is not the cause"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0152.md",
+      "equations": ["3.179"],
+      "printed_pages": "132",
+      "supports": "adiabatic_wall: T_aw as the driving temperature, and 0.91 up to Mach 4"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0153.md",
+      "equations": ["3.184", "3.185"],
+      "printed_pages": "133",
+      "supports": "wall_balance: resistances in series; bartz: the constant 0.026"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0155.md",
+      "printed_pages": "135",
+      "supports": "book_tests: steel wall at a throat"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0258.md",
+      "equations": ["5.49"],
+      "printed_pages": "238",
+      "supports": "cooling_jacket: energy of a cooled segment"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0260.md",
+      "equations": ["5.51"],
+      "printed_pages": "240",
+      "supports": "radiation_cooling: balance of a radiating wall"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19650013685",
+      "title": "D. R. Bartz, Turbulent boundary-layer heat transfer from rapidly accelerating flow of rocket combustion gases and of heated air, NASA CR-62615, 1963",
+      "accessed": "2026-12-25",
+      "supports": "bartz: Eqs. 47 to 50, constant 0.026, (D/r_c)^0.1, reference temperature; adiabatic_wall: r = Pr^(1/3)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19950013764",
+      "title": "S. Gordon, B. J. McBride, Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications, I. Analysis, NASA RP-1311, 1994",
+      "accessed": "2026-12-25",
+      "supports": "gas_transport: mixture rule, Eqs. 5.3 to 5.6"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/nasa/cea/7640d8fc756a503db60090ede94a7079209ce305/data/trans.inp",
+      "title": "NASA CEA, data/trans.inp, commit 7640d8fc, Apache License 2.0",
+      "accessed": "2026-12-25",
+      "supports": "gas_transport_data: every coefficient"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/nasa/cea/7640d8fc756a503db60090ede94a7079209ce305/test/main_interface/reference_output/example2.out",
+      "title": "NASA CEA2 reference output of example 2, commit 7640d8fc",
+      "accessed": "2026-12-25",
+      "supports": "tests only: viscosity and frozen conductivity of a burnt mixture"
+    },
+    {
+      "url": "https://repository.tudelft.nl/file/File_587559ae-62bc-4a9a-915f-fe3d0d7abee2",
+      "title": "L. Denies, Regenerative cooling analysis of oxygen/methane rocket engines, MSc thesis, TU Delft, 2015",
+      "accessed": "2026-12-25",
+      "supports": "channel_flow: Eqs. 3.13 to 3.15 and 3.17 to 3.19 for methane, with their errors; gas_radiation: Eqs. 3.9 and 3.10; the comparison of Bartz with a measured flux (p. 23)"
+    },
+    {
+      "url": "https://arxiv.org/abs/1907.11281",
+      "title": "G. Waxenegger-Wilfing et al., Heat transfer prediction for methane in regenerative cooling channels with neural networks, 2019",
+      "accessed": "2026-12-25",
+      "supports": "channel_flow: friction factor for every Reynolds number, Eqs. 6 and 7"
+    },
+    {
+      "url": "https://ht.readthedocs.io/en/latest/ht.conv_supercritical.html",
+      "title": "ht 1.x documentation, conv_supercritical.Nu_Bishop",
+      "accessed": "2026-12-25",
+      "supports": "channel_flow: mean heat capacity in Bishop's Prandtl number"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19800008881",
+      "title": "R. T. Cook, Advanced cooling techniques for high-pressure hydrocarbon-fueled engines, NASA CR-159790, 1979",
+      "accessed": "2026-12-25",
+      "supports": "channel_flow: 0.023 Re^0.8 Pr^0.4 for methane (Eq. 23, p. 32) and the upper limit 1.4 of the curvature factor"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20000064095",
+      "title": "D. L. Ellis, D. J. Keller, Thermophysical Properties of GRCop-84, NASA CR-2000-210055, 2000",
+      "accessed": "2026-12-25",
+      "supports": "wall_conduction: conductivity of GRCop-84, Eq. 17 (p. 7); Eq. 15 in a test"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19890068390",
+      "title": "J. E. Hatch, S. S. Papell, Use of a Theoretical Flow Model to Correlate Data for Film Cooling or Heating an Adiabatic Wall by Tangential Injection of Gases of Different Fluid Properties, NASA TN D-130, 1959",
+      "accessed": "2026-12-25",
+      "supports": "film_cooling: Eqs. 10 to 12a and the worked example (pp. 8-10)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19730022965",
+      "title": "Liquid Rocket Engine Fluid-Cooled Combustion Chambers, NASA SP-8087, 1972",
+      "accessed": "2026-12-25",
+      "supports": "practice, and the uncertainty of gas-side and film predictions (pp. 15, 49)"
+    },
+    {
+      "url": "https://www.faa.gov/sites/faa.gov/files/space/stakeholder_engagement/spacex_starship/Appendix_G_Exhaust_Plume_Calculations.pdf",
+      "title": "Exhaust Plume Calculations for SpaceX Raptor Booster Engine, Analysis Report 2019-001b",
+      "accessed": "2026-12-25",
+      "supports": "raptor_class_tests only: throat radius, downstream arc, wall angles and area ratio"
+    },
+    {
+      "url": "https://physics.nist.gov/cgi-bin/cuu/Value?sigma",
+      "title": "NIST, CODATA value of the Stefan-Boltzmann constant",
+      "accessed": "2026-12-26",
+      "supports": "gas_radiation: 5.670374419e-8 W/(m^2 K^4)"
+    }
+  ]
+}

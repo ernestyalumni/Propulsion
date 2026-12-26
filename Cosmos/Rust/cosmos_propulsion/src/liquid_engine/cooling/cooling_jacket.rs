@@ -3,7 +3,8 @@
 //!
 //! Trapezoidal rule for the total enthalpy and the pressure of the coolant,
 //! with the balance of the wall solved at each station. The heat load is the
-//! same sum that raises the enthalpy, so energy is kept to rounding on any mesh.
+//! same sum that raises the enthalpy, so energy is kept to rounding on any
+//! mesh.
 //! C++ twin: `Propulsion/LiquidRocketEngine/Cooling/CoolingJacket.h`.
 
 use cosmos_numerical::field::RealField;
@@ -308,8 +309,9 @@ impl<T: RealField> CoolingJacket<T>
     Ok(JacketSolution { stations, direction, heat_load })
   }
 
-  /// The station `i` that follows `before` in the direction of the coolant after
-  /// `step` m of wall, and the heat in W that the coolant takes up between them.
+  /// The station `i` that follows `before` in the direction of the coolant
+  /// after `step` m of wall, and the heat in W that the coolant takes up
+  /// between them.
   fn advance<G: GasSide<T>, P: Propellant<T>>(
     &self,
     i: usize,
@@ -444,7 +446,8 @@ mod tests
     assert_close, chamber_and_nozzle, refused, ConstantLiquid};
   use super::super::wall_conduction::grcop_84;
   use super::*;
-  use crate::liquid_engine::propellants::substances::methane;
+  use crate::liquid_engine::propellants::substances::{
+    methane, parahydrogen, rocket_propellant_1};
   use crate::liquid_engine::propellants::PropellantError;
 
   const LIQUID: ConstantLiquid = ConstantLiquid {
@@ -631,27 +634,257 @@ mod tests
     }
   }
 
-  /// Heat load, pressure drop and hottest wall converge with the square of the
-  /// step for the real fluid, because every corner is a station.
+  /// Heat load, pressure drop and wall temperature at the throat converge with
+  /// the square of the step for the real fluid, because every corner is a
+  /// station; and they converge to the solution of the differential equations.
+  ///
+  /// Reference: SciPy 1.18.1 `solve_ivp`, RK45 at 1e-8 on the smooth contour,
+  /// with CoolProp 8.1.0 methane (its own viscosity and conductivity), the
+  /// closed integral of the GRCop-84 fit instead of a table, and the balance
+  /// solved for the gas-side temperature. The conductivity table and the
+  /// transport equations account for the last digits.
   #[test]
-  fn march_is_of_second_order()
+  fn march_converges_in_second_order_to_an_independent_solution()
   {
     let methane = methane::<f64>().unwrap();
-    let results: Vec<[f64; 3]> = [8, 16, 32].iter().map(|panels|
+    let results: Vec<[f64; 4]> = [8, 16, 32].iter().map(|panels|
     {
       let (jacket, gas, supply) = methane_case(*panels);
       let solution = jacket
         .solve(&gas, &methane, supply, FlowDirection::Counterflow).unwrap();
+      let throat = &solution.stations[3 * panels];
       [
         solution.heat_load, solution.pressure_drop(),
-        solution.stations[3 * panels].gas_side_wall_temperature]
+        throat.gas_side_wall_temperature,
+        solution.outlet().coolant.bulk.temperature]
     }).collect();
-    for quantity in 0..3
+    let reference = [7_115_430.7, 6_492_447.9, 921.2681, 317.9521];
+    for (quantity, reference) in reference.into_iter().enumerate()
     {
-      let difference = |i: usize|
-        results[i][quantity] - results[i + 1][quantity];
-      let ratio = difference(0) / difference(1);
+      let value = |i: usize| results[i][quantity];
+      let ratio = (value(0) - value(1)) / (value(1) - value(2));
       assert!((ratio - 4.0).abs() < 0.4, "{quantity}: {ratio}");
+      let limit = value(2) + (value(2) - value(1)) / 3.0;
+      assert_close(limit, reference, 3.0e-5);
     }
+  }
+
+  #[test]
+  fn refuses_channels_that_cannot_be_milled()
+  {
+    let points = [[-0.2, 0.06], [-0.1, 0.06]];
+    let profile = || WallProfile::new(&points).unwrap();
+    let build = |section: ChannelSection<f64>, count: usize, roughness: f64|
+      CoolingJacket::new(
+        profile(), vec![section; 2], count, roughness, metal(),
+        CoolantCorrelation::Prescribed(4.0e4));
+    let good = section(1.5e-3, 3.0e-3);
+    assert!(build(good, 100, 0.0).is_ok());
+    // 2 pi 61 mm / 100 = 3.83 mm of pitch.
+    let jacket = build(good, 100, 0.0).unwrap();
+    assert_close(
+      jacket.rib_thickness(0),
+      2.0 * std::f64::consts::PI * 0.061 / 100.0 - 1.5e-3, 1.0e-14);
+    assert!(refused(build(section(3.84e-3, 1.0e-3), 100, 0.0),
+      "rib thickness"));
+    assert!(refused(build(good, 0, 0.0), "number of channels"));
+    assert!(refused(build(good, 100, -1.0e-6), "roughness"));
+    assert!(refused(build(section(0.0, 1.0e-3), 100, 0.0), "channel width"));
+    assert!(refused(build(section(1.0e-3, 0.0), 100, 0.0), "channel depth"));
+    assert!(refused(
+      build(ChannelSection { liner_thickness: 0.0, ..good }, 100, 0.0),
+      "liner thickness"));
+    assert!(refused(
+      build(ChannelSection { coolant_enhancement: 0.0, ..good }, 100, 0.0),
+      "coolant enhancement"));
+    assert_eq!(
+      CoolingJacket::new(
+        profile(), vec![good; 3], 100, 0.0, metal(),
+        CoolantCorrelation::Taylor).err(),
+      Some(CoolingError::StationCountMismatch { expected: 2, found: 3 }));
+    assert!(refused(
+      CoolingJacket::new(
+        profile(), vec![good; 2], 100, 0.0, metal(),
+        CoolantCorrelation::Prescribed(-1.0)),
+      "coolant-side coefficient"));
+  }
+
+  /// The march stops where the physics ends, names the reason and the station,
+  /// and never replaces a state by a number.
+  #[test]
+  fn names_where_and_why_the_coolant_fails()
+  {
+    let methane = methane::<f64>().unwrap();
+    let (jacket, gas, supply) = methane_case(2);
+    let last = jacket.profile().len() - 1;
+    let solve = |supply: CoolantSupply<f64>|
+      jacket.solve(&gas, &methane, supply, FlowDirection::Counterflow);
+    let cause = |supply: CoolantSupply<f64>| solve(supply).unwrap_err();
+
+    // Methane at 95 K and 800 bar is ice.
+    let solid =
+      cause(CoolantSupply { temperature: 95.0, pressure: 8.0e7, ..supply });
+    assert_eq!(solid.station, Some(last));
+    assert!(matches!(
+      solid.cause, CoolingError::Propellant(PropellantError::Solid { .. })));
+    // At 40 bar it boils in the channel, if the wall stands it so far.
+    let refractory = CoolingJacket { conductivity: metal(), ..jacket.clone() };
+    let low = CoolantSupply { mass_flow: 2.0, pressure: 4.0e6, ..supply };
+    let boiling = refractory
+      .solve(&gas, &methane, low, FlowDirection::Counterflow).unwrap_err();
+    assert!(boiling.station.is_some_and(|station| station < last));
+    assert!(matches!(
+      boiling.cause,
+      CoolingError::Propellant(PropellantError::TwoPhase { .. })),
+      "{boiling:?}");
+    // Three times the flow has nine times the loss.
+    let spent = cause(CoolantSupply { mass_flow: 30.0, ..supply });
+    assert!(matches!(
+      spent.cause, CoolingError::PressureExhausted { .. }), "{spent:?}");
+    let slow = cause(CoolantSupply { mass_flow: 0.02, ..supply });
+    assert_eq!(slow.station, Some(last));
+    assert!(matches!(slow.cause, CoolingError::CoolantNotTurbulent { .. }));
+    // Little coolant: the wall leaves the data of the alloy.
+    let molten = cause(CoolantSupply { mass_flow: 3.0, ..supply });
+    assert!(matches!(
+      molten.cause, CoolingError::WallTemperatureOutsideData { .. }),
+      "{molten:?}");
+    assert_eq!(
+      cause(CoolantSupply { mass_flow: f64::NAN, ..supply }).station, None);
+    let (_, other, _) = methane_case(3);
+    assert_eq!(
+      jacket.solve(&other, &methane, supply, FlowDirection::CoFlow)
+        .unwrap_err(),
+      JacketError { station: None, cause: CoolingError::StationCountMismatch {
+        expected: 11, found: 16 } });
+  }
+
+  /// Bishop's form needs the coolant at the temperature of the wall. A wall
+  /// that stands more than the 1000 K where the data of methane end gives the
+  /// error of the fluid and no number.
+  #[test]
+  fn wall_beyond_the_data_of_the_coolant_is_refused()
+  {
+    let methane = methane::<f64>().unwrap();
+    let (jacket, gas, supply) = methane_case(2);
+    let hot_metal =
+      WallConductivity::new(&[[50.0, 100.0], [4000.0, 100.0]]).unwrap();
+    let supply = CoolantSupply { mass_flow: 2.5, ..supply };
+    let solve = |correlation: CoolantCorrelation<f64>|
+      CoolingJacket {
+        correlation, conductivity: hot_metal.clone(), ..jacket.clone() }
+        .solve(&gas, &methane, supply, FlowDirection::Counterflow);
+    let error = solve(CoolantCorrelation::Bishop).unwrap_err();
+    assert!(matches!(
+      error.cause,
+      CoolingError::Propellant(PropellantError::TemperatureOutOfRange { .. })),
+      "{error:?}");
+    // The other forms do not look at the wall state.
+    let solution = solve(CoolantCorrelation::Taylor).unwrap();
+    assert!(
+      solution.hottest_station().coolant_side_wall_temperature > 1000.0);
+  }
+
+  /// Kerosene and hydrogen go through the same march. Kerosene ends at 490 K:
+  /// a hot wall is no obstacle, a hot bulk is.
+  #[test]
+  fn other_coolants_march_too()
+  {
+    let (jacket, gas, supply) = methane_case(2);
+    let direction = FlowDirection::Counterflow;
+    let energy = |solution: &JacketSolution<f64>, mass_flow: f64|
+    {
+      let rise = solution.outlet().total_enthalpy
+        - solution.inlet().total_enthalpy;
+      assert_close(mass_flow * rise, solution.heat_load, 1.0e-12);
+    };
+    let plain = CoolingJacket {
+      correlation: CoolantCorrelation::DittusBoelter, ..jacket };
+    let hydrogen = parahydrogen::<f64>().unwrap();
+    let cold = CoolantSupply {
+      mass_flow: 4.0, temperature: 40.0, pressure: 2.5e7 };
+    energy(&plain.solve(&gas, &hydrogen, cold, direction).unwrap(), 4.0);
+
+    let kerosene = rocket_propellant_1::<f64>().unwrap();
+    let weak = PrescribedGasStation {
+      coefficient: 1.5e3, adiabatic_wall_temperature: 3300.0,
+      radiative_heat_flux: 0.0, static_pressure: 1.0e6 };
+    let weak = PrescribedGasSide::new(vec![weak; 11]).unwrap();
+    let warm =
+      CoolantSupply { mass_flow: 15.0, temperature: 300.0, ..supply };
+    let solution = plain.solve(&weak, &kerosene, warm, direction).unwrap();
+    energy(&solution, warm.mass_flow);
+    let error = plain.solve(
+      &weak, &kerosene, CoolantSupply { temperature: 475.0, ..warm }, direction)
+      .unwrap_err();
+    assert!(matches!(
+      error.cause, CoolingError::Propellant(PropellantError::OutOfReach { .. })
+        | CoolingError::Propellant(
+          PropellantError::TemperatureOutOfRange { .. })), "{error:?}");
+  }
+
+  /// Gas no warmer than the coolant heats nothing.
+  #[test]
+  fn cold_gas_is_refused()
+  {
+    let (jacket, _) = tube(2);
+    let gas = PrescribedGasStation {
+      coefficient: 8.0e3, adiabatic_wall_temperature: 290.0,
+      radiative_heat_flux: 0.0, static_pressure: 8.0e6 };
+    let gas = PrescribedGasSide::new(vec![gas; 3]).unwrap();
+    assert_eq!(
+      jacket.solve(&gas, &LIQUID, SUPPLY, FlowDirection::Counterflow),
+      Err(JacketError {
+        station: Some(2),
+        cause: CoolingError::WallNotHeated {
+          adiabatic_wall_temperature: 290.0, bulk_temperature: 300.0 } }));
+  }
+
+  /// A factor on the coolant-side coefficient acts where it is given.
+  #[test]
+  fn enhancement_cools_its_own_station()
+  {
+    let (jacket, gas) = tube(4);
+    let mut bent = jacket.clone();
+    bent.sections[2].coolant_enhancement = 1.4;
+    let solve = |jacket: &CoolingJacket<f64>|
+      jacket.solve(&gas, &LIQUID, SUPPLY, FlowDirection::CoFlow).unwrap();
+    let (straight, bent) = (solve(&jacket), solve(&bent));
+    assert_eq!(straight.stations[1], bent.stations[1]);
+    assert_close(
+      bent.stations[2].coolant_side_coefficient, 1.4 * 4.0e4, 1.0e-14);
+    assert!(bent.stations[2].gas_side_wall_temperature
+      < straight.stations[2].gas_side_wall_temperature - 20.0);
+    assert!(bent.heat_load > straight.heat_load);
+  }
+
+  /// The march in single precision keeps the balance to its rounding.
+  #[test]
+  fn single_precision_marches_too()
+  {
+    let (chamber, nozzle) = chamber_and_nozzle(0.05);
+    let profile =
+      WallProfile::from_chamber(&chamber, &nozzle, 0.2, 2).unwrap();
+    let points: Vec<[f32; 2]> = profile.axial_positions().iter()
+      .zip(profile.radii()).map(|(x, r)| [*x as f32, *r as f32]).collect();
+    let profile = WallProfile::new(&points).unwrap();
+    let gas = PrescribedGasStation::<f32> {
+      coefficient: 1.0e4, adiabatic_wall_temperature: 3300.0,
+      radiative_heat_flux: 0.0, static_pressure: 1.0e6 };
+    let gas = PrescribedGasSide::new(vec![gas; points.len()]).unwrap();
+    let section = ChannelSection::<f32> {
+      width: 1.0e-3, depth: 3.0e-3, liner_thickness: 1.0e-3,
+      coolant_enhancement: 1.0 };
+    let jacket = CoolingJacket::new(
+      profile, vec![section; points.len()], 160, 5.0e-6, grcop_84(),
+      CoolantCorrelation::Taylor).unwrap();
+    let supply = CoolantSupply {
+      mass_flow: 9.5, temperature: 120.0, pressure: 2.5e7 };
+    let solution = jacket.solve(
+      &gas, &methane::<f32>().unwrap(), supply, FlowDirection::Counterflow)
+      .unwrap();
+    let rise = f64::from(solution.outlet().total_enthalpy)
+      - f64::from(solution.inlet().total_enthalpy);
+    assert_close(9.5 * rise, f64::from(solution.heat_load), 1.0e-5);
   }
 }

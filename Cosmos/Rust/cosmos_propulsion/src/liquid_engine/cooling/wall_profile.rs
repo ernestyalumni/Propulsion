@@ -98,8 +98,8 @@ impl<T: RealField> WallProfile<T>
     agree(
       "convergent angle of the chamber",
       chamber.convergent_half_angle(), arc.angle())?;
-    let cone_rise =
-      positive("rise of the cone", chamber.chamber_radius() - arc.end_radius())?;
+    let cone_rise = positive(
+      "rise of the cone", chamber.chamber_radius() - arc.end_radius())?;
     let count = T::from_f64(panels as f64);
     positive("number of panels", count)?;
     let downstream_arc_end = nozzle.downstream_arc().axial_extent();

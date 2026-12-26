@@ -72,7 +72,8 @@ mod tests
     assert_close(thick, 5.670374419, 1.0e-14);
   }
 
-  /// Hot, dense gas: 3700 K, 150 bar of steam, 45 bar of carbon dioxide, 0.17 m.
+  /// Hot, dense gas: 3700 K, 150 bar of steam, 45 bar of carbon dioxide,
+  /// 0.17 m.
   /// (150 * 0.17)^0.3 = 2.6420, (45 * 0.17)^0.3 = 1.8412, 37^3.5 = 308112.
   #[test]
   fn large_chamber_by_hand()

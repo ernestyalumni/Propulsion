@@ -63,8 +63,8 @@ mod tests
     }
   }
 
-  /// 1 - x^2 / 3 + 2 x^4 / 15 with x = m H for a short rib; (2 h k delta)^(1/2) of heat for a deep
-  /// one, whatever its depth.
+  /// 1 - x^2 / 3 + 2 x^4 / 15 with x = m H for a short rib; (2 h k delta)^(1/2)
+  /// of heat for a deep one, whatever its depth.
   #[test]
   fn limits_of_short_and_deep_ribs()
   {

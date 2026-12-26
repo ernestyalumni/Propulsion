@@ -19,13 +19,13 @@ thrust chamber (wall loads).
 
 SI units, absolute pressures. Sutton = *Rocket Propulsion Elements*, 9e; Humble =
 *Space Propulsion Analysis and Design*. Page numbers are printed folios. Web
-sources [W1]–[W11] are listed in §18, read 2026-12-25 and 2026-12-26.
+sources [W1]–[W11] are listed in §18, read 2026-12-25.
 
 ## 0. What each source contributes
 
 | Source | What this model takes from it |
 |---|---|
-| **Sutton** | Series resistances 8-14 to 8-18 (pp. 311–312) and the sum over the wall 8-19; pipe-flow forms 8-20, 8-21 and Bartz's form 8-22 (pp. 313–314); friction loss 8-11 (p. 296); Colburn's form for the coolant 8-24 and the equivalent diameter (p. 318); coolant energy balance 8-25 (p. 321); radiation 8-26 (p. 321); share of radiation, 5 to 35 percent (p. 286) and 3 to 40 percent (p. 321). |
+| **Sutton** | Series resistances 8-14 to 8-18 (pp. 311–312) and the sum over the wall 8-19; pipe-flow forms 8-20, 8-21 and Bartz's form 8-22 (pp. 312–313); friction loss 8-11 (p. 296); Colburn's form for the coolant 8-24 and the equivalent diameter (p. 318); coolant energy balance 8-25 (p. 321); radiation 8-26 (p. 321); share of radiation, 5 to 35 percent (p. 286) and 3 to 40 percent (p. 321); Example 8–1 (pp. 313–315). |
 | **Humble** | Recovery factor 3.178 and driving temperature 3.179 (pp. 131–132); series resistances 3.184 (p. 133); film coefficients 3.185, 3.186 (pp. 133–134); control volume of a cooled segment 5.49 (p. 238); radiation-cooled wall 5.51 (p. 240); liquid film 5.52 (p. 241); worked example (pp. 135–136). |
 | **Huzel & Huang; Hill & Peterson** | Not on this machine. The roadmaps record that Huzel ch. 4 treats gas-side and coolant-side heat transfer and regenerative, film and ablative cooling, and that Hill ch. 4 treats the boundary layer and Reynolds' analogy and ch. 11 rocket heat transfer. No equation of either is used or cited. |
 | **NASA and JPL reports** | Closed form with its property correction and the recovery factor Pr^(1/3) [W1]; mixture rule and transport data of burnt gas [W2, W3]; gaseous film cooling [W4]; practice and its uncertainty [W5]; methane as a coolant, curvature enhancement [W6]; conductivity of a copper alloy [W7]. |
@@ -37,9 +37,9 @@ says; no page image was at hand.
 | Where | Printed | Here | Section |
 |---|---|---|---|
 | Sutton 8-22 | density ratio (ρ_am/ρ′) without an exponent | (ρ_am/ρ′)^0.8, which the film-temperature form requires and [W1] has. For a cooled throat 8-22 as printed is 10 percent high | 4.2 |
-| Sutton Example 8–1 | h_g = 147, h_l = 205 900 W/(m² K), t = 0.445 mm, κ = 43.24 W/(m K) | Table 8–4 does not follow from these data: they give T_wl = 313.0 K, the table 330.5 K. The table follows, except for one number, from the ratios of resistances of its own second row | 16 |
-| Sutton Table 8–4, 12.5 percent liquid film | T_wl = 397.8 K beside T_wg = 460.0 K | about 459 K beside 465 K: a wall drop of 62 K does not fit rows with 6 to 7 K | 16 |
-| Humble p. 131 | T_aw < T₀ because the gas near the wall radiates heat back | it is so without any radiation, because heat diffuses faster than momentum when Pr < 1 | 3 |
+| Sutton Example 8–1 | liquid film coefficient 205 900 W/(m² K), wall of 0.445 mm | Table 8–4 follows from 20 590 W/(m² K), a tenth, and a wall of 0.73 mm. With the printed data T_wl = 313.0 K where the table has 330.5 K | 16 |
+| Sutton Table 8–4, 12.5 percent liquid film | T_wl = 397.8 K beside T_wg = 460.0 K | 457.8 K beside 464.2 K: a wall drop of 62 K does not fit rows with 6 to 7 K | 16 |
+| Humble p. 131 | T_aw < T₀ because the hot gas near the wall radiates heat back into the free stream | it is so without any radiation, because heat diffuses faster than momentum when Pr < 1 | 3 |
 | Humble p. 132 | "at the throat the recovery factor is one" | r does not depend on the place; at M = 1 the *temperature* T_aw is within 1 percent of T₀, because (γ − 1)/2 is small | 3 |
 | Humble 3.181, 3.184 | T₀ as the driving temperature | T_aw, as his own 3.179 has it | 3 |
 | Humble 3.185, Sutton 8-20 | constants 0.026 and 0.023 for the same pipe flow, Pr^0.4 | 0.026 belongs to properties at the film temperature, 0.023 to those of the bulk | 4 |
@@ -97,9 +97,9 @@ below 5000 K for the eighteen gases of `Species` that the file has: H₂, H, O�
 H₂O, CO, CO₂, CH₄, C₂H₂, C₂H₄, C₂H₆, N₂, N, NO, NO₂, NH₃, HCN. The file has nothing
 for O₃, HO₂, H₂O₂, CH₃, HCO, HCHO, COOH and HCOOH.
 
-Range: 300 to 5000 K. Below 1000 K the fits of H, O, N and OH, and below 373 K
-that of steam, are continued. Radicals occur there only in a gas that is held
-frozen, and steam at 300 K comes out as 9.8 µPa s.
+Range: 500 to 5000 K. H, O, N and OH have one interval, from 1000 K, which is
+continued below; radicals occur there only in a gas that is held frozen. The lower
+limit is where this ends: the viscosity fit of H has its minimum at 487 K.
 
 **Mixture** (RP-1311 Eqs. 5.3 to 5.6 [W2]), with x_i the mole fraction among the
 species that have data and M_i the molar mass:
@@ -113,8 +113,9 @@ psi_ij = phi_ij [1 + 2.41 (M_i - M_j)(M_i - 0.142 M_j)/(M_i + M_j)^2]
 
 Each species is slowed by its own kind and, weighted by φ, by the others; for equal
 molecules φ = ψ = 1 and the mixture is the pure gas. CEA replaces φ by measured
-interactions for some pairs (its Eq. 5.7). That is left out: the effect is measured in
-§16. λ is the *frozen* conductivity; the heat carried by recombination is discussed in
+interactions for some pairs (its Eq. 5.7). That is left out: for hydrogen burnt in air
+at 3000 K the viscosity is 2.8 percent and the conductivity 2 to 3.5 percent below
+NASA's reference output. λ is the *frozen* conductivity; the heat carried by recombination is discussed in
 §4.4.
 
 The function refuses a gas of which species without data make up more than 1 percent (a
@@ -123,7 +124,7 @@ chosen limit; the largest such fraction in burnt oxygen and methane at 300 bar i
 
 Pr = μ c_p/λ uses the frozen heat capacity `GasState::frozen_heat_capacity`, because λ
 is frozen too. Mixing the equilibrium c_p with the frozen λ is a common mistake: near
-3700 K it gives a Prandtl number about three times too large.
+3700 K and 300 bar it gives a Prandtl number 2.6 times too large.
 
 ## 3. The adiabatic wall temperature
 
@@ -197,8 +198,10 @@ sigma = Y^(-0.8) (Y/Theta)^(omega/5)
 
 ω = 0.6 gives the exponents 0.68 and 0.12 that are usually quoted [W8, Eq. 3.8]. Here
 ω comes from the gas itself, as the slope of ln μ over ln T between 0.6 T₀ and T₀ at
-the composition of the chamber. 0.6 T₀ is chosen, the T_am of a well-cooled throat; for
-burnt oxygen and methane ω = 0.66 and the choice moves σ by less than 1 percent.
+the composition of the chamber. 0.6 T₀ is chosen, the T_am of a well-cooled throat. For
+burnt oxygen and methane at 300 bar ω = 0.73; at a throat with T_wg = 0.24 T₀ that gives
+a σ 1.4 percent below that of ω = 0.6. Any ω in [0, 4) is admitted: from 4 on σ would rise
+with the wall temperature.
 
 **Reference states, once more.** p_c and T₀: stagnation. c\*: delivered. μ₀, c_p,0,
 Pr₀, γ: composition and temperature of the gas at rest in the chamber, c_p and Pr
@@ -235,7 +238,9 @@ test evaluates (4.3) in both systems.
 - Injector pattern, soot and fuel-rich wall layers change the flux by tens of percent.
 
 All of this can only be calibrated. `BartzCorrelation` therefore has a **multiplier**, a
-required input; 1 is the correlation as published.
+required input; 1 is the correlation as published. r_c is an input too: where the arcs
+before and behind the throat differ, their mean is a common choice (h_g changes by the
+tenth power only).
 
 ## 5. Radiation of the gas
 
@@ -298,7 +303,8 @@ k = 6893 - 3466 L + 599.5 L^2 - 34.18 L^3,   L = ln T,   W/(m K).      (6.3)
 ```
 
 The data run from about 85 to 1173 K; the scatter S is 6.6 W/(m K). `grcop_84()` tabulates
-(6.3) from 90 K in steps of 25 K to 1165 K and at 1173 K. Other materials are inputs.
+(6.3) from 90 K in steps of 10 K to 1170 K and at 1173 K; between the points it is less
+than 0.6 W/(m K) off. Other materials are inputs.
 
 ## 7. Ribs as fins
 
@@ -328,7 +334,15 @@ q'_c = h_c (a + 2 eta H)(T_wc - T_b).                                  (7.3)
 ```
 
 k is taken at T_wc, the hottest point of the rib. The closeout would conduct some heat to
-the far side of the channel; leaving it out errs on the hot side.
+the far side of the channel; leaving it out errs on the hot side. The rib is as thick
+as the channels leave it at their floor, δ = 2π(r + t)/N − a.
+
+**How good this is.** At the throat of the chamber of §15 h_c δ/(2k) is 0.5, not ≪ 1, and
+heat has to converge from the whole pitch onto floor and rib root. Two-dimensional
+conduction in half a pitch (finite volumes with SciPy, 80 cells across, k = 310
+W/(m K), h_g = 57 000, h_c = 411 646 and 196 515 W/(m² K), a = δ = 0.795 mm, t = 0.6 mm,
+H = 6 mm) gives 885.8 and 1068.2 K at the hottest point where the model has 874.1 and
+1048.2 K, and a flux 0.3 and 0.5 percent lower. So the model is 12 to 20 K too cold there.
 
 ## 8. The coolant
 
@@ -339,7 +353,7 @@ With bulk properties, Re = G D/μ, Pr = μ c_p/λ, D = 4A/perimeter = 2aH/(a + H
 
 | `CoolantCorrelation` | Nu = h_c D/λ | Where and how good |
 |---|---|---|
-| `DittusBoelter` | 0.023 Re^0.8 Pr^0.4 | used for methane by Rocketdyne at up to 4000 psi [W6, Eq. 22]; within 3 percent of CFD for methane supercritical in pressure *and* temperature, far downstream [W8, Eq. 3.13] |
+| `DittusBoelter` | 0.023 Re^0.8 Pr^0.4 | used for methane by Rocketdyne [W6, Eq. 23]; within 3 percent of CFD for methane supercritical in pressure *and* temperature, far downstream [W8, Eq. 3.13] |
 | `Taylor` | 0.023 Re^0.8 Pr^0.4 (T_b/T_wc)^0.57 | below 17 percent for methane above the critical pressure and *below* the critical temperature [W8, Eq. 3.14] |
 | `Bishop` | 0.0069 Re^0.9 P̄r^0.66 (ρ_w/ρ_b)^0.43 | 23 percent for methane that crosses the critical temperature, rectangular channels heated from one side [W8, Eq. 3.15] |
 | `Prescribed(h)` | – | a measured or calculated coefficient |
@@ -352,23 +366,28 @@ The printed forms of the last two have an entrance factor in D/x. It is left out
 it raises h_c of Bishop's form by 2.4 D/x, so the first centimeters come out too hot.
 
 **Range.** The correlations are for turbulent flow. Below Re = 10⁴ the march stops with
-`CoolantNotTurbulent`. The upper end of the data is about 10⁵ to 5·10⁵; a large engine
-works at 10⁶ to 10⁷, where the powers are extrapolated.
+`CoolantNotTurbulent`. No upper end was found stated with the methane forms. A large engine
+works above 10⁶, which is best taken as extrapolated.
 
 **What they miss.**
 
 - *Deterioration.* When the wall is above and the bulk below the pseudo-critical
   temperature, a gas-like layer of low density and conductivity covers the wall, and the
-  wall temperature shows a local peak. For methane this is reported in smooth channels
-  between 1 and about 3 critical pressures; a sand roughness of 10 µm nearly removes it
-  ([W8], §5.6.3). None of the forms predicts the peak; Bishop's ratios follow the trend.
-  At 500 bar and more, eleven critical pressures, the properties vary mildly.
+  wall temperature shows a local peak: 805 K in a calculated smooth channel at 53 bar, 1.2
+  critical pressures; a sand roughness of 10 µm nearly removes it ([W8], §5.2). None of the
+  forms predicts the peak; Bishop's ratios follow the trend. No sourced limit was found from
+  which on the phenomenon is absent. The properties vary ever less sharply with pressure, and
+  a booster-class jacket works at ten critical pressures and more.
 - *Stratification.* A deep channel heated from below has a hot layer at the floor and cold
   coolant at the top. One bulk temperature cannot show that; it makes the predicted floor
   too cold for deep channels.
 - *Boiling.* Below the critical pressure the wall may exceed the saturation temperature.
   Nucleate boiling then cools better than any of the forms, until the critical flux
-  (Sutton pp. 318–319). The march reports `wall_may_boil`; it computes no critical flux.
+  (Sutton pp. 318–319). The march computes no critical flux. It reports `wall_may_boil` where
+  the bulk is liquid and its pressure is below the vapor pressure at T_wc. Above the last
+  temperature that the propellant has a vapor pressure for (for methane just below the
+  critical one) the last value counts; for RP-1, whose data end at 490 K and 1 bar, that
+  misses boiling on hotter walls.
 - *Coking and cracking* of the coolant at the wall.
 
 **Roughness and curvature.** Roughness raises heat transfer less than friction [W8,
@@ -386,14 +405,14 @@ on the outside of the bend, as at the throat,
 Psi_c = [Re (D/(2 R_c))^2]^(1/20)                                      (8.2)
 ```
 
-with R_c the radius of the bend [W8, Eq. 3.17]; Rocketdyne cut the factor off at 1.4 [W6].
-The function `curvature_factor` returns (8.2) between 1 and 1.4. The march does not
+with R_c the radius of the bend [W8, Eq. 3.17]; Rocketdyne cut the factor off at 1.4 [W6,
+p. 32]. The function `curvature_factor` returns (8.2) between 1 and 1.4. The march does not
 guess where the bends are: each section has a factor `coolant_enhancement`, 1 when nothing
 is known.
 
 ### 8.2 Friction
 
-Darcy's factor f with sand roughness e, for all Reynolds numbers [W9, Eq. 6]:
+Darcy's factor f with sand roughness e, for all Reynolds numbers [W9, Eqs. 6, 7]:
 
 ```text
 f = 8 [ (8/Re)^12 + (P + Q)^(-3/2) ]^(1/12),
@@ -401,8 +420,7 @@ P = [2.457 ln( 1/((7/Re)^0.9 + 0.27 e/D) )]^16,   Q = (37530/Re)^16.   (8.3)
 ```
 
 It returns 64/Re for laminar flow and Colebrook's implicit equation within 3 percent for
-turbulent flow (tested). 37530¹⁶ and Re small overflow `f32`, not `f64`; the turbulent
-limit of §8.1 keeps the march away from it.
+turbulent flow (tested to 3.5 percent up to e/D = 0.05).
 
 Momentum of the coolant in a section of varying area A(s), wall shear τ = f ρu²/8 on the
 perimeter 4A/D:
@@ -439,17 +457,26 @@ R(T_wc)    = h_g(T_wg)(T_aw - T_wg) + q_rad - q_c = 0.                 (9.1)
 
 **One root.** At T_wc = T_b, q_c = 0 and T_wg = T_b, so R = h_g(T_aw − T_b) + q_rad > 0 for
 a wall that is heated at all (otherwise `WallNotHeated`). As T_wc grows, T_wg grows; the gas
-side falls, because (4.4) with (4.3) makes h_g(T_aw − T_wg) decrease with T_wg. The coolant
-side grows for constant h_c, for Dittus–Boelter, and for Taylor, where T_wc^(−0.57)(T_wc −
+side falls (shown below). The coolant side grows for constant h_c, for Dittus–Boelter, and for Taylor, where T_wc^(−0.57)(T_wc −
 T_b) increases. So R falls through zero once. For Bishop's form Q ∝ (Δh)^0.66 (ΔT)^0.34
 ρ_w^0.43, and near the critical point the falling density can win: then there may be three
 roots. The bracket starts at the cold end and Brent's method finds one of them; this is a
 limit of the form and not a prediction of deterioration.
 
+*The gas side falls.* With b = 0.8 − ω/5 < 1 and Y = (1 + Θ T_wg/T₀)/2, h_g ∝ Y^(−b), and
+
+```text
+d/dT_wg [Y^-b (T_aw - T_wg)] = -Y^-b [1 + b (T_aw - T_wg) Y'/Y],   Y'/Y = Theta/(T_0 + Theta T_wg).
+```
+
+The bracket exceeds 1 for T_wg < T_aw; for a wall above T_aw, which radiation can bring about,
+|T_aw − T_wg| Y'/Y < Θ T_wg/(T₀ + Θ T_wg) < 1, so it stays above 1 − b > 0.
+
 **Bracket.** The upper end starts at T_aw, or at 2T_b if that is higher, and is doubled
-until R ≤ 0; without radiation T_aw already does it, because there T_wg ≥ T_aw. Tolerance
-on T_wc: 10⁻¹³ of the bracket's end. The flux reported is the gas side's, h_g(T_aw − T_wg) +
-q_rad.
+until R ≤ 0 (at most 20 times); without radiation T_aw already does it, because there
+T_wg ≥ T_aw. Brent's method runs to the last digit (tolerance zero): with a large h_c the
+difference T_wc − T_b is small and carries the flux. The flux reported is the gas side's,
+h_g(T_aw − T_wg) + q_rad.
 
 **Bishop beyond the fluid's data.** While the search tries a wall hotter than the coolant's
 equation of state goes, the wall state is taken at the highest temperature that the
@@ -482,7 +509,9 @@ G(u_j − u_i), which is the exact integral.
 repeat: state from (h₀,j − u_j²/2, p_j); transport properties; §9; then (10.1) to (10.3). The
 map contracts, because Δs F′/(2ṁ) is the share of the temperature difference that one step
 takes up, and u²/2 changes with ρ by βu²/c_p ≪ 1. Stop when T and p change by less than
-10⁻¹⁰ (relative; 256 machine epsilons in `f32`); more than 60 repetitions are an error.
+10⁻¹⁰ (relative; 256 machine epsilons if that is more, as in `f32`); more than 100
+repetitions are an error. Near the speed of sound the map contracts by the square of the
+coolant's Mach number only.
 
 **Exact energy.** The h₀,j that is kept comes from (10.1) with the very F_j that is reported.
 So the sum of the trapezoids equals ṁ(h₀,out − h₀,in) to round-off, whatever the mesh, the
@@ -493,18 +522,20 @@ Kinks of the contour (end of the cylinder, end of an arc) must therefore be stat
 `WallProfile` puts them there. A user who gives coarse points gets the arc length of the chords,
 also of second order.
 
-**Named ends.** The march stops with the station and the reason: pressure exhausted (p ≤ 0,
-also what a choked channel looks like), not turbulent, wall outside its data, wall not heated,
-coolant boils in the bulk, solid, too near its critical point, or outside its range.
+**Named ends.** The march stops with the station and the reason: pressure exhausted (p ≤ 0),
+coolant at the speed of sound, not turbulent, wall outside its data, wall not heated, coolant
+boils in the bulk, solid, too near its critical point, or outside its range.
 
 **Inlet.** Static temperature and pressure at the first section of the channel. A manifold that
 feeds it from rest must supply ½ρu²(1 + loss coefficient) more.
 
 ## 11. The contour
 
-`WallProfile` is a list of (x, r) from the injector to the end of the jacket. The throat is the
-point of least radius and has to be in the list. ε = (r/r_t)²; the Mach number is the subsonic
-root before the throat, one at it and the supersonic root behind it. Arc length: sum of chords.
+`WallProfile` is a list of (x, r) from the injector to the end of the jacket, x = 0 at the
+throat. It may cover any part of the nozzle, the bell alone for example. Arc length: sum of
+chords. `BartzGasSide` takes r_t from the correlation, ε = (r/r_t)², and the Mach number from the
+area ratio: the subsonic root for x < 0, one at x = 0, the supersonic root for x > 0. A point
+narrower than the throat, or a point at x = 0 of another radius, is refused (10⁻⁹).
 
 `WallProfile::from_chamber(chamber, nozzle, end, panels)` joins `ChamberGeometry` and
 `BellContour`: cylinder, cone, arc before the throat, arc behind it, parabola up to the axial
@@ -533,8 +564,10 @@ phi(y) = y^(-1.5 (1/y - 1))         for y <= 1,                        (12.2)
 ```
 
 S slot height, V_g gas and V_f film velocity, α_f thermal diffusivity of the film at the slot.
-They write h L x for constant h; replacing it by the integral I follows from (12.1). They found
-wall temperatures within 5 percent for η_f between 0.2 and 1; below 0.3 the form is pessimistic.
+They write h L x for constant h; replacing it by the integral I follows from (12.1). On a wall of
+changing radius the circumference counts too: ṁ_f c dT/ds = 2πr h_g (T_aw − T), so that with w at
+the slot I = ∫ h_g (r/r_slot) ds. h_g is taken for a wall at T_f, the reference of their worked
+example. They found wall temperatures within 5 percent for η_f between 0.2 and 1; below 0.3 the form is pessimistic.
 
 **Range.** Subsonic stream, tangential slot, no reaction. In a rocket the fuel in the film burns
 with oxygen that reaches it, and NASA's monograph calls such predictions rough estimates [W5]. A
@@ -546,7 +579,7 @@ with oxygen that reaches it, and NASA's monograph calls such predictions rough e
 T_aw,film = T_aw - eta_f (T_aw - T_f),                                 (12.3)
 ```
 
-which `BartzGasSide::with_film` applies station by station.
+which `BartzGasSide::with_film` applies station by station, with the trapezoidal rule for I.
 
 ## 13. The radiating extension
 
@@ -568,31 +601,94 @@ left out, which errs on the hot side. The emissivity has no default: it depends 
 gas_transport:   gas_transport_properties(T, mole_fractions) -> GasTransport { dynamic_viscosity,
                  frozen_thermal_conductivity, covered_mole_fraction }
 adiabatic_wall:  recovery_factor(Pr), adiabatic_wall_temperature(T0, gamma, M, r)
-bartz:           NozzleGas { ... } from numbers or from_chamber_state(GasState, c*);
-                 BartzCorrelation { gas, throat diameter, curvature radius, multiplier }
-                   .coefficient(M, area ratio, T_wg)
-gas_radiation:   gas_radiative_heat_flux(T, p_H2O, p_CO2, R)
-wall_conduction: WallConductivity::new(points), grcop_84()
-                   .at(T), .conducted(T1, T2), .hot_side_temperature(T_cold, q t)
+bartz:           NozzleGas { T0, p_c, c*, gamma, mu0, c_p0, Pr0, omega } from numbers or
+                 from_chamber_state(GasState, c*, gamma)
+                 BartzCorrelation::new(gas, throat radius, curvature radius, multiplier)
+                   .coefficient(M, area ratio, T_wg), .property_correction(M, T_wg)
+gas_radiation:   gas_radiative_heat_flux(T, p_H2O, p_CO2, R), black_body_heat_flux(T)
+wall_conduction: WallConductivity::new([T, k] points), grcop_84()
+                   .at(T), .conducted(T_cold, T_hot), .hot_side_temperature(T_cold, q t)
 fin:             fin_efficiency(h, k, thickness, depth)
-channel_flow:    CoolantCorrelation, churchill_friction_factor(Re, e/D), roughness_factor, curvature_factor
-wall_profile:    WallProfile::new(points), ::from_chamber(...)
-gas_side:        trait GasSide { coefficient, adiabatic_wall_temperature, radiative_heat_flux,
-                 pressure }, BartzGasSide::new(profile, correlation).with_film(..).with_radiation(..)
-wall_balance:    solve_wall_balance(gas flux, wall, t, coolant flux, T_b)
-cooling_jacket:  CoolingJacket::new(profile, parameters).solve(gas side, coolant, supply, direction)
-                   -> JacketSolution { stations, heat_load, pressure_drop }
-film_cooling:    FilmSlot { ... }.effectiveness(I, V_g), film_adiabatic_wall_temperature(..)
-radiation_cooling: radiation_equilibrium_temperature(gas flux, RadiatingWall)
+channel_flow:    ChannelFlow::new(coolant, bulk state, G, D, roughness)
+                   .coefficient(coolant, CoolantCorrelation, T_wc), .friction_gradient()
+                 churchill_friction_factor(Re, e/D), roughness_factor(xi, Re, Pr),
+                 curvature_factor(Re, D, R_c), wall_may_boil(coolant, bulk, T_wc)
+wall_profile:    WallProfile::new([x, r] points), ::from_chamber(chamber, nozzle, end, panels)
+gas_side:        trait GasSide, by station: coefficient(T_wg), adiabatic_wall_temperature,
+                 radiative_heat_flux, static_pressure, heat_flux(T_wg)
+                 BartzGasSide::new(profile, correlation).with_radiation(..).with_film(..)
+                 PrescribedGasSide::new(one entry per station)
+wall_balance:    solve_wall_balance(gas flux, T_aw, conductivity, t, coolant flux, T_b)
+cooling_jacket:  CoolingJacket::new(profile, sections, channel count, roughness, conductivity,
+                 correlation).solve(gas side, coolant, supply, direction)
+                   -> JacketSolution { stations, direction, heat_load }
+film_cooling:    FilmSlot { w, S, T_f, c_p, rho, alpha, V_g }.effectiveness(I),
+                   .adiabatic_wall_temperature(T_aw, I)
+radiation_cooling: RadiatingWall::new(e, F, T_e),
+                 radiation_equilibrium_temperature(gas flux, T_aw, wall)
 ```
+
+**Chosen numbers of the method**, none of which changes a result beyond the digits it names: step
+tolerance 10⁻¹⁰, at most 100 repetitions; at most 200 calls of Brent's method, 20 doublings;
+P̄r from the bulk c_p when |T_wc − T_b| ≤ 10⁻⁶ T_b, where the quotient would lose its digits; η = 1
+when (mH)² is below the machine epsilon; 10⁻⁹ for radii and angles that have to agree; species
+without data up to 1 percent.
 
 ## 15. A Raptor-class chamber (estimate)
 
-RESULTS_PLACEHOLDER
+Published: throat radius 4.362 in, downstream arc 1.309 in, wall angles 32 and 6 degrees, area
+ratio 34.34 [W11]. From the press: 300 bar and a mixture ratio of 3.6. **Assumed**, because no
+public document has them: contraction ratio 2.5, L\* = 1 m, convergence 30 degrees with Rao's arc
+of 1.5 r_t; jacket from x = 0.4 m to the injector with 440 channels as wide as their ribs, 6 mm deep
+at the throat and 0.03 (r − r_t) more elsewhere, 0.6 mm of GRCop-84, 5 µm rough; all fuel, 138
+kg/s, entering at 130 K and 750 bar; c\* 98.6 percent of ideal; γ = 1.135; multiplier 1. With the
+module's own gas: T₀ = 3762 K, μ₀ = 1.12·10⁻⁴ Pa s, Pr₀ = 0.67, ω = 0.73.
+
+| Coolant correlation | heat load | pressure drop | outlet | throat flux | h_g | T_wg, T_wc at the throat | hottest T_wg |
+|---|---|---|---|---|---|---|---|
+| Dittus–Boelter | 82.5 MW | 289 bar | 326 K | 168 MW/m² | 57.3 kW/(m² K) | 884, 553 K | 886 K |
+| Bishop | 82.2 MW | 289 bar | 325 K | 167 MW/m² | 57.3 kW/(m² K) | 890, 560 K | 893 K |
+| Taylor | 77.1 MW | 281 bar | 314 K | 155 MW/m² | 56.0 kW/(m² K) | 1043, 731 K | 1044 K |
+
+- The heat load is 1.2 percent of the heating value of the fuel, inside Sutton's 0.5 to 5 percent
+  (p. 286). Radiation gives 4.4 of the 168 MW/m² at the throat.
+- The coolant correlation moves the wall by 160 K. Taylor's is the one recommended for methane that is
+  above its critical pressure and below its critical temperature, as here; with it the wall is within
+  130 K of the end of the alloy's data. With a multiplier of 0.8, the calibration that §4.4 suggests,
+  the hottest wall is at 905 K (Taylor) and 776 K (Dittus–Boelter), and the heat load 66 and 70 MW.
+- Coolant at the throat: 210 K, 178 m/s, Re = 1.5·10⁶.
+  Fin efficiency 0.09: at this coefficient only the first 1 to 1.5 mm of a rib work, and depth serves to
+  keep the velocity down.
+- A film of 5 percent of the fuel from the injector takes 10 MW off the load, more than half of the
+  flux beside the injector and nothing at the throat (T_aw 10 K lower): (12.2) has it mixed up by
+  then.
+
+These numbers show that the parts work together and how far apart defensible correlations are. They
+do not describe the engine.
 
 ## 16. Tests
 
-TESTS_PLACEHOLDER
+| Property | Test |
+|---|---|
+| Mixture rule | a pure gas is its fit (by hand); N₂ with CO, which share their fits, stays as it is; NASA's CEA2 reference output 3 percent (μ) and 3.6 percent (λ); Cantera 3.2.0 for burnt O₂/CH₄ at 2200 and 3700 K, 5 and 8 percent |
+| (3.2) | definition turned around; limits M = 0, M → ∞, r = 1 |
+| (4.3), (4.4) | against (4.1) evaluated at T_am with local density, velocity and diameter; against the form in inches, pounds and Btu; exponents 0.68 and 0.12 at ω = 0.6; powers 0.8, −0.2, 0.9 of pressure, size and area; the excess of the printed 8-22 |
+| (5.1), (5.2) | constants at 100 K and 1 bar m, bound, a large chamber by hand |
+| (6.1), (6.2) | integral against the mean value; inverse over all intervals and beyond both ends; the second fit of the report |
+| (7.2) | the fin equation integrated by Runge–Kutta from the tip; series for a short rib, constant heat of a deep one |
+| (8.1)–(8.3) | Poiseuille, Colebrook; Ψ(1) = 1 and 1 < Ψ < ξ; bounds of the curvature factor; the three forms by hand for constant properties |
+| (9.1) | closed form for constant coefficients; no wall: T_wg = T_wc; h_c → ∞: T_wc = T_b and q t = K(T_wg) − K(T_b); equal fluxes for variable coefficients; radiation above T_aw |
+| Energy | ṁ(h₀,out − h₀,in) = Σ of the trapezoids to 10⁻¹², three correlations, two directions, two meshes; to 10⁻⁵ in `f32` |
+| March, closed form | constant properties and coefficients: T′ = α(T_aw − T) + β, α = 2πrU/(ṁc), β = f G²/(2ρ²Dc) (friction heat), so T = T\* − (T\* − T_in) e^(−αs), T\* = T_aw + β/α; error ratio 4 for half the step; exact pressure |
+| Momentum | Bernoulli's law in a narrowing channel on any mesh |
+| March, independent solution | methane in a 100 bar chamber: SciPy 1.18.1 `solve_ivp` with CoolProp 8.1.0, the smooth contour, dp/ds with the derivatives of ρ(h, p): heat load 7.11543 MW, drop 64.924 bar, throat 921.27 K, outlet 317.95 K; the march, extrapolated from 16 and 32 steps per part, agrees to 1.7·10⁻⁵; error ratio 3.9 to 4.1 |
+| Contour | length and area against the closed forms of chamber and nozzle, second order; kinks are stations |
+| Gas flow | mass flow the same at every station |
+| Film | the worked example of [W4] (0.722 after 2 ft); one up to 0.04; least mixing at equal velocities; the integral on a cylinder and over a cone |
+| (13.1) | fourth root without convection; limits h → 0 and h → ∞ |
+| Humble p. 135 | 1.4·10⁷ W/m² through steel: 1496 °C |
+| Sutton Example 8–1 | all rows of Table 8–4 but one, to 1.1 K (liquid side), 4.2 K (gas side) and 0.7 percent (heat), with 20 590 W/(m² K) and 0.73 mm |
+| Ends of the march | solid, boiling in the bulk, pressure used up, laminar, molten wall, wall beyond the coolant's data, gas colder than the coolant |
 
 ## 17. What is not modeled
 
@@ -605,7 +701,7 @@ need another geometry of floor and rib.
 ## 18. Web sources
 
 - [W1] D. R. Bartz, *Turbulent Boundary-Layer Heat Transfer from Rapidly Accelerating Flow of
-  Rocket Combustion Gases and of Heated Air*, NASA CR-62615, 1964.
+  Rocket Combustion Gases and of Heated Air*, NASA CR-62615, 1963.
   <https://ntrs.nasa.gov/citations/19650013685>
 - [W2] S. Gordon, B. J. McBride, *Computer Program for Calculation of Complex Chemical
   Equilibrium Compositions and Applications, I. Analysis*, NASA RP-1311, 1994.
@@ -629,4 +725,5 @@ need another geometry of floor and rib.
 - [W10] Documentation of the Python library `ht`, `ht.conv_supercritical.Nu_Bishop`.
   <https://ht.readthedocs.io/en/latest/ht.conv_supercritical.html>
 - [W11] *Exhaust Plume Calculations for SpaceX Raptor Booster Engine*, Analysis Report
-  2019-001b, hosted by the FAA (throat radius, wall arcs and angles, area ratio, mixture ratio).
+  2019-001b, hosted by the FAA (throat radius, downstream arc, wall angles, area ratio).
+  <https://www.faa.gov/sites/faa.gov/files/space/stakeholder_engagement/spacex_starship/Appendix_G_Exhaust_Plume_Calculations.pdf>
