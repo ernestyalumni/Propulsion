@@ -118,7 +118,10 @@ class SolutionPath
         // The chamber pressure rises up to the summit.
         std::erase_if(
           points,
-          [&summit](const Point& point) { return !(point.s < summit.point.s); });
+          [&summit](const Point& point)
+          {
+            return !(point.s < summit.point.s);
+          });
         points.push_back(summit.point);
       }
       // The first point of the path may be the target.

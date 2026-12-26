@@ -10,7 +10,8 @@ use super::super::thermochemistry::reactants::PropellantStream;
 use super::super::thermochemistry::rocket_performance::{
   rocket_performance, ExpansionChemistry, NozzleExit};
 use super::super::thermochemistry::species::Species;
-use super::components::{Efficiencies, JacketHeat, PressureLosses};
+use super::components::{
+  Efficiencies, JacketHeat, PressureLoss, PressureLosses};
 use super::design_balance::{
   design_balance, required_tank_pressures, sized_for_thrust, DesignEquations};
 use super::engine::{
@@ -711,4 +712,49 @@ fn a_gas_generator_engine_names_what_it_lacks()
   };
   assert!(matches!(balance_error(&engine(given), 5.0e7),
     CycleError::BurnerTakesTooMuch { fuel_left, .. } if fuel_left < 0.0));
+}
+
+#[test]
+fn a_low_bound_on_the_pumps_is_kept()
+{
+  // Valves and injectors of a small engine can take several times the pressure
+  // behind them, so the pumps are at their bound at a low chamber pressure.
+  let materials = Materials::new();
+  let oxidizer_rich = Cycle::OxidizerRichStaged { gas_temperature: 750.0 };
+  for (cycle, share, allowed) in [
+    (full_flow(), 2.0, 2.0e6), (full_flow(), 2.0, 1.0e7),
+    (full_flow(), 6.0, 5.0e6), (oxidizer_rich, 6.0, 1.0e7),
+    (expander(), 2.0, 2.0e6)]
+  {
+    let mut given = materials.methane_engine(cycle);
+    given.pressure_losses.gas_injector = PressureLoss::proportional(share);
+    let limit =
+      highest_chamber_pressure(&engine(given), Some(allowed)).unwrap();
+    let point = &limit.state.point;
+    near(
+      point.oxidizer_discharge_pressure
+        .max(point.fuel_discharge_pressure)
+        .max(point.kick_discharge_pressure),
+      allowed, 1.0e-8);
+    assert_eq!(limit.bound, Bound::PumpDischarge);
+    assert!(limit.chamber_pressure * (1.0 + share) < allowed);
+  }
+  // no pump discharges below its tank
+  let whole = engine(materials.methane_engine(full_flow()));
+  assert!(matches!(
+    highest_chamber_pressure(&whole, Some(3.0e5)),
+    Err(CycleError::InvalidInput { .. })));
+}
+
+#[test]
+fn probe_kerosene()
+{
+  let materials = Materials::new();
+  for p in [2.0e6, 4.0e6, 7.0e6, 1.0e7]
+  {
+    let e = engine(materials.kerosene_engine(gas_generator()));
+    println!("{p:e} {:?}", design_balance(&e, p).map(|s| (s.fuel_rich.unwrap().mixture_ratio, s.point.generator_fraction)));
+    let e = engine(materials.kerosene_engine(Cycle::FuelRichStaged { gas_temperature: 900.0 }));
+    println!("FR {p:e} {:?}", design_balance(&e, p).map(|s| (s.fuel_rich.unwrap().mixture_ratio, s.point.generator_fraction)));
+  }
 }

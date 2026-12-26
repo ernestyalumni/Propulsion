@@ -203,7 +203,7 @@ class MethaneAndOxygen
     EngineSpecification<Field> specification(
       const PublicEngine& engine,
       const Assumptions<Field>& assumed,
-      const std::optional<Cycle<Field>>& cycle = std::nullopt) const
+      const std::optional<EngineCycle<Field>>& cycle = std::nullopt) const
     {
       const auto feed = [&assumed](
         const auto& fluid,

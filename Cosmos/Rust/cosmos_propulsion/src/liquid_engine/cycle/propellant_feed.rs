@@ -159,7 +159,8 @@ impl<'a, T: RealField> PropellantFeed<'a, T>
 
   /// A pump behind another, from the liquid that has `specific_enthalpy`,
   /// J/kg with the heat of formation, at `inlet_pressure`, Pa. It is idle if
-  /// that pressure is enough already.
+  /// that pressure is enough already. The inlet must lie inside the data of the
+  /// propellant; only the outlet may lie above them.
   pub fn second_pump(
     &self,
     specific_enthalpy: T,

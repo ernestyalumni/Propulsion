@@ -53,8 +53,8 @@ pub struct PublicEngine
 /// (<https://x.com/SpaceX/status/1819772716339339664>), mixture ratio 3.6
 /// (FAA, Programmatic Environmental Assessment 2022, p. 24 of the PDF).
 ///
-/// **Estimates**: the chamber pressure, 326.5 bar, is scaled with thrust from
-/// the test at 350 bar and 269 tf
+/// **Estimates**: the chamber pressure, 326.5 bar, is scaled with the vacuum
+/// thrust from the test at 350 bar and 269 tf
 /// (<https://x.com/elonmusk/status/1657249739925258240>); the area ratio, 31.5,
 /// is the exit over the throat that closes thrust and specific impulse.
 pub const RAPTOR_3: PublicEngine = PublicEngine {
@@ -96,8 +96,10 @@ pub const RAPTOR_2: PublicEngine = PublicEngine {
   vacuum_specific_impulse: 347.0,
 };
 
-/// Lowest demonstrated thrust over full thrust at sea level: 90 tf of 225 tf,
-/// Raptor 1 (<https://x.com/elonmusk/status/1295553672454311941>).
+/// Lowest demonstrated thrust over full thrust, both at sea level: 90 tf of 225
+/// tf, Raptor 1 (<https://x.com/elonmusk/status/1295553672454311941>). A
+/// throttle of `FlightEngine` is a share of the chamber pressure: use
+/// [`Performance::throttle_at_thrust_fraction`], which gives 0.43 here.
 pub const LOWEST_THRUST_FRACTION: f64 = 0.4;
 
 /// Everything about the inside of the engine that is not public.
@@ -135,7 +137,7 @@ impl<T: RealField> Assumptions<T>
   /// | pumps 0.74, turbines 0.79 | RD-170, the published engine nearest in cycle and pressure (Sutton Table 11-3) |
   /// | oxidizer-rich gas 772 K | RD-170 (same table) |
   /// | fuel-rich gas 900 K | lower end of what Sutton calls usual without cooled blades, section 10.6 |
-  /// | jacket 0.15, preburner injectors 0.20 | Humble Eqs. 5.19 and 5.20 |
+  /// | jacket 0.15, preburner injectors 0.20 | Humble Eqs. 5.19 and 5.20, here as shares of the pressure behind the part (note, section 9) |
   /// | lines 50 kPa | Humble Eq. 5.18, the upper value; valves are not in it |
   /// | main injector 0.15, face 0.98 | gas-gas injector of `ThrustChamberAndInjector.md`, case B |
   /// | jacket heat 60 kJ/kg | **estimate**: 0.8 % of the heat release |
@@ -346,6 +348,12 @@ mod tests
     // The flow the FAA's carbon dioxide rate asks for is 750 kg/s (Final EIS
     // LC-39A, Appendix C.2: 447.4 kg/s CO2 an engine).
     near(engine.performance.mass_flow, 447.4 / 44.0095 * 16.0425 * 4.6, 6.0e-3);
+    // 40 % of the thrust at sea level is more than 40 % of the chamber
+    // pressure: (0.4 * 250 + 13.7) / 263.7, with 13.7 tf of air on the exit.
+    near(
+      engine.performance.throttle_at_thrust_fraction(
+        LOWEST_THRUST_FRACTION, SEA_LEVEL_PRESSURE),
+      0.4312, 1.0e-3);
     let old = materials.balance(&RAPTOR_2, &assumed).unwrap();
     near(diameter(&old), RAPTOR_2.exit_diameter, 2.0e-3);
     // The vacuum engine: published diameter 2.30 m. Its specific impulse is an

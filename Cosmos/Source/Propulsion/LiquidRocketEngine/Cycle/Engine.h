@@ -89,8 +89,9 @@ struct FullFlow
   Field fuel_rich_temperature;
 };
 
+/// One of them. The Rust name is Cycle, which is the namespace here.
 template <std::floating_point Field = double>
-using Cycle = std::variant<
+using EngineCycle = std::variant<
   PressureFed,
   GasGenerator<Field>,
   Expander<Field>,
@@ -118,7 +119,7 @@ struct EngineSpecification
   PropellantFeed<Field> oxidizer;
   PropellantFeed<Field> fuel;
   Field mixture_ratio; ///< of the whole engine, oxidizer over fuel by mass
-  Cycle<Field> cycle;
+  EngineCycle<Field> cycle;
   Efficiencies<Field> efficiencies;
   PressureLosses<Field> pressure_losses;
   JacketHeat<Field> jacket_heat;

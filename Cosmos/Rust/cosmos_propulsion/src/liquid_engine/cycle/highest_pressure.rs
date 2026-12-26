@@ -204,38 +204,49 @@ pub(super) fn chamber_pressure_slope<T: RealField>(
   Ok(all[all.len() - 1])
 }
 
-/// The first point of the path.
+/// The first point of the path. It lies below the goal, or at it if that is a
+/// chamber pressure.
 fn enter<T: RealField>(
   equations: &DesignEquations<'_, '_, T>, goal: &Goal<T>)
   -> Result<PathPoint<T>, CycleError<T>>
 {
-  // a goal in chamber pressure must lie on the path; no pump discharges at
-  // twice the chamber pressure when that is low
+  let two = T::from_f64(2.0);
+  // no pump of low losses discharges at twice a low chamber pressure
   let highest = match goal
   {
     Goal::None => T::from_f64(f64::INFINITY),
     Goal::ChamberPressure(goal) => *goal,
-    Goal::DischargePressure(goal) => *goal / T::from_f64(2.0),
+    Goal::DischargePressure(goal) => *goal / two,
   };
   let mut pressure = T::from_f64(FIRST_CHAMBER_PRESSURE).minimum(highest);
   let mut trial = 0;
   loop
   {
     let found = equations.start(pressure)
-      .and_then(|start| equations.solve_at(pressure, &start));
-    trial += 1;
-    match found
-    {
-      Ok((solution, state)) =>
+      .and_then(|start| equations.solve_at(pressure, &start))
+      .map(|(solution, state)|
       {
         let mut unknowns = solution.unknowns;
         unknowns.push(pressure.natural_logarithm());
-        return Ok(PathPoint {
-          s: path_parameter(equations, &unknowns), unknowns, state });
+        PathPoint { s: path_parameter(equations, &unknowns), unknowns, state }
+      });
+    trial += 1;
+    match (found, goal)
+    {
+      (Ok(point), Goal::DischargePressure(allowed))
+        if goal.is_reached(&point) =>
+      {
+        if trial > ENTRY_TRIALS
+        {
+          return Err(CycleError::InvalidInput {
+            name: "highest discharge pressure", value: *allowed });
+        }
       }
-      Err(error) if trial > ENTRY_TRIALS => return Err(error),
-      Err(_) => pressure = pressure / T::from_f64(2.0),
+      (Ok(point), _) => return Ok(point),
+      (Err(error), _) if trial > ENTRY_TRIALS => return Err(error),
+      (Err(_), _) => {}
     }
+    pressure = pressure / two;
   }
 }
 
@@ -590,7 +601,8 @@ pub(super) fn follow_to<T: RealField>(
 /// `NotForThisCycle` for a pressure-fed engine and a gas generator: there the
 /// gas is not lifted by its own pumps to a pressure above the chamber, and a
 /// higher chamber pressure only costs more propellant. `DataEndBelowLimit` if
-/// the propellant data end first.
+/// the propellant data end first. `InvalidInput` for a discharge pressure below
+/// those at the lowest chamber pressure that is tried.
 pub fn highest_chamber_pressure<T: RealField>(
   engine: &Engine<'_, T>, highest_discharge_pressure: Option<T>)
   -> Result<ChamberPressureLimit<T>, CycleError<T>>

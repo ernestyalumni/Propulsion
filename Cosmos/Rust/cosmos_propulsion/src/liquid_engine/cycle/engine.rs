@@ -269,12 +269,17 @@ pub struct Performance<T>
 
 impl<T: RealField> Performance<T>
 {
+  /// Of both nozzles, m^2.
+  pub fn whole_exit_area(&self) -> T
+  {
+    self.exit_area
+      + self.turbine_exhaust.map_or(T::zero(), |exhaust| exhaust.exit_area)
+  }
+
   /// Against `ambient_pressure`, Pa, both nozzles flowing full, N.
   pub fn thrust(&self, ambient_pressure: T) -> T
   {
-    let exhaust_area =
-      self.turbine_exhaust.map_or(T::zero(), |exhaust| exhaust.exit_area);
-    self.vacuum_thrust - ambient_pressure * (self.exit_area + exhaust_area)
+    self.vacuum_thrust - ambient_pressure * self.whole_exit_area()
   }
 
   /// Of the whole engine, s.
@@ -288,6 +293,18 @@ impl<T: RealField> Performance<T>
   pub fn chamber_vacuum_specific_impulse(&self) -> T
   {
     self.chamber_vacuum_exhaust_velocity / T::from_f64(STANDARD_GRAVITY)
+  }
+
+  /// The chamber pressure over that of the balance at which the thrust against
+  /// `ambient_pressure`, Pa, is `thrust_fraction` of the full one, with both
+  /// nozzles flowing full, Eq. (10.2). A throttle range quoted in thrust at sea
+  /// level is a narrower one in chamber pressure, because the ambient term does
+  /// not shrink.
+  pub fn throttle_at_thrust_fraction(
+    &self, thrust_fraction: T, ambient_pressure: T) -> T
+  {
+    (thrust_fraction * self.thrust(ambient_pressure)
+      + ambient_pressure * self.whole_exit_area()) / self.vacuum_thrust
   }
 }
 

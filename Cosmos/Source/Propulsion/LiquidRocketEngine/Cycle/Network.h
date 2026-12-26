@@ -140,7 +140,10 @@ class NetworkBuilder
 {
   public:
 
-    NetworkBuilder(const Engine<Field>& engine, const EngineState<Field>& state):
+    NetworkBuilder(
+      const Engine<Field>& engine,
+      const EngineState<Field>& state
+      ):
       given_{engine.specification()},
       state_{state},
       is_expander_{engine.template has<Expander<Field>>()},

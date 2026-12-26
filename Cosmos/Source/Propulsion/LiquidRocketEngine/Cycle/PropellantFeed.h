@@ -308,7 +308,8 @@ class PropellantFeed
 
     /// A pump behind another, from the liquid that has `specific_enthalpy`,
     /// J/kg with the heat of formation, at `inlet_pressure`, Pa. It is idle if
-    /// that pressure is enough already.
+    /// that pressure is enough already. The inlet must lie inside the data of
+    /// the propellant; only the outlet may lie above them.
     PumpDuty<Field> second_pump(
       const Field specific_enthalpy,
       const Field inlet_pressure,

@@ -20,7 +20,9 @@ use super::CycleError;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThrottleBehavior<T: RealField>
 {
-  /// Smallest and largest chamber pressure over that of the balance.
+  /// Smallest and largest chamber pressure over that of the balance. A range
+  /// quoted in thrust at sea level is another one:
+  /// [`Performance::throttle_at_thrust_fraction`].
   pub minimum_throttle: T,
   pub maximum_throttle: T,
   /// First-order lag of the chamber pressure, s.
@@ -111,6 +113,31 @@ mod tests
       let difference = low.thrust - performance.thrust(ambient);
       assert!((difference - ambient * exhaust).abs() < 1.0e-3);
       assert_eq!(flight.mixture_ratio, 3.6);
+    }
+  }
+
+  #[test]
+  fn a_share_of_the_thrust_is_a_larger_share_of_the_chamber_pressure()
+  {
+    let materials = Materials::new();
+    let engine = engine(materials.methane_engine(full_flow()));
+    let unit = design_balance(&engine, 1.0e7).unwrap();
+    let (state, performance) =
+      sized_for_thrust(&engine, &unit, 1.0e6, 0.0).unwrap();
+    let flight = flight_engine(&state, &performance, &throttle()).unwrap();
+    let ambient = 1.0e4;
+    let full = engine_output(&flight, 1.0e7, ambient).thrust;
+    for fraction in [0.4, 0.7, 1.0]
+    {
+      let throttle =
+        performance.throttle_at_thrust_fraction(fraction, ambient);
+      let part = engine_output(&flight, throttle * 1.0e7, ambient);
+      assert!(!part.separated);
+      assert!((part.thrust / full / fraction - 1.0).abs() < 1.0e-9);
+      assert!(throttle >= fraction * (1.0 - 1.0e-15));
+      // in vacuum the two shares are one
+      let same = performance.throttle_at_thrust_fraction(fraction, 0.0);
+      assert!((same - fraction).abs() < 1.0e-15);
     }
   }
 

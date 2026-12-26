@@ -37,8 +37,8 @@ const MAXIMUM_ITERATIONS: usize = 30;
 /// pressure.
 const DEMAND_TOLERANCE: f64 = 1.0e-8;
 
-/// Turbine inlet over outlet pressure that the estimate of the pump work
-/// starts from. Chosen: the middle of Humble's 1.5 to 2.0 (p. 213).
+/// Turbine inlet over outlet pressure that the estimate for the heated fuel
+/// starts from. Chosen, inside Humble's 1.5 to 2.0 (p. 213).
 const FIRST_PRESSURE_RATIO: f64 = 1.6;
 
 /// The equations of one engine at an assigned chamber pressure, or with the
