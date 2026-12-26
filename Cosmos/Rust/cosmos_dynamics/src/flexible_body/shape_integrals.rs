@@ -22,14 +22,26 @@ use cosmos_numerical::linear_algebra::fixed_size::{
 
 /// The symmetric bilinear form `(a . b) 1 - (a b^T + b a^T) / 2`. With both
 /// arguments `p` it is `|p|^2 1 - p p^T`, the inertia tensor of a unit mass.
-fn inertia_form<T: RealField>(a: &Vector3<T>, b: &Vector3<T>) -> Matrix3<T>
+///
+/// A diagonal entry is the sum of the two products that are left of `a . b`.
+/// Subtracting the third would cost a slender vehicle its roll inertia: of a
+/// mass 1 cm off the axis and 60 m along it single precision keeps one digit.
+pub(super) fn inertia_form<T: RealField>(
+  a: &Vector3<T>,
+  b: &Vector3<T>) -> Matrix3<T>
 {
   let half = T::one() / (T::one() + T::one());
-  let product = dot(a, b);
   core::array::from_fn(|i| {
+    let (next, last) = ((i + 1) % 3, (i + 2) % 3);
     core::array::from_fn(|j| {
-      let symmetric = half * (a[i] * b[j] + b[i] * a[j]);
-      if i == j { product - symmetric } else { -symmetric }
+      if i == j
+      {
+        a[next] * b[next] + a[last] * b[last]
+      }
+      else
+      {
+        -half * (a[i] * b[j] + b[i] * a[j])
+      }
     })
   })
 }

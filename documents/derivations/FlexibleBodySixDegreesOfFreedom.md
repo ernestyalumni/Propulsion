@@ -239,6 +239,13 @@ One symmetric bilinear form makes all three inertia terms. With
 
 because J is the quadratic form ⟨p, p⟩ of p = ρ + Σ_i Φ_i η_i.
 
+**Form the diagonal of ⟨a, b⟩ as a sum,** a_y b_y + a_z b_z for the first entry. As
+a · b − a_x b_x it carries the rounding of the product that drops out, and for a
+slender vehicle that product is the large one. For mass 1.2 cm off the axis and up to
+60 m along it, single precision then loses 11 % of the roll inertia; the sum keeps
+seven digits (a script outside the repository, NumPy 2.5.5 with exact fractions). §8
+needs the sum as well.
+
 Then ∂J/∂η_i = J¹_i + 2 Σ_j J²_ij η_j. With A_i = J¹_i + Σ_j J²_ij η_j, one pass
 over the pairs gives both J = J⁰ + Σ_i η_i A_i and ∂J/∂η_i = 2 A_i − J¹_i.
 
@@ -609,10 +616,22 @@ free to give way.
 **When to refuse.** The pivot of column j is the squared mass-weighted distance
 of velocity field j from the span of the fields before it. Divided by the
 diagonal entry of 𝓜 it is sin² of an angle, free of units. Rounding in the j
-subtractions and in the sums behind the entries is a few times (N + 6) ε of that
-diagonal entry, ε the machine epsilon. A pivot below
+subtractions and in the sums behind the entries is a few times (N + 6) ε of D_j, ε the
+machine epsilon and D_j the size of the terms that make up the diagonal entry:
 
-  16 (N + 6) ε × (diagonal entry of 𝓜)   (29)
+  D = m for a translation, J⁰_aa + J_aa for the rotation about axis a, M_ii for mode i.
+
+m, M_ii and J⁰_aa are sums of positive terms when they are formed as in §4. J_aa is a
+polynomial in η, whose terms can cancel, as when a shape draws a ring onto its axis.
+With r the distances from axis a in the reference shape and r + d in the present one, as
+vectors in the mass-weighted norm, its terms add up to at most
+
+  (|r| + |d|)² ≤ (2 |r| + |r + d|)² ≤ 5 (J⁰_aa + J_aa).
+
+(Two shapes that nearly repeat each other can also cancel each other at large
+amplitudes. That loss is not in D.) A pivot below
+
+  16 (N + 6) ε D_j   (29)
 
 cannot be told from zero, and the solver returns nothing instead of a number. The
 factor 16 (`ROUNDING_SAFETY_FACTOR`) is a margin over the rounding bound, not
@@ -623,21 +642,28 @@ not finite is also refused.
 **A look at the answer.** (29) compares a pivot with its own diagonal entry only. If
 the fields before it are themselves nearly dependent, they amplify the rounding and a
 zero pivot can pass. Three random particles with four shapes have 9 coordinates for 10
-unknowns, always too few, and 4 % of 2 × 10⁵ such systems passed. What comes out then
+unknowns, always too few, and 3 % of 2 × 10⁵ such systems passed; of as many systems
+with all mass on a line through O, 12 % did. What comes out then
 is the null motion n, on which 𝓜 n = 0, times a huge factor: large components that
 cancel for every particle. So compare the energy of the solution u with what its
 components would have one by one, and refuse unless
 
-  uᵀ r ≥ 16 (N + 6) ε Σ_a 𝓜_aa u_a²,  uᵀ r = uᵀ 𝓜 u,   (29a)
+  uᵀ r ≥ 16 (N + 6) ε Σ_a D_a u_a²,  uᵀ r = uᵀ 𝓜 u,   (29a)
 
-r being the right side of (8). The quotient of the two sums is a Rayleigh quotient of
-the mass matrix scaled to a unit diagonal, so it is never below the smallest eigenvalue
-λ of that matrix. A matrix with λ above the bound therefore always passes. In the
-trials above the quotient of every singular system that had passed (29) was below
-5 × 10⁻¹⁶, against 3.6 × 10⁻¹⁴ for the bound. A singular system passes (29a) only if the
-load does not excite n, and then the particles move as they should. The relative
-error of an accepted solution is about ε/λ, so a badly chosen basis costs digits
-before it is refused.
+r being the right side of (8). This works because every entry 𝓜_ab is wrong by at most
+a few ε √(D_a D_b), by the Cauchy–Schwarz inequality for the sums behind it. The
+computed nᵀ 𝓜 n of a null motion is then at most a few (N + 6) ε Σ D_a n_a². A diagonal
+entry with a larger error breaks the argument: with the diagonal of J formed by
+subtraction, mass on a line through O close to the y axis passed both tests and got
+an angular acceleration of 7 × 10¹⁵ rad/s².
+
+The quotient of the two sums is a Rayleigh quotient of the mass matrix scaled by
+1/√(D_a D_b), so it is never below the smallest eigenvalue λ of that matrix. A matrix
+with λ above the bound therefore always passes. In the trials above every system that
+had passed (29) was refused: the quotient was at most 3.3 × 10⁻¹⁶, against bounds of
+2.5 × 10⁻¹⁴ and more. A singular system passes (29a) only if the load does not excite
+n, and then the particles move as they should. The relative error of an accepted
+solution is about ε/λ, so a badly chosen basis costs digits before it is refused.
 
 ## 9. Integrating in time
 
@@ -782,16 +808,25 @@ flight.
 - **Foreshortening, and the stiffness that comes from axial load.** A bent beam
   is shorter along x by ½∫(v′² + w′²)dx. A linear shape (1) does not know it, so
   (8) has the centrifugal softening of ∂J/∂η but not the stiffening of a rotating
-  beam, nor the softening by axial compression. For a vehicle with axial
-  acceleration a, the compression at station x is N(x) = a × (mass ahead of x),
-  and the virtual work of the masses moving in δ(½∫(v′² + w′²)) adds the
-  stiffness
+  beam, nor the softening by axial compression. The virtual work of masses and
+  axial forces that move by δ(½∫(v′² + w′²)dx) toward O adds the stiffness
 
-    K_ij → K_ij − ∫ N(x) (v_i′ v_j′ + w_i′ w_j′) dx.   (34)
+    K_ij → K_ij − ∫ N(x) (v_i′ v_j′ + w_i′ w_j′) dx,
+    N(x) = a × (mass ahead of x) − (axial force applied ahead of x),   (34)
 
-  Its relative size is N ℓ²/(π² E I). The caller adds it to `stiffness`, which is
-  an ordinary field, when it matters. The slosh spring (16) is the same effect,
-  for a pendulum.
+  N being the compression at station x and a the axial acceleration without
+  gravity. Its relative size is N ℓ²/(π² E I). For a vehicle pushed at O alone this
+  is −a G of the contract. Drag D at station x_D adds −D ∫₀^{x_D}, which a G does
+  not contain. A slosh mass counts at its own station, and its tank tilts: a
+  displacement η across the tilted axis moves the mass by −η v_i′(x_s) along x, so
+
+    K_is → K_is − a m_s v_i′(x_s),   (34a)
+
+  for bending coordinate i and slosh coordinate s in the same plane. The liquid then
+  comes to rest where the pendulum hangs, at η = v′/Λ. Both are right for the shape
+  v = x, a rigid turn θ about O: the potential a Σ m_k (x_k cos θ − η_k sin θ) of the
+  turned vehicle has the second derivatives −a Σ m_k x_k and −a m_s. The caller adds
+  them to `stiffness`, which is an ordinary field, when they matter.
 - **Fast spin.** For the same reason the model needs |ω|² small against the square
   of the bending frequencies.
 - **Start-up of the flow** (A5), and the mass inside the lines, which is counted

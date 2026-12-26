@@ -13,14 +13,13 @@
 
 use super::generalized_force::GeneralizedForce;
 use super::particle::{is_finite_vector, BodyPoint};
-use super::shape_integrals::ShapeIntegrals;
+use super::shape_integrals::{inertia_form, ShapeIntegrals};
 use super::state::FlexibleState;
 use super::FlexibleBodyError;
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::linear_algebra::fixed_size::{
   add_scaled,
   cross,
-  dot,
   matrix_vector_product,
   scale,
   subtract,
@@ -97,18 +96,14 @@ impl<T: RealField> InternalFlow<T>
     {
       return Err(FlexibleBodyError::NegativeMassFlow);
     }
-    let square = dot(exit_position, exit_position);
+    let inertia = inertia_form(exit_position, exit_position);
     Ok(Self
     {
       net_mass_rate: self.net_mass_rate + mass_flow,
       relative_momentum: add_scaled(
         &self.relative_momentum, mass_flow, exit_position),
       inertia_rate: core::array::from_fn(|i| {
-        core::array::from_fn(|j| {
-          let diagonal = if i == j { square } else { T::zero() };
-          self.inertia_rate[i][j]
-            + mass_flow * (diagonal - exit_position[i] * exit_position[j])
-        })
+        add_scaled(&self.inertia_rate[i], mass_flow, &inertia[i])
       }),
     })
   }

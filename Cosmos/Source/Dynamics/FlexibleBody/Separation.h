@@ -103,7 +103,8 @@ template <std::floating_point Field, int N, int M>
     {
       return FlexibleBodyError::NonFiniteInput;
     }
-    if (part_particles[k].mass < static_cast<Field>(0))
+    if (parent_particles[k].mass < static_cast<Field>(0) ||
+      part_particles[k].mass < static_cast<Field>(0))
     {
       return FlexibleBodyError::NegativeMass;
     }

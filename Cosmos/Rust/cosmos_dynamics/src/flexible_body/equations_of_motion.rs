@@ -66,8 +66,9 @@ pub struct MassMatrixFactorization<T: RealField, const N: usize>
   coupling: [[T; N]; RIGID],
   /// The Schur complement `A - Y^T Y`.
   reduced: CholeskyFactorization<T, RIGID>,
-  /// Diagonal of `A`, kg for the first three and kg m^2 for the others.
-  rigid_diagonal: [T; RIGID],
+  /// Size of the terms behind the diagonal of `A`: `m` three times, kg, then
+  /// `J0_aa + J_aa`, kg m^2.
+  rigid_magnitude: [T; RIGID],
   /// Diagonal of `M`, `kg m^2/[eta_i]^2`.
   modal_diagonal: [T; N],
 }
@@ -97,16 +98,16 @@ fn rigid_block<T: RealField, const N: usize>(
   })
 }
 
-/// Every pivot stands clear of the rounding error of its diagonal entry. A NaN
-/// pivot fails the comparison.
+/// Every pivot stands clear of the rounding error of its diagonal entry, whose
+/// terms have the size `magnitude`. A NaN pivot fails the comparison.
 fn pivots_are_resolved<T: RealField, const M: usize>(
   factorization: &CholeskyFactorization<T, M>,
-  diagonal: &[T; M],
+  magnitude: &[T; M],
   tolerance: T) -> bool
 {
   (0..M).all(|j| {
     let root = factorization.lower()[j][j];
-    root * root > tolerance * diagonal[j]
+    root * root > tolerance * magnitude[j]
   })
 }
 
@@ -144,7 +145,18 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
     });
 
     let rigid = rigid_block(deformed);
-    let rigid_diagonal: [T; RIGID] = core::array::from_fn(|a| rigid[a][a]);
+    // The shape can cancel an inertia that was there without it, but not the
+    // rounding of its terms.
+    let rigid_magnitude: [T; RIGID] = core::array::from_fn(|a| {
+      if a < 3
+      {
+        rigid[a][a]
+      }
+      else
+      {
+        rigid[a][a] + integrals.inertia[a - 3][a - 3]
+      }
+    });
     let mut schur_complement = rigid;
     for a in 0..RIGID
     {
@@ -158,12 +170,12 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
       }
     }
     let reduced = CholeskyFactorization::factorize(&schur_complement).ok()?;
-    if !pivots_are_resolved(&reduced, &rigid_diagonal, tolerance)
+    if !pivots_are_resolved(&reduced, &rigid_magnitude, tolerance)
     {
       return None;
     }
 
-    Some(Self { modal, coupling, reduced, rigid_diagonal, modal_diagonal })
+    Some(Self { modal, coupling, reduced, rigid_magnitude, modal_diagonal })
   }
 
   /// The motion `(a_O, omega', eta'')` that a right side of (8) produces:
@@ -206,9 +218,9 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
   }
 
   /// `u . r >= 16 (N + 6) epsilon sum_a D_a u_a^2` for the solution `u` of the
-  /// right side `r` and the diagonal `D` of the mass matrix. The left side is
-  /// `u^T (mass matrix) u`, twice the energy of the motion `u`; the sum is what
-  /// its components would have one by one.
+  /// right side `r` and the size `D` of the terms on the diagonal of the mass
+  /// matrix. The left side is `u^T (mass matrix) u`, twice the energy of the
+  /// motion `u`; the sum is about what its components would have one by one.
   fn is_resolved(
     &self,
     motion: &FlexibleAcceleration<T, N>,
@@ -220,8 +232,8 @@ impl<T: RealField, const N: usize> MassMatrixFactorization<T, N>
     for a in 0..3
     {
       one_by_one = one_by_one
-        + self.rigid_diagonal[a] * motion.linear[a] * motion.linear[a]
-        + self.rigid_diagonal[a + 3] * motion.angular[a] * motion.angular[a];
+        + self.rigid_magnitude[a] * motion.linear[a] * motion.linear[a]
+        + self.rigid_magnitude[a + 3] * motion.angular[a] * motion.angular[a];
     }
     for i in 0..N
     {

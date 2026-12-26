@@ -29,22 +29,24 @@ namespace FlexibleBody
 {
 
 /// <a, b> = (a . b) 1 - (a b^T + b a^T) / 2, symmetric in a and b.
+///
+/// A diagonal entry is the sum of the two products that are left of a . b.
+/// Subtracting the third would cost a slender vehicle its roll inertia: of a
+/// mass 1 cm off the axis and 60 m along it single precision keeps one digit.
 template <std::floating_point Field>
 COSMOS_HOST_DEVICE Matrix3<Field> inertia_form(
   const Vector3<Field>& a,
   const Vector3<Field>& b)
 {
   const Field half {static_cast<Field>(1) / static_cast<Field>(2)};
-  const Field a_dot_b {dot(a, b)};
   Matrix3<Field> form;
   for (int row {0}; row < 3; ++row)
   {
-    for (int column {0}; column < 3; ++column)
-    {
-      const Field diagonal {row == column ? a_dot_b : static_cast<Field>(0)};
-      form[row][column] =
-        diagonal - half * (a[row] * b[column] + b[row] * a[column]);
-    }
+    const int next {(row + 1) % 3};
+    const int last {(row + 2) % 3};
+    form[row][row] = a[next] * b[next] + a[last] * b[last];
+    form[row][next] = -half * (a[row] * b[next] + b[row] * a[next]);
+    form[row][last] = -half * (a[row] * b[last] + b[row] * a[last]);
   }
   return form;
 }

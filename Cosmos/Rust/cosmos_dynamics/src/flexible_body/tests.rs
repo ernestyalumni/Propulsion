@@ -1812,6 +1812,21 @@ fn ring_has_the_closed_form_integrals_of_a_section()
   }
 }
 
+/// The first particle stands on +y and the next ones turn toward +z.
+#[test]
+fn ring_starts_on_y_and_turns_toward_z()
+{
+  let ring = BeamSection::<f64, 1>::undeformed(2.0)
+    .ring_of_particles::<4>(8.0, 0.5_f64.sqrt()).unwrap();
+  let places = [
+    [2.0, 1.0, 0.0], [2.0, 0.0, 1.0], [2.0, -1.0, 0.0], [2.0, 0.0, -1.0]];
+  for (particle, place) in ring.iter().zip(&places)
+  {
+    assert_eq!(particle.mass, 2.0);
+    assert_vectors_close(&particle.position, place, 1.0e-15, "place");
+  }
+}
+
 /// A slosh mass rides on the axis: it takes the axial and lateral shapes of its
 /// section, feels neither slope nor torsion, and adds a metre per metre along
 /// `y` and `z` on its own two coordinates.
@@ -2728,6 +2743,33 @@ fn separation_rejects_lists_that_do_not_match()
   broken.position[0] = f64::INFINITY;
   assert_eq!(
     refusal(&broken, &particles, &part), FlexibleBodyError::NonFiniteInput);
+
+  // Particles that did not come from their constructor. A mass that is not a
+  // number differs from itself and must not be taken for a mismatch.
+  let altered = |change: fn(&mut MassParticle<f64, 1>)| {
+    let mut list = particles.clone();
+    change(&mut list[3]);
+    list
+  };
+  let nan_shape = altered(|particle| particle.mode_shapes[0][1] = f64::NAN);
+  let infinite = altered(|particle| particle.position[2] = f64::INFINITY);
+  let nan_mass = altered(|particle| particle.mass = f64::NAN);
+  let negative = altered(|particle| particle.mass = -1.0);
+  for (before, after, error) in [
+    (&nan_shape, &part, FlexibleBodyError::NonFiniteInput),
+    (&particles, &infinite, FlexibleBodyError::NonFiniteInput),
+    (&nan_mass, &nan_mass, FlexibleBodyError::NonFiniteInput),
+    (&negative, &negative, FlexibleBodyError::NegativeMass),
+    (&negative, &particles, FlexibleBodyError::NegativeMass),
+  ]
+  {
+    assert_eq!(refusal(&parent, before, after), error);
+  }
+  let weightless: Vec<_> = particles.iter()
+    .map(|particle| MassParticle { mass: 0.0, ..*particle }).collect();
+  assert_eq!(
+    refusal(&parent, &weightless, &weightless),
+    FlexibleBodyError::SingularMassMatrix);
 }
 
 // ---------------------------------------------------------------------------
@@ -2828,6 +2870,91 @@ fn too_few_particles_give_nothing()
   }
 }
 
+/// All mass on a line through O: a turn about the line moves nothing, and no
+/// other component takes part in it. Near the plane `z = 0` the last pivot is
+/// rounding amplified by the others and can pass (29), so (29a) has to look at
+/// the rotation as well.
+#[test]
+fn mass_on_a_line_through_the_origin_gives_nothing()
+{
+  use super::equations_of_motion::MassMatrixFactorization;
+  let mut lcg = Lcg(118);
+  let mut past_the_pivots = 0;
+  for _ in 0..2000
+  {
+    let mut axis = lcg.vector(1.0);
+    axis[2] *= 0.05;
+    let particles: Vec<MassParticle<f64, 1>> = (0..5).map(|k| MassParticle
+    {
+      mass: lcg.between(0.5, 3.0),
+      position: scale(&axis, k as f64 - 1.5),
+      mode_shapes: [scale(&axis, (k * k) as f64)],
+    }).collect();
+    let integrals = ShapeIntegrals::from_particles(&particles);
+    let state = FlexibleState::rigid(
+      [0.0; 3], [0.0; 3], [1.0, 0.0, 0.0, 0.0], [0.0; 3]);
+    let load = GeneralizedForce
+    {
+      force: lcg.vector(1.0),
+      torque: lcg.vector(1.0),
+      generalized: lcg.array(1.0),
+    };
+    past_the_pivots += usize::from(MassMatrixFactorization::factorize(
+      &integrals, &integrals.at(&[0.0])).is_some());
+    assert_eq!(accelerations(&integrals, &state, &load), None);
+  }
+  assert!(past_the_pivots > 0, "(29a) had nothing to do");
+}
+
+/// A ring whose own shape has drawn it onto the axis: the inertia about the
+/// axis was there, and at this amplitude its terms cancel down to rounding. The
+/// rounding is measured by the terms, not by what is left of them.
+#[test]
+fn ring_drawn_onto_its_axis_gives_nothing()
+{
+  let mut lcg = Lcg(119);
+  for _ in 0..200
+  {
+    let particles: Vec<MassParticle<f64, 1>> = (0..6).map(|k| {
+      let from_axis = [0.0, lcg.between(-1.0, 1.0), lcg.between(-1.0, 1.0)];
+      MassParticle
+      {
+        mass: lcg.between(0.5, 3.0),
+        position: add(&[k as f64 - 2.0, 0.0, 0.0], &from_axis),
+        mode_shapes: [scale(&from_axis, -1.0)],
+      }
+    }).collect();
+    let integrals = ShapeIntegrals::from_particles(&particles);
+    let mut state = FlexibleState::rigid(
+      [0.0; 3], [0.0; 3], [1.0, 0.0, 0.0, 0.0], [0.0; 3]);
+    let mut load = GeneralizedForce::zero();
+    load.torque = [1.0; 3];
+    assert!(accelerations(&integrals, &state, &load).is_some());
+    state.generalized_displacement = [1.0];
+    assert_eq!(accelerations(&integrals, &state, &load), None);
+  }
+}
+
+/// `factorize` itself refuses a shape that is a translation, whichever sign
+/// rounding gives the pivot that should be zero.
+#[test]
+fn factorization_refuses_a_shape_that_is_a_translation()
+{
+  use super::equations_of_motion::MassMatrixFactorization;
+  let mut lcg = Lcg(117);
+  for _ in 0..200
+  {
+    let mut particles: Vec<MassParticle<f64, 2>> = lcg.particles(6);
+    for particle in &mut particles
+    {
+      particle.mode_shapes[1] = [0.6, 0.0, 0.8];
+    }
+    let integrals = ShapeIntegrals::from_particles(&particles);
+    assert!(MassMatrixFactorization::factorize(
+      &integrals, &integrals.at(&[0.0; 2])).is_none());
+  }
+}
+
 #[test]
 fn input_that_is_not_finite_gives_nothing()
 {
@@ -2872,6 +2999,25 @@ fn input_that_is_not_finite_gives_nothing()
     if t > 0.0 { None } else { accelerations(&integrals, y, &load) }
   };
   assert_eq!(runge_kutta_4_step(&fails_later, 0.0, &state, 1.0e-3), None);
+}
+
+/// RK4 leaves the unit sphere by `O(h^5)` a step, and each step returns to it.
+#[test]
+fn step_ends_with_a_unit_quaternion()
+{
+  let mut lcg = Lcg(116);
+  let integrals = ShapeIntegrals::from_particles(&lcg.particles::<2>(6));
+  let mut state: FlexibleState<f64, 2> = lcg.state(1.0);
+  state.quaternion = state.quaternion.map(|component| 1.001 * component);
+  let next = runge_kutta_4_step(
+    &|_: f64, y: &FlexibleState<f64, 2>| {
+      accelerations(&integrals, y, &GeneralizedForce::zero())
+    },
+    0.0,
+    &state,
+    0.05).unwrap();
+  let square: f64 = next.quaternion.iter().map(|x| x * x).sum();
+  assert_close(square, 1.0, 1.0e-15, "|q|^2");
 }
 
 #[test]
@@ -2930,6 +3076,12 @@ fn constructors_reject_input_outside_its_domain()
   assert_eq!(
     StructuralModel::new([[2.0, 1.0], [1.1, 3.0]], zero).unwrap_err(),
     AsymmetricMatrix);
+  // Room for rounding, and for nothing else.
+  let nearly = |gap: f64| {
+    StructuralModel::new([[2.0, 1.0], [1.0 + gap, 3.0]], zero)
+  };
+  assert!(nearly(1.0e-15).is_ok());
+  assert_eq!(nearly(1.0e-12).unwrap_err(), AsymmetricMatrix);
   assert_eq!(
     StructuralModel::new(k, [[0.1, 0.05], [-0.05, 0.1]]).unwrap_err(),
     AsymmetricMatrix);
@@ -2986,6 +3138,10 @@ fn slosh_spring_goes_slack_without_axial_acceleration()
     assert_eq!(spring.generalized_force(&state, a).generalized, [0.0]);
     assert_eq!(spring.potential_energy(&state, a), 0.0);
   }
+  // An acceleration that is not a number is not taken for zero.
+  assert!(spring.frequency(f64::NAN).is_nan());
+  assert!(
+    spring.generalized_force(&state, f64::NAN).generalized[0].is_nan());
   // -m Lambda a eta - 2 zeta m sqrt(Lambda a) eta' with Lambda a = 4.
   let force = spring.generalized_force(&state, 8.0);
   assert_close(
@@ -3049,6 +3205,32 @@ fn single_precision_keeps_its_digits()
   let before = linear_momentum(&integrals_f32, &state_f32).map(double);
   let after = linear_momentum(&integrals_f32, &moved).map(double);
   assert!(relative_difference(&after, &before) < 1.0e-5);
+}
+
+/// Mass a centimetre off the axis and up to 60 m along it, in single precision:
+/// the inertia about the axis is formed from the small distances alone. As
+/// `m |p|^2 - m x^2` it would be wrong by several percent. The same for the
+/// exhaust.
+#[test]
+fn slender_vehicle_keeps_its_roll_inertia_in_single_precision()
+{
+  let mut integrals = ShapeIntegrals::<f32, 1>::zero();
+  let mut flow = InternalFlow::<f32>::zero();
+  let mut expected = 0.0;
+  for k in 0..20
+  {
+    let mass = 1.0 + 0.1 * k as f32;
+    let position = [-60.3 + 6.37 * k as f32, 0.0123, -0.0071];
+    integrals.add_particle(
+      &MassParticle { mass, position, mode_shapes: [[0.0; 3]] });
+    flow = flow.add_exhaust(mass, &position).unwrap();
+    let [_, y, z] = position.map(|component| component as f64);
+    expected += mass as f64 * (y * y + z * z);
+  }
+  let tolerance = 1.0e-6 * expected;
+  assert_close(integrals.inertia[0][0] as f64, expected, tolerance, "J_xx");
+  assert_close(
+    flow.inertia_rate[0][0] as f64, expected, tolerance, "exit inertia");
 }
 
 /// A vehicle the size of a large two-stage launcher: a stiff tube with one

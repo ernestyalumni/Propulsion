@@ -19,10 +19,10 @@
 #ifndef DYNAMICS_FLEXIBLE_BODY_EQUATIONS_OF_MOTION_H
 #define DYNAMICS_FLEXIBLE_BODY_EQUATIONS_OF_MOTION_H
 
-#include "Dynamics/FlexibleBody/CholeskyFactor.h"
 #include "Dynamics/FlexibleBody/GeneralizedForce.h"
 #include "Dynamics/FlexibleBody/ShapeIntegrals.h"
 #include "Dynamics/FlexibleBody/State.h"
+#include "Numerical/LinearAlgebra/CholeskyFactorization.h"
 #include "Numerical/ODE/StateVector.h"
 
 #include <cmath>
@@ -101,14 +101,18 @@ template <std::floating_point Field, int N>
 requires (N >= 1)
 struct MassMatrixFactorization
 {
+  template <int SIZE>
+  using Cholesky = Numerical::LinearAlgebra::CholeskyFactorization<Field, SIZE>;
+
   /// L.
-  CholeskyFactor<Field, N> modal;
+  Cholesky<N> modal;
   /// Y^T: row a belongs to rigid direction a.
   Field coupling[RIGID][N];
   /// Factor of A - Y^T Y.
-  CholeskyFactor<Field, RIGID> reduced;
-  /// Diagonal of A, kg for the first three and kg m^2 for the others.
-  Field rigid_diagonal[RIGID];
+  Cholesky<RIGID> reduced;
+  /// Size of the terms behind the diagonal of A: m three times, kg, then
+  /// J0_aa + J_aa, kg m^2.
+  Field rigid_magnitude[RIGID];
   /// Diagonal of M, kg m^2/[eta_i]^2.
   Field modal_diagonal[N];
 
@@ -125,8 +129,8 @@ struct MassMatrixFactorization
     {
       result.modal_diagonal[i] = integrals.modal_mass[i][i];
     }
-    if (!CholeskyFactor<Field, N>::factorize(
-        integrals.modal_mass, result.modal) ||
+    result.modal = Cholesky<N>::factorize(integrals.modal_mass);
+    if (!result.modal.is_positive_definite() ||
       !pivots_are_resolved(result.modal, result.modal_diagonal))
     {
       return false;
@@ -147,9 +151,13 @@ struct MassMatrixFactorization
 
     Field block[RIGID][RIGID];
     rigid_block(deformed, block);
-    for (int a {0}; a < RIGID; ++a)
+    // The shape can cancel an inertia that was there without it, but not the
+    // rounding of its terms.
+    for (int a {0}; a < 3; ++a)
     {
-      result.rigid_diagonal[a] = block[a][a];
+      result.rigid_magnitude[a] = block[a][a];
+      result.rigid_magnitude[a + 3] =
+        block[a + 3][a + 3] + integrals.inertia[a][a];
     }
     for (int a {0}; a < RIGID; ++a)
     {
@@ -161,8 +169,9 @@ struct MassMatrixFactorization
         }
       }
     }
-    return CholeskyFactor<Field, RIGID>::factorize(block, result.reduced) &&
-      pivots_are_resolved(result.reduced, result.rigid_diagonal);
+    result.reduced = Cholesky<RIGID>::factorize(block);
+    return result.reduced.is_positive_definite() &&
+      pivots_are_resolved(result.reduced, result.rigid_magnitude);
   }
 
   /// The solution (28) for a right side given as a load. False, and `result`
@@ -188,8 +197,7 @@ struct MassMatrixFactorization
         rigid[a] -= coupling[a][i] * y[i];
       }
     }
-    reduced.solve_lower(rigid, rigid);
-    reduced.solve_upper(rigid, rigid);
+    reduced.solve(rigid, rigid);
 
     for (int i {0}; i < N; ++i)
     {
@@ -215,18 +223,18 @@ struct MassMatrixFactorization
     return true;
   }
 
-  /// Every pivot stands clear of the rounding of its diagonal entry. A NaN
-  /// fails the comparison.
+  /// Every pivot stands clear of the rounding of its diagonal entry, whose
+  /// terms have the size `magnitude`. A NaN fails the comparison.
   template <int SIZE>
   COSMOS_HOST_DEVICE static bool pivots_are_resolved(
-    const CholeskyFactor<Field, SIZE>& factor,
-    const Field (&diagonal)[SIZE])
+    const Cholesky<SIZE>& factor,
+    const Field (&magnitude)[SIZE])
   {
     const Field tolerance {rounding_tolerance<Field, N>()};
     for (int j {0}; j < SIZE; ++j)
     {
       const Field pivot {factor.lower[j][j] * factor.lower[j][j]};
-      if (!(pivot > tolerance * diagonal[j]))
+      if (!(pivot > tolerance * magnitude[j]))
       {
         return false;
       }
@@ -234,7 +242,8 @@ struct MassMatrixFactorization
     return true;
   }
 
-  /// u^T r >= 16 (N + 6) epsilon sum_a M_aa u_a^2, equation (29a).
+  /// u^T r >= 16 (N + 6) epsilon sum_a D_a u_a^2, equation (29a), with the size
+  /// D of the terms on the diagonal of the mass matrix.
   COSMOS_HOST_DEVICE bool moves_mass(
     const FlexibleAcceleration<Field, N>& u,
     const GeneralizedForce<Field, N>& right_side) const
@@ -244,8 +253,8 @@ struct MassMatrixFactorization
     Field separate {static_cast<Field>(0)};
     for (int a {0}; a < 3; ++a)
     {
-      separate += rigid_diagonal[a] * u.linear[a] * u.linear[a];
-      separate += rigid_diagonal[a + 3] * u.angular[a] * u.angular[a];
+      separate += rigid_magnitude[a] * u.linear[a] * u.linear[a];
+      separate += rigid_magnitude[a + 3] * u.angular[a] * u.angular[a];
     }
     for (int i {0}; i < N; ++i)
     {

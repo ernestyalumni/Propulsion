@@ -1704,6 +1704,11 @@ TEST(FlexibleBodyTests, SeparationNamesWhatIsWrong)
   negative[1].mass = -1.0;
   EXPECT_EQ(
     separate(parent, negative, negative), FlexibleBodyError::NegativeMass);
+  EXPECT_EQ(
+    separate(parent, negative, particles), FlexibleBodyError::NegativeMass);
+  auto odd = particles;
+  odd[0].mass = NOT_A_NUMBER;
+  EXPECT_EQ(separate(parent, odd, odd), FlexibleBodyError::NonFiniteInput);
   auto broken = particles;
   broken[3].mode_shapes[0][1] = NOT_A_NUMBER;
   EXPECT_EQ(
@@ -1892,7 +1897,7 @@ TEST(FlexibleBodyTests, DampersTakeTheEnergyThatIsMissing)
 }
 
 //------------------------------------------------------------------------------
-// Refusals, precision, the factorization
+// Refusals and precision
 //------------------------------------------------------------------------------
 
 /// A shape that repeats a rigid motion, a coordinate that moves no mass, mass
@@ -2029,6 +2034,82 @@ TEST(FlexibleBodyTests, TooFewParticlesAreRefusedEveryTime)
       integrals, integrals.at(state.generalized_displacement), factorization);
   }
   EXPECT_GT(past_the_pivots, 0);
+}
+
+/// All mass on a line through O has no inertia about it, whatever the direction
+/// of the line. Neither has a ring that its own shape has drawn onto its axis,
+/// where an inertia that was there has cancelled down to rounding.
+TEST(FlexibleBodyTests, MassOnALineIsRefusedInEveryDirection)
+{
+  Generator generator {16};
+  int past_the_pivots {0};
+  for (int trial {0}; trial < 2000; ++trial)
+  {
+    Vector axis {generator.vector(1.0)};
+    axis[2] *= 0.05;
+    std::vector<MassParticle<double, 1>> line;
+    std::vector<MassParticle<double, 1>> ring;
+    for (int k {0}; k < 6; ++k)
+    {
+      const double mass {generator.uniform(0.5, 3.0)};
+      line.push_back(rigid_particle(mass, scale(axis, k - 1.5)));
+      line.back().mode_shapes[0] = scale(axis, static_cast<double>(k * k));
+      const Vector from_axis {{
+        0.0, generator.uniform(-1.0, 1.0), generator.uniform(-1.0, 1.0)}};
+      ring.push_back(rigid_particle(
+        mass, add(Vector {{k - 2.0, 0.0, 0.0}}, from_axis)));
+      ring.back().mode_shapes[0] = scale(from_axis, -1.0);
+    }
+    GeneralizedForce<double, 1> load;
+    load.force = generator.vector(1.0);
+    load.torque = generator.vector(1.0);
+    generator.fill(load.generalized, 1.0);
+    auto state = FlexibleState<double, 1>::rigid(
+      zero_vector<double>(),
+      zero_vector<double>(),
+      identity_quaternion<double>(),
+      zero_vector<double>());
+    FlexibleAcceleration<double, 1> result;
+    const auto on_the_line = integrals_of(line);
+    EXPECT_FALSE(accelerations(on_the_line, state, load, result));
+    MassMatrixFactorization<double, 1> factorization;
+    past_the_pivots += MassMatrixFactorization<double, 1>::factorize(
+      on_the_line,
+      on_the_line.at(state.generalized_displacement),
+      factorization);
+
+    const auto shrinking = integrals_of(ring);
+    EXPECT_TRUE(accelerations(shrinking, state, load, result));
+    state.generalized_displacement[0] = 1.0;
+    EXPECT_FALSE(accelerations(shrinking, state, load, result));
+  }
+  EXPECT_GT(past_the_pivots, 0) << "(29a) had nothing to do";
+}
+
+/// Mass a centimetre off the axis and up to 60 m along it, in single precision:
+/// the inertia about the axis is formed from the small distances alone. As
+/// m |p|^2 - m x^2 it would be wrong by several percent. The same for the
+/// exhaust.
+TEST(FlexibleBodyTests, ASlenderVehicleKeepsItsRollInertiaInSinglePrecision)
+{
+  auto integrals = ShapeIntegrals<float, 1>::zero();
+  auto flow = InternalFlow<float>::zero();
+  double expected {0.0};
+  for (int k {0}; k < 20; ++k)
+  {
+    MassParticle<float, 1> particle;
+    particle.mass = 1.0F + 0.1F * static_cast<float>(k);
+    particle.position = Vector3<float> {{
+      -60.3F + 6.37F * static_cast<float>(k), 0.0123F, -0.0071F}};
+    particle.mode_shapes[0] = zero_vector<float>();
+    integrals.add_particle(particle);
+    ASSERT_TRUE(flow.add_exhaust(particle.mass, particle.position, flow));
+    const double y {particle.position[1]};
+    const double z {particle.position[2]};
+    expected += particle.mass * (y * y + z * z);
+  }
+  EXPECT_NEAR(integrals.inertia[0][0], expected, 1.0e-6 * expected);
+  EXPECT_NEAR(flow.inertia_rate[0][0], expected, 1.0e-6 * expected);
 }
 
 TEST(FlexibleBodyTests, FactoriesThrowOutsideTheirDomain)
@@ -2191,58 +2272,6 @@ TEST(FlexibleBodyTests, SinglePrecisionKeepsSevenDigits)
   const Vector3<float> before {linear_momentum(light, start)};
   const Vector3<float> after {linear_momentum(light, moved)};
   EXPECT_LT(norm(subtract(after, before)), 1.0e-5F * norm(before));
-}
-
-/// L L^T gives the matrix back, the two solutions invert it in place, and a
-/// matrix that is not positive definite is refused.
-TEST(FlexibleBodyTests, TheCholeskyFactorInvertsAndRefuses)
-{
-  constexpr int SIZE {5};
-  // A Hilbert matrix with a shift: positive definite, far from diagonal.
-  double a[SIZE][SIZE];
-  for (int i {0}; i < SIZE; ++i)
-  {
-    for (int j {0}; j < SIZE; ++j)
-    {
-      a[i][j] = 1.0 / (i + j + 1.0) + (i == j ? 0.1 : 0.0);
-    }
-  }
-  CholeskyFactor<double, SIZE> factor;
-  ASSERT_TRUE((CholeskyFactor<double, SIZE>::factorize(a, factor)));
-  for (int i {0}; i < SIZE; ++i)
-  {
-    for (int j {0}; j < SIZE; ++j)
-    {
-      double sum {0.0};
-      for (int k {0}; k < SIZE; ++k)
-      {
-        sum += factor.lower[i][k] * factor.lower[j][k];
-      }
-      EXPECT_NEAR(sum, a[i][j], 1.0e-15);
-    }
-  }
-  const double x[SIZE] {1.0, -2.0, 0.5, 3.0, -1.5};
-  double b[SIZE] {};
-  for (int i {0}; i < SIZE; ++i)
-  {
-    for (int j {0}; j < SIZE; ++j)
-    {
-      b[i] += a[i][j] * x[j];
-    }
-  }
-  factor.solve_lower(b, b);
-  factor.solve_upper(b, b);
-  for (int i {0}; i < SIZE; ++i)
-  {
-    EXPECT_NEAR(b[i], x[i], 1.0e-13);
-  }
-
-  using Small = CholeskyFactor<double, 2>;
-  Small small;
-  EXPECT_FALSE(Small::factorize({{1.0, 2.0}, {2.0, 1.0}}, small));
-  EXPECT_FALSE(Small::factorize({{0.0, 0.0}, {0.0, 1.0}}, small));
-  EXPECT_FALSE(Small::factorize({{1.0, 0.0}, {NOT_A_NUMBER, 1.0}}, small));
-  EXPECT_FALSE(Small::factorize({{INFINITE, 0.0}, {0.0, 1.0}}, small));
 }
 
 } // namespace FlexibleBody

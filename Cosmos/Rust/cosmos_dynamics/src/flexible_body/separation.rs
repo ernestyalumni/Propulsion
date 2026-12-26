@@ -113,11 +113,6 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
   {
     return Err(FlexibleBodyError::ParticleCountMismatch);
   }
-  if parent_particles.iter().zip(part_particles)
-    .any(|(before, after)| before.mass != after.mass)
-  {
-    return Err(FlexibleBodyError::ParticleMassMismatch);
-  }
   if !parent.is_finite()
   {
     return Err(FlexibleBodyError::NonFiniteInput);
@@ -130,6 +125,12 @@ pub fn separated_state<T: RealField, const N: usize, const M: usize>(
   for particle in part_particles
   {
     MassParticle::new(particle.mass, &particle.point())?;
+  }
+  // Only now, since a mass that is not a number differs from itself.
+  if parent_particles.iter().zip(part_particles)
+    .any(|(before, after)| before.mass != after.mass)
+  {
+    return Err(FlexibleBodyError::ParticleMassMismatch);
   }
 
   let integrals = ShapeIntegrals::from_particles(part_particles);
