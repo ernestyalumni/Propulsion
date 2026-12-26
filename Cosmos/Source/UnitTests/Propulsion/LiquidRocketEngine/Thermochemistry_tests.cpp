@@ -270,6 +270,41 @@ TEST(Thermochemistry, HeatsOfFormationAndEntropiesAreThoseOfCodata)
     (188.835 - 69.95) / gas_constant), 5.0e-3);
 }
 
+TEST(Thermochemistry, NasasOwnFitsMeetToTheirLastDigits)
+{
+  // NASA made neighbouring fits agree (TP-2002-211556 p. 3), so the printed
+  // coefficients check one another: a wrong digit in any of them opens a gap.
+  // Section 2.2 of the note has the largest: in cp/R, in h/RT and in s/R.
+  const auto expect_meeting = [](
+    const double (&lower)[COEFFICIENT_COUNT],
+    const double (&upper)[COEFFICIENT_COUNT],
+    const double temperature,
+    const double size)
+  {
+    const TemperatureBasis<double> basis {
+      TemperatureBasis<double>::at(temperature)};
+    const StandardState<double> below {
+      NasaPolynomial<double>::from_double(lower).standard_state(basis)};
+    const StandardState<double> above {
+      NasaPolynomial<double>::from_double(upper).standard_state(basis)};
+    EXPECT_NEAR(above.heat_capacity, below.heat_capacity, 5.0e-8 * size);
+    EXPECT_NEAR(above.enthalpy, below.enthalpy, 1.6e-7 * size);
+    EXPECT_NEAR(above.entropy, below.entropy, 4.0e-8 * size);
+  };
+  for (const SpeciesRecord& record : SPECIES_RECORDS)
+  {
+    expect_meeting(record.low, record.high, 1000.0, 1.0);
+  }
+  expect_meeting(
+    GRAPHITE_COEFFICIENTS[0], GRAPHITE_COEFFICIENTS[1], 600.0, 1.0);
+  expect_meeting(
+    GRAPHITE_COEFFICIENTS[1], GRAPHITE_COEFFICIENTS[2], 2000.0, 1.0);
+  // The terms of liquid water are a thousand times larger than their sum, and
+  // its gap in h/RT is 5.2e-5.
+  expect_meeting(LIQUID_WATER_COEFFICIENTS[0], LIQUID_WATER_COEFFICIENTS[1],
+    373.15, 350.0);
+}
+
 TEST(Thermochemistry, CurvesHaveNoStepWhereTheirPiecesMeet)
 {
   // A step in h or s would be a latent heat or a false kink in a nozzle.
@@ -462,6 +497,43 @@ TEST(Thermochemistry, SootBuffersTheCarbonOxides)
   ASSERT_TRUE(clean.is_converged());
   EXPECT_EQ(clean.composition.graphite_amount, 0.0);
   EXPECT_LT(clean.graphite_activity, 1.0);
+}
+
+TEST(Thermochemistry, GraphiteCannotMakeUpForMissingCarbon)
+{
+  // Two atoms of oxygen for one of carbon and no gas but CO: neither the gas
+  // alone nor soot, of which there would have to be less than nothing, has
+  // these atoms. A state would be a wrong answer.
+  for (const CarbonPhase phase :
+    {CarbonPhase::GasOnly, CarbonPhase::GraphiteAllowed})
+  {
+    EXPECT_EQ(solve(table_of({Species::CarbonMonoxide}),
+      kilogram(1.0, 0.0, 2.0, 0.0), Assigned::temperature(1500.0), 1.0e5, phase)
+      .status, SolutionStatus::NotConverged);
+  }
+}
+
+TEST(Thermochemistry, TablesOfAFewGasesSolveWhereTheySpanTheirElements)
+{
+  // Three gases with atoms that are independent leave no freedom at all: the
+  // balances alone give the moles, by elimination, whatever T and p.
+  const Table gases {
+    table_of({Species::Methane, Species::Water, Species::Ammonia})};
+  // One mol of CH4, two of H2O, half a mol of NH3.
+  const Mixture mixture {kilogram(1.0, 4.0 + 4.0 + 1.5, 2.0, 0.5)};
+  for (const double temperature : {300.0, 1000.0, 6000.0})
+  {
+    for (const double pressure : {1.0, 1.0e5, 1.0e10})
+    {
+      const State state {solve(
+        gases, mixture, Assigned::temperature(temperature), pressure)};
+      ASSERT_TRUE(state.is_converged());
+      EXPECT_RELATIVE(fraction(state, Species::Methane), 1.0 / 3.5, 1.0e-12);
+      EXPECT_RELATIVE(fraction(state, Species::Water), 2.0 / 3.5, 1.0e-12);
+      EXPECT_RELATIVE(fraction(state, Species::Ammonia), 0.5 / 3.5, 1.0e-12);
+      EXPECT_RELATIVE(state.heat_capacity, state.frozen_heat_capacity, 1e-12);
+    }
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -891,15 +963,70 @@ TEST(Thermochemistry, AnEquilibriumFrozenInPlaceIsTheSameState)
   EXPECT_GE(with_soot, 1);
 }
 
+TEST(Thermochemistry, SootAppearsWhereTheActivityOfCarbonPassesOne)
+{
+  // The amount of graphite is continuous there, so a little too much carbon
+  // makes a little soot, and a little less makes none.
+  const double temperature {1000.0};
+  const double pressure {1.0e7};
+  const auto of_oxygen = [](const double oxygen)
+  {
+    return kilogram(1.0, 4.0, oxygen, 0.0);
+  };
+  const double edge {bisect([&](const double oxygen)
+    {
+      return 1.0 -
+        at(of_oxygen(oxygen), temperature, pressure).graphite_activity;
+    }, 0.01, 3.0)};
+  double previous {0.0};
+  for (const double excess : {1.0e-6, 1.0e-4, 1.0e-3})
+  {
+    const State sooty {at(of_oxygen(edge * (1.0 - excess)), temperature,
+      pressure, CarbonPhase::GraphiteAllowed)};
+    const State clean {at(of_oxygen(edge * (1.0 + excess)), temperature,
+      pressure, CarbonPhase::GraphiteAllowed)};
+    ASSERT_TRUE(sooty.is_converged() && clean.is_converged());
+    EXPECT_EQ(sooty.graphite_activity, 1.0);
+    EXPECT_GT(sooty.composition.graphite_amount, 50.0 * previous);
+    EXPECT_LT(sooty.composition.graphite_amount, 40.0 * excess);
+    EXPECT_EQ(clean.composition.graphite_amount, 0.0);
+    EXPECT_LT(clean.graphite_activity, 1.0);
+    previous = 0.1 * sooty.composition.graphite_amount;
+  }
+}
+
+TEST(Thermochemistry, SteamAtItsVapourPressureIsInEquilibriumWithWater)
+{
+  // Water boils at 373.12 K under 1 atm and at 453.03 K under 10 bar, where
+  // real steam is in equilibrium with it. An ideal gas at that pressure has the
+  // activity 1/phi, phi being the fugacity coefficient of the steam: 0.98501
+  // and 0.93674 (CoolProp 8.1.0, HEOS::Water, gas phase at those T and p). The
+  // rest is the pressure on the liquid, v (p - p0) / (R T) = 0.004 at 10 bar.
+  const Mixture steam {kilogram(0.0, 2.0, 1.0, 0.0)};
+  EXPECT_NEAR(
+    0.98501 * at(steam, 373.12, 101325.0).liquid_water_activity, 1.0, 0.002);
+  EXPECT_NEAR(
+    0.93674 * at(steam, 453.03, 1.0e6).liquid_water_activity, 1.0, 0.01);
+  // Half the pressure, half the activity.
+  EXPECT_RELATIVE(at(steam, 373.12, 0.5 * 101325.0).liquid_water_activity,
+    0.5 * at(steam, 373.12, 101325.0).liquid_water_activity, 1.0e-9);
+}
+
 TEST(Thermochemistry, AFrozenGasMustWeighAKilogram)
 {
   const State burnt {at(mixtures[0], 3600.0, 2.0e7)};
-  std::vector<Composition<double>> wrong(5, burnt.composition);
+  std::vector<Composition<double>> wrong(6, burnt.composition);
   wrong[0].gas_amount *= 1.001;
   wrong[1].mole_fractions[index(Species::Water)] = nan_value;
   wrong[2].graphite_amount = -1.0e-9;
   wrong[3].mole_fractions[index(Species::Water)] *= -1.0;
   wrong[4] = Composition<double> {};
+  // Fractions that add to 1.1 of a gas that weighs a kilogram all the same.
+  for (double& x : wrong[5].mole_fractions)
+  {
+    x *= 1.1;
+  }
+  wrong[5].gas_amount /= 1.1;
   for (const Composition<double>& composition : wrong)
   {
     for (const Assigned& assigned : {Assigned::temperature(1000.0),
@@ -930,6 +1057,17 @@ TEST(Thermochemistry, StreamsCarryMassAtomsAndHeat)
   // NASA thermo.inp: O2(L) at 90.17 K -12.979, CH4(L) at 111.643 K -89.233.
   EXPECT_RELATIVE(
     mixture.specific_enthalpy, (-12979.0 - 89233.0) / mass, 1.0e-14);
+  // H2(L) at 20.27 K -9.012, and RP-1 at 298.15 K -24.717700 for CH1.95.
+  EXPECT_RELATIVE(Stream::liquid_hydrogen().specific_enthalpy,
+    -9012.0 / (2.0 * 1.00794e-3), 1.0e-14);
+  EXPECT_RELATIVE(Stream::rp_1().specific_enthalpy,
+    -24717.7 / ((12.0107 + 1.95 * 1.00794) * 1.0e-3), 1.0e-14);
+  // What a pump puts in, a turbine takes out again.
+  const Stream pumped {mixture.with_added_enthalpy(2.0e5)};
+  EXPECT_RELATIVE(
+    pumped.specific_enthalpy, mixture.specific_enthalpy + 2.0e5, 1.0e-14);
+  EXPECT_RELATIVE(pumped.with_added_enthalpy(-2.0e5).specific_enthalpy,
+    mixture.specific_enthalpy, 1.0e-14);
   for (const double ratio : {0.0, -1.0, nan_value, infinity})
   {
     EXPECT_THROW(Stream::mixed(Stream::liquid_oxygen(),
@@ -1263,7 +1401,18 @@ TEST(Thermochemistry, TheMatchedGammaIsExactWhereArithmeticIs)
     heat_capacity_ratio_for_exit_pressure(1.0 / 125.0, 8.0), 1.5, 1.0e-10);
   EXPECT_RELATIVE(heat_capacity_ratio_for_exit_pressure(
     std::pow(1.8, -3.5), 27.0 / 16.0), 1.4, 1.0e-10);
-  EXPECT_TRUE(std::isnan(heat_capacity_ratio_for_thrust(1.6, 1.99)));
+  // Below an area ratio of 2 two values of gamma can give the same thrust, so
+  // even the thrust of a known gamma has no answer.
+  EXPECT_RELATIVE(heat_capacity_ratio_for_thrust(
+    constant_gamma_vacuum_thrust_coefficient(1.2, 2.0), 2.0), 1.2, 1.0e-10);
+  EXPECT_TRUE(std::isnan(heat_capacity_ratio_for_thrust(
+    constant_gamma_vacuum_thrust_coefficient(1.2, 1.99), 1.99)));
+  const auto thrust = [](const double gamma)
+  {
+    return constant_gamma_vacuum_thrust_coefficient(gamma, 1.8);
+  };
+  EXPECT_LT(thrust(1.4), thrust(1.1));
+  EXPECT_LT(thrust(1.4), thrust(5.0 / 3.0));
   EXPECT_TRUE(std::isnan(heat_capacity_ratio_for_thrust(1.0, 8.0)));
   EXPECT_TRUE(std::isnan(heat_capacity_ratio_for_thrust(3.0, 8.0)));
   EXPECT_TRUE(std::isnan(heat_capacity_ratio_for_thrust(nan_value, 8.0)));
@@ -1372,6 +1521,27 @@ TEST(Thermochemistry, ACoreKeepsItsCompositionWhenMethaneDilutesIt)
   EXPECT_RELATIVE(above.temperature, below.temperature, 1.0e-8);
   EXPECT_RELATIVE(above.heat_capacity, below.heat_capacity, 1.0e-8);
   EXPECT_RELATIVE(above.heat_capacity, core.frozen_heat_capacity, 1.0e-8);
+}
+
+TEST(Thermochemistry, TheEstimatedCoreLiesAmongFiniteRateRuns)
+{
+  // Cantera 3.2.0 with GRI-Mech 3.0: a stoichiometric core in equilibrium at
+  // 300 bar, diluted by liquid methane at a constant rate within 0.1 and 1 ms.
+  // O/F of the whole, K after the faster and after the slower mixing.
+  struct Run
+  {
+    double ratio, fast, slow;
+  };
+  for (const Run& run : {Run {0.2, 551.0, 531.0}, Run {0.3, 749.0, 725.0},
+    Run {0.4, 910.0, 882.0}, Run {0.5, 1051.0, 1019.0}})
+  {
+    const State state {diluted_core(table(), Stream::liquid_oxygen(),
+      Stream::liquid_methane(), Species::Methane, run.ratio,
+      METHANE_CORE_MIXTURE_RATIO, 3.0e7)};
+    ASSERT_TRUE(state.is_converged());
+    EXPECT_LT(state.temperature, run.fast);
+    EXPECT_GT(state.temperature, run.slow);
+  }
 }
 
 TEST(Thermochemistry, PreburnersRefuseAnotherFuel)

@@ -1626,6 +1626,99 @@ mod tests
     }
   }
 
+  /// How many of the rows, atoms of C, H, O and N, are independent.
+  fn rank(rows: &[[f64; ELEMENT_COUNT]]) -> usize
+  {
+    let mut rows = rows.to_vec();
+    let mut rank = 0;
+    for column in 0..ELEMENT_COUNT
+    {
+      let Some(pivot) =
+        (rank..rows.len()).find(|&k| rows[k][column].abs() > 1.0e-9)
+      else { continue; };
+      rows.swap(rank, pivot);
+      let leading = rows[rank];
+      for row in rows.iter_mut().skip(rank + 1)
+      {
+        let factor = row[column] / leading[column];
+        for (entry, above) in row.iter_mut().zip(leading)
+        {
+          *entry -= factor * above;
+        }
+      }
+      rank += 1;
+    }
+    rank
+  }
+
+  #[test]
+  fn tables_of_a_few_gases_converge_too()
+  {
+    // One to seven gases, any at all, in amounts over six decades. If they span
+    // their elements the potentials are determined and the solve converges. It
+    // may give less only where they do not (section 4.8), and then says so.
+    let mut state = 20_261_225_u64;
+    let mut random = || {
+      state = state.wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+      (state >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    use Species::*;
+    let all: [Species; SPECIES_COUNT] = [
+      Hydrogen, HydrogenAtom, Oxygen, OxygenAtom, Ozone, Hydroxyl, Water,
+      Hydroperoxyl, HydrogenPeroxide, CarbonMonoxide, CarbonDioxide, Methane,
+      Methyl, Acetylene, Ethylene, Ethane, Formyl, Formaldehyde, Carboxyl,
+      FormicAcid, Nitrogen, NitrogenAtom, NitricOxide, NitrogenDioxide, Ammonia,
+      HydrogenCyanide];
+    let mut counts = [0, 0];
+    for _ in 0..4000
+    {
+      let count = 1 + (7.0 * random()) as usize;
+      let mut gases = Vec::new();
+      while gases.len() < count
+      {
+        let gas = all[(SPECIES_COUNT as f64 * random()) as usize];
+        if !gases.contains(&gas) { gases.push(gas); }
+      }
+      let table = ThermodynamicTable::<f64>::with_species(&gases).unwrap();
+      let mut amounts = [0.0; ELEMENT_COUNT];
+      let mut rows = Vec::new();
+      for gas in &gases
+      {
+        let atoms = table.atoms(gas.index());
+        let moles = 10.0_f64.powf(-6.0 * random());
+        for i in 0..ELEMENT_COUNT { amounts[i] += moles * atoms[i]; }
+        rows.push(*atoms);
+      }
+      let mass: f64 =
+        amounts.iter().zip(ATOMIC_MASSES).map(|(b, m)| b * m).sum();
+      let amounts = amounts.map(|b| b / mass);
+      let (temperature, pressure) =
+        (301.0 + 5698.0 * random(), 10.0_f64.powf(2.0 + 7.0 * random()));
+      let found = cold_solve(&table, &amounts,
+        AssignedState::Temperature(temperature), pressure,
+        CarbonPhase::GasOnly);
+      let present = amounts.iter().filter(|&&b| b > 0.0).count();
+      if rank(&rows) == present
+      {
+        counts[0] += 1;
+        assert!(found.is_converged(), "{gases:?} {temperature} {pressure}");
+      }
+      if !found.is_converged()
+      {
+        assert_eq!(found.status, SolutionStatus::NotConverged);
+        continue;
+      }
+      counts[1] += 1;
+      let held = element_amounts_of(&table, &found.composition);
+      for i in 0..ELEMENT_COUNT
+      {
+        assert!((held[i] - amounts[i]).abs() <= 2.0e-12 * amounts[i]);
+      }
+    }
+    assert!(counts[0] > 2500 && counts[1] > 3950, "{counts:?}");
+  }
+
   #[test]
   fn less_than_no_graphite_is_no_answer()
   {

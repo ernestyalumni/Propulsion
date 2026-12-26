@@ -663,7 +663,7 @@ mod tests
       let from_coefficient =
         found.thrust_coefficient(ambient) * 3.0e7 * throat_area;
       let from_impulse =
-        found.specific_impulse(ambient) * STANDARD_GRAVITY * mass_flow;
+        found.specific_impulse(ambient) * 9.80665 * mass_flow;
       assert!((from_coefficient / thrust - 1.0).abs() < 1.0e-11);
       assert!((from_impulse / thrust - 1.0).abs() < 1.0e-11);
     }
