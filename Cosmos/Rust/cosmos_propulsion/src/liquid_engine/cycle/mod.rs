@@ -47,6 +47,8 @@ pub mod turbine_gas;
 #[cfg(test)]
 mod balance_tests;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod published_engine_tests;
 #[cfg(test)]
 mod test_support;
