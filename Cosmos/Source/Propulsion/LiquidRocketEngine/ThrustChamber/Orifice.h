@@ -283,7 +283,7 @@ class OrificePattern
   public:
 
     /// Throws std::invalid_argument unless 0 < C_d <= 1, the diameter is
-    /// positive and an element has at least one hole.
+    /// positive and an element has from 1 to 10^6 holes.
     OrificePattern(
       const Field discharge_coefficient,
       const Field target_diameter,
@@ -299,8 +299,9 @@ class OrificePattern
           discharge_coefficient <= static_cast<Field>(1),
         "a discharge coefficient must lie in (0, 1]");
       require(
-        orifices_per_element >= 1,
-        "an injector element needs at least one orifice");
+        orifices_per_element >= 1 &&
+          orifices_per_element <= maximum_orifice_count,
+        "the orifices of an injector element must number 1 to 1000000");
     }
 
     Field discharge_coefficient() const

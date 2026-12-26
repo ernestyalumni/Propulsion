@@ -145,6 +145,7 @@ class SwirlElement
     }
 
     /// The flow under a pressure drop in Pa from the manifold to the chamber.
+    /// At rest for a drop that is not positive.
     SwirlFlow<Field> flow(
       const IncompressibleLiquid<Field>& liquid,
       const Field pressure_drop) const
@@ -154,11 +155,13 @@ class SwirlElement
       const Field phi {ThrustChamber::filling_coefficient(
         geometric_characteristic())};
       const Field discharge {swirl_discharge_coefficient(phi)};
-      const Field speed {std::sqrt(two * pressure_drop / liquid.density())};
+      const Field zero {static_cast<Field>(0)};
+      const Field drop {pressure_drop > zero ? pressure_drop : zero};
+      const Field speed {std::sqrt(two * drop / liquid.density())};
       const Field core {std::sqrt(one - phi)};
       return SwirlFlow<Field> {
         discharge * std::numbers::pi_v<Field> * nozzle_radius_ *
-          nozzle_radius_ * std::sqrt(two * liquid.density() * pressure_drop),
+          nozzle_radius_ * liquid.density() * speed,
         phi,
         discharge,
         nozzle_radius_ * core,

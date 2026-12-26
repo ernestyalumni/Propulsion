@@ -21,6 +21,8 @@ pub mod wall_stress;
 
 mod bisection;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod test_support;
 
 use cosmos_numerical::field::RealField;

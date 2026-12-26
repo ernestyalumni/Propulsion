@@ -483,7 +483,12 @@ TEST(ThrustChamberOrifice, RefusesWhatIsNoHole)
       std::invalid_argument);
     EXPECT_THROW((OrificeGroup<double> {4, 1e-3, bad}), std::invalid_argument);
   }
-  EXPECT_THROW((OrificePattern<double> {0.8, 1e-3, 0}), std::invalid_argument);
+  for (const std::size_t bad : {std::size_t {0}, maximum_orifice_count + 1})
+  {
+    EXPECT_THROW(
+      (OrificePattern<double> {0.8, 1e-3, bad}),
+      std::invalid_argument);
+  }
   EXPECT_THROW((OrificeGroup<double> {0, 1e-3, 0.8}), std::invalid_argument);
   EXPECT_THROW(
     (OrificeGroup<double> {maximum_orifice_count + 1, 1e-3, 0.8}),
@@ -849,6 +854,13 @@ TEST(ThrustChamberSwirlElement, FlowObeysBernoulliAtTheCoreAndContinuity)
   EXPECT_EQ(film.filling_coefficient, filling_coefficient(
     element.geometric_characteristic()));
   EXPECT_EQ(film.spray_half_angle, spray_half_angle(film.filling_coefficient));
+  for (const double no_drop : {0.0, -8.0e5})
+  {
+    const SwirlFlow<double> rest {element.flow(liquid, no_drop)};
+    EXPECT_EQ(rest.mass_flow, 0.0);
+    EXPECT_EQ(rest.axial_velocity, 0.0);
+    EXPECT_EQ(rest.core_swirl_velocity, 0.0);
+  }
 }
 
 TEST(ThrustChamberSwirlElement, RefusesWhatIsNoElement)
