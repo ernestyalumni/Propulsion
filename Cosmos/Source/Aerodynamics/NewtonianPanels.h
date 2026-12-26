@@ -49,7 +49,7 @@ COSMOS_HOST_DEVICE AerodynamicLoad<Field> newtonian_triangle_load(
     static_cast<Field>(0.5))};
   const Field flow {dot(velocity, area)};
   // A triangle without area has flow = 0.
-  if (!(flow > static_cast<Field>(0)))
+  if (flow <= static_cast<Field>(0))
   {
     return AerodynamicLoad<Field>::zero();
   }

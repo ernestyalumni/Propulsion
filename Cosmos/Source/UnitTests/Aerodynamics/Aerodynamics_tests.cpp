@@ -1318,6 +1318,67 @@ TEST(AerodynamicsTests, AVacuumAndRestAreNotSpecial)
     Vector {{1.0, 0.0, 0.0}}, 0.0);
 }
 
+/// A number that went wrong upstream has to reach the caller. Zero load would
+/// hide it.
+TEST(AerodynamicsTests, WhatIsNotANumberShowsInEveryLoad)
+{
+  const Body body {starship_like_body()};
+  const double nan {std::numeric_limits<double>::quiet_NaN()};
+  const auto shown = [](const Vector& a)
+  {
+    return std::isnan(a[0]) || std::isnan(a[1]) || std::isnan(a[2]);
+  };
+  const Strip strip {Strip::create(3.0, 2.0, 2.0, -0.3)};
+  const auto flap = FlapSurface<double>::create(
+    6.0, 2.0, 3.0, 1.0, Vector {{0.0, 0.0, 0.0}}, Vector {{0.0, 1.0, 0.0}},
+    Vector {{1.0, 0.0, 0.0}});
+  const auto fin = GridFin<double>::create(
+    3.0, Vector {{0.0, 0.0, 0.0}}, Vector {{0.0, 1.0, 0.0}});
+  const auto triangles = triangulate_plate(
+    Vector {{0.0, 0.0, 0.0}}, Vector {{1.0, 0.0, 0.0}},
+    Vector {{0.0, 1.0, 1.0}}, 1, 1);
+  for (const Regime& regime : regimes)
+  {
+    const Surroundings good {air_with_mean_free_path(regime.mean_free_path)};
+    const double speed {regime.mach * good.atmosphere.speed_of_sound};
+    for (int spoiled {0}; spoiled < 5; ++spoiled)
+    {
+      Vector velocity {{0.6 * speed, 0.1 * speed, 0.8 * speed}};
+      Surroundings air {good};
+      if (spoiled < 3)
+      {
+        velocity[spoiled] = nan;
+        EXPECT_TRUE(shown(
+          body.grid_fin_force(fin, 0.2, velocity, air))) << spoiled;
+        EXPECT_TRUE(shown(newtonian_surface_load(
+          triangles.data(), 4, velocity, 1.0, 1.8).force)) << spoiled;
+      }
+      else
+      {
+        (spoiled == 3 ? air.atmosphere.speed_of_sound :
+          air.atmosphere.mean_free_path) = nan;
+      }
+      EXPECT_TRUE(shown(body.strip_load(
+        strip, LocalFlow<double>::uniform(velocity), air).force)) <<
+        spoiled << " " << regime.mach;
+      EXPECT_TRUE(shown(body.flap_load(
+        flap, 0.3, velocity, air).load.force)) << spoiled << " " << regime.mach;
+      for (const Facing facing : {Facing::Aft, Facing::Forward})
+      {
+        EXPECT_TRUE(shown(body.end_face_load(
+          EndFace<double>::create(0.0, 2.0, facing), velocity,
+          EngineExhaust<double>::none(), air).force)) <<
+          spoiled << " " << regime.mach;
+      }
+    }
+  }
+  AtmosphereState<double> air {air_with_mean_free_path(6.6e-8).atmosphere};
+  air.density = nan;
+  const auto nose = StagnationPoint<double>::create(0.1113, 4.5, 0.85);
+  EXPECT_TRUE(std::isnan(nose.heat_flux(air, 7000.0, 900.0)));
+  EXPECT_TRUE(std::isnan(nose.equilibrium_wall_temperature(air, 7000.0)));
+}
+
 TEST(AerodynamicsTests, ImpossibleShapesAreRefused)
 {
   const double nan {std::numeric_limits<double>::quiet_NaN()};

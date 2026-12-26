@@ -127,12 +127,17 @@ impl<T: RealField> FlapSurface<T>
 
   /// From the hinge position to the point where the continuum force acts, m,
   /// eq. (33): ahead of the centroid, toward the edge that leads. `velocity` is
-  /// that of the centroid in m/s and must not be zero.
+  /// that of the centroid in m/s; at rest there is no force and the centroid
+  /// is returned.
   pub fn center_of_pressure(&self, deflection: T, velocity: &Vector3<T>)
     -> Vector3<T>
   {
     let (chord, normal) = self.axes(deflection);
     let speed = norm(velocity);
+    if speed == T::zero()
+    {
+      return scale(&chord, self.centroid_distance);
+    }
     let sine = (dot(velocity, &normal) / speed).absolute_value();
     let shift = T::from_f64(0.75)
       / (T::from_f64(4.0) + T::pi() * sine) / speed;

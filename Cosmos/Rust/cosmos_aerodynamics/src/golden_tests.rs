@@ -5,13 +5,14 @@
 //! # Tolerances
 //!
 //! The C++ was written from the derivation note before this code was read, so
-//! some sums are formed in another order, and `erf`, `log10` and the powers come
-//! from other algorithms. A load is compared as a vector, relative to its own
-//! size: a small component has the round-off of the large one. What enlarges the
-//! rounding of a few units, 1e-15, is a difference of nearly equal numbers:
-//! the edge of the shadow, `b - c`; the pressure near ambient, `P(S)` at a small
-//! speed ratio; the sum over hundreds of triangles. `TOLERANCE` allows a factor of
-//! some hundred for them.
+//! some sums are formed in another order, and `erf`, `log10` and the powers
+//! come from other algorithms. A load is compared as a vector, relative to its
+//! own size: a small component has the round-off of the large one. What
+//! enlarges the rounding of a few units, 1e-15, is a difference of nearly equal
+//! numbers: the edge of the shadow, `b - c`; the pressure near ambient, `P(S)`
+//! at a small speed ratio; the sum over hundreds of triangles. `TOLERANCE`
+//! allows a factor of some hundred for them. On the machine that made the
+//! tables (macOS, Apple silicon) the worst difference is 2.6e-14, in `strips`.
 
 use cosmos_atmosphere::planetary_atmosphere::AtmosphereState;
 use cosmos_numerical::linear_algebra::fixed_size::{norm, Vector3};

@@ -70,7 +70,7 @@ COSMOS_HOST_DEVICE Field bridge(
   const double exponent)
 {
   const Field below {static_cast<Field>(limit) - decades};
-  if (!(below > static_cast<Field>(0)))
+  if (below <= static_cast<Field>(0))
   {
     return static_cast<Field>(1);
   }
@@ -98,7 +98,7 @@ COSMOS_HOST_DEVICE BridgingWeights<Field> bridging_weights(const Field knudsen)
     knudsen,
     static_cast<Field>(continuum_knudsen_number),
     static_cast<Field>(bridged_knudsen_number))};
-  if (!(rise > zero))
+  if (rise == zero)
   {
     return BridgingWeights<Field> {zero, zero};
   }

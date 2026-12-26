@@ -698,6 +698,9 @@ All tables are fields of one coefficient set, so that better data can replace th
   and leeward ends change places.
 - Guards: V = 0 returns zero in the continuum; W = 0 leaves e_ψ arbitrary because its
   coefficient is zero; Re_a = 0 gives C_F = 0; thrust = 0 means C_T = 0 even if q = 0.
+- A velocity, density, speed of sound or mean free path that is not a number gives a
+  load that is not a number. A guard that returned zero would hide an error made
+  elsewhere, so none is written as `x > 0` alone.
 - erf x = (2/√π)e^{−x²}Σ_{n≥0} 2ⁿx^{2n+1}/(2n+1)!!, whose terms are all positive, for
   |x| < 3; 1 − erf by its continued fraction for 3 ≤ |x| < 6; ±1 beyond. C++ may call
   `std::erf`.

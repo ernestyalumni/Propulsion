@@ -111,7 +111,7 @@ impl<T: RealField> StagnationPoint<T>
     let received = conductance * (T::from_f64(0.5) * airspeed * airspeed
       + heat_capacity * air.temperature);
     let radiative = self.emissivity * T::from_f64(STEFAN_BOLTZMANN_CONSTANT);
-    if !(received > T::zero())
+    if received <= T::zero()
     {
       return T::zero();
     }

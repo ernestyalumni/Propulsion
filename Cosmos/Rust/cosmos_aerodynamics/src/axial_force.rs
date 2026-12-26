@@ -17,11 +17,11 @@ use crate::AerodynamicsError;
 /// NACA TN 3391, eq. (2), p. 17.
 pub const REFERENCE_TEMPERATURE_MACH_WEIGHT: f64 = 0.035;
 pub const REFERENCE_TEMPERATURE_WALL_WEIGHT: f64 = 0.45;
-/// Sutherland's temperature of air, K: 216 degrees Rankine in TN 3391, p. 29.
+/// Sutherland's temperature of air, K: 216 degrees Rankine in TN 3391, p. 28.
 /// Used for every gas; for carbon dioxide it changes the friction by 3 %.
 pub const FRICTION_SUTHERLAND_TEMPERATURE: f64 = 120.0;
 /// Prandtl's and Schlichting's mean friction of a turbulent boundary layer,
-/// `0.46 / (log10 Re)^2.6`: TN 3391, eq. (C2), p. 28.
+/// `0.46 / (log10 Re)^2.6`: TN 3391, eq. (C5), p. 29.
 pub const TURBULENT_FRICTION_FACTOR: f64 = 0.46;
 pub const TURBULENT_FRICTION_EXPONENT: f64 = 2.6;
 /// Mean friction of Blasius' laminar boundary layer times the root of the
@@ -88,7 +88,7 @@ pub fn skin_friction_coefficient<T: RealField>(
   temperature: T,
 ) -> T
 {
-  if !(reynolds > T::zero())
+  if reynolds <= T::zero()
   {
     return T::zero();
   }
@@ -171,14 +171,11 @@ impl<T: RealField> EngineExhaust<T>
   /// even at rest.
   pub fn thrust_coefficient(&self, dynamic_pressure: T, area: T) -> T
   {
-    if self.thrust > T::zero()
+    if self.thrust <= T::zero()
     {
-      self.thrust / (dynamic_pressure * area)
+      return T::zero();
     }
-    else
-    {
-      T::zero()
-    }
+    self.thrust / (dynamic_pressure * area)
   }
 }
 

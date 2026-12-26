@@ -98,7 +98,7 @@ struct StagnationPoint
     const Field supply {transfer *
       (static_cast<Field>(0.5) * airspeed * airspeed +
         heat_capacity(air) * air.temperature)};
-    if (!(supply > zero))
+    if (supply <= zero)
     {
       return zero;
     }

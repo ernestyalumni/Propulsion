@@ -25,7 +25,7 @@ template <std::floating_point Field>
 COSMOS_HOST_DEVICE Field ward_factor(const Field axial_speed, const Field speed)
 {
   const Field one {static_cast<Field>(1)};
-  if (!(speed > static_cast<Field>(0)))
+  if (speed == static_cast<Field>(0))
   {
     return one;
   }

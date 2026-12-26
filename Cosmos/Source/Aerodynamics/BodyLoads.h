@@ -7,7 +7,9 @@
 /// flow in Mach number, eq. (23), and continuum to free-molecular flow in
 /// Knudsen number, eq. (29).
 ///
-/// BodyAerodynamics is plain data. Build it on the host, read it in a kernel.
+/// BodyAerodynamics is plain data. Build it on the host, read it in a kernel
+/// through a pointer: its tables take 5 kB, and the parameters of a kernel have
+/// room for 4096 bytes.
 ///
 /// Derivation: documents/derivations/StripAerodynamics.md. Equation numbers are
 /// the note's. Rust twin: cosmos_aerodynamics::body_loads.
@@ -142,7 +144,7 @@ struct BodyAerodynamics
       share.normal < one || share.axial < one ?
         continuum_strip_load(strip, flow, environment) :
         AerodynamicLoad<Field>::zero()};
-    if (!(share.normal > zero) && !(share.axial > zero))
+    if (share.normal == zero && share.axial == zero)
     {
       return continuum;
     }
@@ -164,17 +166,14 @@ struct BodyAerodynamics
     const StreamNumbers<Field> stream {
       StreamNumbers<Field>::create(velocity, environment.atmosphere)};
     AerodynamicLoad<Field> continuum {AerodynamicLoad<Field>::zero()};
-    if (velocity[0] * face.outward() > zero)
+    if (stream.speed != zero)
     {
-      continuum.force =
-        leading_face_force(face, velocity, stream, exhaust, environment);
-    }
-    else if (velocity[0] * face.outward() < zero)
-    {
-      continuum.force = trailing_face_force(face, stream, exhaust, environment);
+      continuum.force = velocity[0] * face.outward() > zero ?
+        leading_face_force(face, velocity, stream, exhaust, environment) :
+        trailing_face_force(face, stream, exhaust, environment);
     }
     const BridgingWeights<Field> share {bridging(environment)};
-    if (!(share.normal > zero) && !(share.axial > zero))
+    if (share.normal == zero && share.axial == zero)
     {
       return continuum;
     }
@@ -205,7 +204,7 @@ struct BodyAerodynamics
       StreamNumbers<Field>::create(velocity, air)};
 
     Field normal_force {zero};
-    if (stream.speed > zero)
+    if (stream.speed != zero)
     {
       const Field normal_speed {dot(velocity, at.normal)};
       const Field coefficient {plate_normal_force_coefficient(
@@ -214,8 +213,8 @@ struct BodyAerodynamics
         coefficients_.plate_level.value(stream.mach),
         air.heat_capacity_ratio)};
       const Field size {stream.dynamic_pressure * flap.area * coefficient};
-      normal_force = normal_speed > zero ? -size :
-        (normal_speed < zero ? size : zero);
+      // The plate is pushed away from the side that leads.
+      normal_force = normal_speed < zero ? size : -size;
     }
     const BridgingWeights<Field> share {bridging(environment)};
     const Vector3<Field> continuum {
@@ -223,7 +222,7 @@ struct BodyAerodynamics
     AerodynamicLoad<Field> load {
       continuum,
       cross(flap.center_of_pressure(deflection, velocity), continuum)};
-    if (share.normal > zero || share.axial > zero)
+    if (share.normal != zero || share.axial != zero)
     {
       const Vector3<Field> traction {scale(
         MolecularStream<Field>::create(velocity, environment).plate_traction(
@@ -308,13 +307,14 @@ struct BodyAerodynamics
     const Atmosphere::AtmosphereState<Field>& air {environment.atmosphere};
     const StreamNumbers<Field> stream {
       StreamNumbers<Field>::create(flow.velocity, air)};
-    if (!(stream.speed > zero))
+    if (stream.speed == zero)
     {
       return AerodynamicLoad<Field>::zero();
     }
     const Field newtonian {newtonian_share(stream.mach)};
     Vector3<Field> force {zero_vector<Field>()};
-    if (newtonian < one)
+    // A share that is not a number has to show in the load.
+    if (!(newtonian >= one))
     {
       force = scale(
         slender_strip_force(strip, flow, stream, air),

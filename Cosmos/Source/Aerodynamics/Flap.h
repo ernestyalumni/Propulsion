@@ -195,7 +195,7 @@ struct FlapSurface
     const SurfaceAxes<Field> at {axes(deflection)};
     const Vector3<Field> to_centroid {scale(at.along, centroid_distance)};
     const Field speed {norm(velocity)};
-    if (!(speed > static_cast<Field>(0)))
+    if (speed == static_cast<Field>(0))
     {
       return to_centroid;
     }

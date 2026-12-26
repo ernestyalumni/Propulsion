@@ -20,6 +20,7 @@ use crate::grid_fin::GridFin;
 use crate::newtonian::newtonian_strip_force;
 use crate::newtonian_panels::{
   newtonian_surface_load, triangulate_body_of_revolution, triangulate_plate};
+use crate::stagnation_heating::StagnationPoint;
 use crate::strip::{
   rigid_body_flow, strips_along_profile, AerodynamicLoad, AerodynamicStrip,
   EndFace, Facing, LocalFlow};
@@ -704,6 +705,59 @@ fn at_rest_only_a_wall_of_another_temperature_is_felt()
   let load = vehicle.load(&still, &still, &thin);
   assert!(norm(&load.force) < 1.0e-12 * thin.atmosphere.pressure * 64.0);
   assert!(norm(&load.moment) < 1.0e-12 * thin.atmosphere.pressure * 64.0);
+}
+
+/// A number that went wrong upstream has to reach the caller. Zero load would
+/// hide it.
+#[test]
+fn what_is_not_a_number_shows_in_every_load()
+{
+  let body = vehicle::<f64>(4).body;
+  let strip = AerodynamicStrip::new(3.0, 2.0, 2.0, -0.3).unwrap();
+  let none = EngineExhaust::none();
+  let shown = |load: &AerodynamicLoad<f64>|
+    load.force.iter().any(|x| x.is_nan());
+  for (mach, path) in REGIMES
+  {
+    let good = air(path);
+    let speed = mach * good.atmosphere.speed_of_sound;
+    for spoiled in 0..6
+    {
+      let mut velocity = [0.6 * speed, 0.0, 0.8 * speed];
+      let mut air = good;
+      match spoiled
+      {
+        0..=2 => velocity[spoiled] = f64::NAN,
+        3 => air.atmosphere.density = f64::NAN,
+        4 => air.atmosphere.speed_of_sound = f64::NAN,
+        _ => air.atmosphere.mean_free_path = f64::NAN,
+      }
+      // free-molecular flow takes the pressure and does not ask for the density
+      let skipped = spoiled == 3 && path > 5.0;
+      let flow = LocalFlow::uniform(velocity);
+      let strip_shown = shown(&body.strip_load(&strip, &flow, &air));
+      let flap_shown =
+        shown(&body.flap_load(&flap(), 0.3, &velocity, &air).load);
+      assert!(skipped || (strip_shown && flap_shown), "{spoiled} Mach {mach}");
+      for facing in [Facing::Aft, Facing::Forward]
+      {
+        let face = EndFace::new(0.0, 2.0, facing).unwrap();
+        let load = body.end_face_load(&face, &velocity, &none, &air);
+        assert!(skipped || shown(&load), "{spoiled} Mach {mach} {facing:?}");
+      }
+    }
+  }
+  let mut air = air(6.6e-8).atmosphere;
+  air.density = f64::NAN;
+  let nose = StagnationPoint::new(0.1113, 4.5, 0.85).unwrap();
+  assert!(nose.heat_flux(&air, 7000.0, 900.0).is_nan());
+  assert!(nose.equilibrium_wall_temperature(&air, 7000.0).is_nan());
+}
+
+#[test]
+fn a_flap_at_rest_has_its_force_at_the_centroid()
+{
+  assert_eq!(flap().center_of_pressure(0.0, &[0.0; 3]), [0.0, 2.0, 0.0]);
 }
 
 #[test]

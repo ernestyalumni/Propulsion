@@ -94,7 +94,7 @@ struct EngineExhaust
     const Field area) const
   {
     const Field zero {static_cast<Field>(0)};
-    if (!(thrust > zero))
+    if (thrust <= zero)
     {
       return zero;
     }
@@ -115,7 +115,7 @@ COSMOS_HOST_DEVICE Field windward_slope_pressure_coefficient(
     axial_mach,
     static_cast<Field>(wave_drag_start_mach),
     static_cast<Field>(wave_drag_end_mach))};
-  if (!(rise > static_cast<Field>(0)))
+  if (rise == static_cast<Field>(0))
   {
     return static_cast<Field>(0);
   }
@@ -143,7 +143,7 @@ COSMOS_HOST_DEVICE Field skin_friction_coefficient(
 {
   const Field zero {static_cast<Field>(0)};
   const Field one {static_cast<Field>(1)};
-  if (!(axial_reynolds > zero))
+  if (axial_reynolds <= zero)
   {
     return zero;
   }

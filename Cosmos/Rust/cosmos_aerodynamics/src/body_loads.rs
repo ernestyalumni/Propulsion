@@ -5,7 +5,8 @@
 //! air, so rotation, bending and wind shear need no other input.
 //! C++ twin: `Aerodynamics/BodyLoads.h`.
 
-// `!(x > 0)` also refuses a value that is not a number.
+// `!(x > 0)` also refuses a value that is not a number, and a load passes one
+// on instead of returning zero.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use cosmos_numerical::field::RealField;
@@ -181,7 +182,8 @@ impl<T: RealField> BodyAerodynamics<T>
       T::zero(), T::zero()];
     let share = stream.newtonian_share;
     let mut force = friction;
-    if share < one
+    // a share that is not a number has to show in the load
+    if !(share >= one)
     {
       let part = self.slender_strip_force(strip, flow, &stream, environment);
       force = add_scaled(&force, one - share, &part);
@@ -281,7 +283,7 @@ impl<T: RealField> BodyAerodynamics<T>
     let share = self.bridging(environment);
     let mut continuum = AerodynamicLoad::zero();
     let stream = StreamNumbers::new(velocity, environment);
-    if stream.speed > T::zero()
+    if stream.speed != T::zero()
     {
       continuum.force = if face.outward() * stream.axial_velocity > T::zero()
       {
@@ -364,7 +366,7 @@ impl<T: RealField> BodyAerodynamics<T>
     let (chord, normal) = flap.axes(deflection);
     let mut load = AerodynamicLoad::zero();
     let speed = norm(velocity);
-    if speed > T::zero() && share.normal < one
+    if speed != T::zero() && !(share.normal >= one)
     {
       let air = &environment.atmosphere;
       let mach = speed / air.speed_of_sound;
@@ -381,7 +383,7 @@ impl<T: RealField> BodyAerodynamics<T>
       load.moment =
         cross(&flap.center_of_pressure(deflection, velocity), &force);
     }
-    if share.normal > T::zero() || share.axial > T::zero()
+    if share.normal != T::zero() || share.axial != T::zero()
     {
       let traction =
         MolecularStream::new(velocity, environment).plate_traction(&normal);
