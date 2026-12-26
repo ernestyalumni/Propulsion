@@ -55,6 +55,7 @@ pub enum ExpansionChemistry
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NozzleStation<T: RealField>
 {
+  /// Static state: temperature and pressure of the moving gas.
   pub state: GasState<T>,
   /// m/s.
   pub velocity: T,
@@ -85,8 +86,11 @@ pub struct RocketPerformance<T: RealField>
 {
   /// `Converged`, or why there is no answer; then all velocities are NaN.
   pub status: SolutionStatus,
+  /// Gas at rest in the chamber. Kept when only the nozzle has no answer.
   pub chamber: GasState<T>,
+  /// Where the mass flux is largest.
   pub throat: NozzleStation<T>,
+  /// The end of the nozzle, flowing full.
   pub exit: NozzleStation<T>,
   /// `c* = p_c A_t / m_dot`, m/s.
   pub characteristic_velocity: T,
@@ -125,6 +129,7 @@ impl<T: RealField> RocketPerformance<T>
       / self.characteristic_velocity
   }
 
+  /// `C_F` against no ambient pressure.
   pub fn vacuum_thrust_coefficient(&self) -> T
   {
     self.vacuum_exhaust_velocity / self.characteristic_velocity
@@ -137,6 +142,7 @@ impl<T: RealField> RocketPerformance<T>
       / T::from_f64(STANDARD_GRAVITY)
   }
 
+  /// Specific impulse against no ambient pressure, s.
   pub fn vacuum_specific_impulse(&self) -> T
   {
     self.vacuum_exhaust_velocity / T::from_f64(STANDARD_GRAVITY)

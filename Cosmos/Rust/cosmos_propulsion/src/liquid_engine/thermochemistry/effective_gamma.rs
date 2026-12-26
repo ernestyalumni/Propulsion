@@ -20,6 +20,7 @@ use crate::solid_rocket_motor::compressible_flow::{
 /// Range searched for the heat capacity ratio. Kinetic theory allows no more
 /// than 5/3; the exhaust of a hot reacting gas stays above 1.05.
 pub const MINIMUM_HEAT_CAPACITY_RATIO: f64 = 1.01;
+/// Upper end of the range searched: a monatomic gas.
 pub const MAXIMUM_HEAT_CAPACITY_RATIO: f64 = 5.0 / 3.0;
 
 /// Below this area ratio the vacuum thrust coefficient does not fall with

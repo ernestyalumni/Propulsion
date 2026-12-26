@@ -18,10 +18,15 @@ use super::{SolutionStatus, ThermochemistryError};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EngineConcept<T: RealField>
 {
+  /// As it enters the chamber, pump work and preheating included.
   pub oxidizer: PropellantStream<T>,
+  /// As it enters the chamber.
   pub fuel: PropellantStream<T>,
+  /// Area ratio or exit pressure, the same at every point.
   pub nozzle_exit: NozzleExit<T>,
+  /// Where reactions stop.
   pub chemistry: ExpansionChemistry,
+  /// Whether soot may form.
   pub carbon_phase: CarbonPhase,
 }
 
@@ -29,6 +34,7 @@ pub struct EngineConcept<T: RealField>
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PerformancePoint<T: RealField>
 {
+  /// `Converged`, or why the results are NaN. The two arguments are kept.
   pub status: SolutionStatus,
   /// Oxidizer over fuel by mass.
   pub mixture_ratio: T,
@@ -42,6 +48,7 @@ pub struct PerformancePoint<T: RealField>
   pub characteristic_velocity: T,
   /// Thrust in vacuum over mass flow, m/s.
   pub vacuum_exhaust_velocity: T,
+  /// Exit area over throat area.
   pub area_ratio: T,
   /// Pa.
   pub exit_pressure: T,

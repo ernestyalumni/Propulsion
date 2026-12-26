@@ -43,6 +43,7 @@ pub struct Composition<T: RealField>
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GasState<T: RealField>
 {
+  /// `Converged`, or why every number below is NaN.
   pub status: SolutionStatus,
   /// Newton iterations spent, for diagnosis.
   pub iteration_count: usize,
@@ -50,6 +51,7 @@ pub struct GasState<T: RealField>
   pub temperature: T,
   /// Pa.
   pub pressure: T,
+  /// What a kilogram is made of.
   pub composition: Composition<T>,
   /// Atoms of C, H, O, N, mol/kg.
   pub element_amounts: [T; ELEMENT_COUNT],
@@ -77,10 +79,12 @@ pub struct GasState<T: RealField>
   /// `(gamma_s p / rho)^(1/2)`, m/s.
   pub speed_of_sound: T,
   /// Activity of carbon against graphite. Above 1 the gas is supersaturated
-  /// and soot would lower the Gibbs energy; 1 where graphite is present.
+  /// and soot would lower the Gibbs energy; 1 where graphite is present. Zero
+  /// for a mixture without carbon and for a frozen gas.
   pub graphite_activity: T,
   /// Activity of water against its liquid. Above 1 water would condense. Zero
-  /// above 600 K, where NASA's fit of the liquid ends.
+  /// above 600 K, where NASA's fit of the liquid ends, for a mixture without
+  /// hydrogen or oxygen, and for a frozen gas.
   pub liquid_water_activity: T,
 }
 
@@ -124,6 +128,7 @@ impl<T: RealField> GasState<T>
     }
   }
 
+  /// Whether the numbers are an answer.
   pub fn is_converged(&self) -> bool
   {
     self.status == SolutionStatus::Converged

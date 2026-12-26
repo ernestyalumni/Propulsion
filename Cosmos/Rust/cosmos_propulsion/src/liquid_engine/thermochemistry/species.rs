@@ -35,16 +35,22 @@ pub const MAXIMUM_TEMPERATURE: f64 = 6000.0;
 /// Where the two intervals of every gas meet, K.
 pub const INTERVAL_BOUNDARY: f64 = 1000.0;
 
+/// Length of every array over the elements; the next four are places in it.
 pub const ELEMENT_COUNT: usize = 4;
+/// Place of carbon.
 pub const CARBON: usize = 0;
+/// Place of hydrogen.
 pub const HYDROGEN: usize = 1;
+/// Place of oxygen.
 pub const OXYGEN: usize = 2;
+/// Place of nitrogen.
 pub const NITROGEN: usize = 3;
 
 /// Atomic masses of C, H, O, N in kg/mol, those of the NASA data (Coplen 1996).
 pub const ATOMIC_MASSES: [f64; ELEMENT_COUNT] =
   [12.0107e-3, 1.00794e-3, 15.9994e-3, 14.0067e-3];
 
+/// Length of every array over the gases.
 pub const SPECIES_COUNT: usize = 26;
 
 /// The gases, in the order of [`SPECIES_RECORDS`]. Every one holds hydrogen,
@@ -54,31 +60,57 @@ pub const SPECIES_COUNT: usize = 26;
 #[repr(usize)]
 pub enum Species
 {
+  /// H2.
   Hydrogen,
+  /// H.
   HydrogenAtom,
+  /// O2.
   Oxygen,
+  /// O.
   OxygenAtom,
+  /// O3.
   Ozone,
+  /// OH.
   Hydroxyl,
+  /// H2O, steam.
   Water,
+  /// HO2.
   Hydroperoxyl,
+  /// H2O2.
   HydrogenPeroxide,
+  /// CO.
   CarbonMonoxide,
+  /// CO2.
   CarbonDioxide,
+  /// CH4.
   Methane,
+  /// CH3.
   Methyl,
+  /// C2H2.
   Acetylene,
+  /// C2H4.
   Ethylene,
+  /// C2H6.
   Ethane,
+  /// HCO.
   Formyl,
+  /// HCHO.
   Formaldehyde,
+  /// COOH.
   Carboxyl,
+  /// HCOOH.
   FormicAcid,
+  /// N2.
   Nitrogen,
+  /// N.
   NitrogenAtom,
+  /// NO.
   NitricOxide,
+  /// NO2.
   NitrogenDioxide,
+  /// NH3.
   Ammonia,
+  /// HCN.
   HydrogenCyanide,
 }
 
@@ -95,6 +127,7 @@ impl Species
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpeciesRecord
 {
+  /// Without the names some entries of `thermo.inp` add after a comma.
   pub formula: &'static str,
   /// Atoms of C, H, O, N in a molecule.
   pub atoms: [f64; ELEMENT_COUNT],
@@ -523,6 +556,7 @@ pub const SPECIES_RECORDS: [SpeciesRecord; SPECIES_COUNT] = [
   },
 ];
 
+/// Temperature intervals of the graphite data.
 pub const GRAPHITE_INTERVAL_COUNT: usize = 3;
 /// Upper ends of the graphite intervals, K; the first starts at 300 K.
 pub const GRAPHITE_BOUNDARIES: [f64; GRAPHITE_INTERVAL_COUNT] =
@@ -543,6 +577,7 @@ pub const GRAPHITE_COEFFICIENTS:
     -7.06858948e-12, 3.33543598e-16, 5.84813485e3, -2.350925275e1],
 ];
 
+/// Temperature intervals of the data of liquid water.
 pub const LIQUID_WATER_INTERVAL_COUNT: usize = 2;
 /// Upper ends of the liquid-water intervals, K; the first starts at 273.15 K.
 pub const LIQUID_WATER_BOUNDARIES: [f64; LIQUID_WATER_INTERVAL_COUNT] =

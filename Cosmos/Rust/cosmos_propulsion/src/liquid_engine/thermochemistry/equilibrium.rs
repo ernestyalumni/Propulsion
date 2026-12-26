@@ -95,6 +95,7 @@ pub struct StartingPoint<T: RealField>
 {
   /// K. Not used when the temperature is assigned.
   pub temperature: T,
+  /// In the order of `Species`; zeros are allowed.
   pub mole_fractions: [T; SPECIES_COUNT],
 }
 

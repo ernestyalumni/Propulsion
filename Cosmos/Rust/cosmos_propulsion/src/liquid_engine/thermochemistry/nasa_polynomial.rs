@@ -35,6 +35,7 @@ pub struct StandardState<T: RealField>
 
 impl<T: RealField> StandardState<T>
 {
+  /// The reference that leaves a species as it is in [`Self::relative_to`].
   pub fn zero() -> Self
   {
     Self { heat_capacity: T::zero(), enthalpy: T::zero(), entropy: T::zero() }
@@ -113,6 +114,7 @@ pub struct NasaPolynomial<T: RealField>
 
 impl<T: RealField> NasaPolynomial<T>
 {
+  /// From a1 to a7, b1 and b2 as NASA prints them, for temperatures in K.
   pub fn from_f64(coefficients: &[f64; COEFFICIENT_COUNT]) -> Self
   {
     Self
@@ -121,6 +123,8 @@ impl<T: RealField> NasaPolynomial<T>
     }
   }
 
+  /// `Cp/R`, `H/(R T)` and `S/R` at the temperature of `basis` (TP-2002-211556
+  /// Eqs. 1-3). The interval of the fit is not checked.
   pub fn standard_state(&self, basis: &TemperatureBasis<T>) -> StandardState<T>
   {
     let mut state = StandardState

@@ -42,11 +42,15 @@ mod reference_tests;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ThermochemistryError
 {
+  /// A table was asked for with no gas in it.
   NoSpecies,
   /// A count of atoms is negative or not a number.
   NegativeAtomCount,
+  /// A formula has no atoms.
   NoAtoms,
+  /// The enthalpy of a formula is not finite.
   NonFiniteEnthalpy,
+  /// Oxidizer over fuel by mass is not positive and finite.
   NonPositiveMixtureRatio,
   /// The slice for the points is not mixture ratios times pressures long.
   MapSizeMismatch,
