@@ -3,6 +3,7 @@ use cosmos_flight::simulation::*;
 use cosmos_flight::guidance::descent::landing_site::relative_state;
 use cosmos_flight::guidance::descent::belly_flop::glide_fall_miss;
 use cosmos_numerical::linear_algebra::fixed_size::norm;
+use cosmos_flight::guidance::attitude_reference::closest_perpendicular;
 struct R<'a>{ m:&'a ShipEntryMission<f64,9>, k:usize, last:f64, every:f64 }
 impl FlightRecorder<f64,9> for R<'_> { fn record(&mut self, s:&FlightSample<f64,9>) {
   if self.every<=0.0 || s.state.time < self.last+self.every {return}
@@ -14,6 +15,13 @@ impl FlightRecorder<f64,9> for R<'_> { fn record(&mut self, s:&FlightSample<f64,
   let v=cosmos_numerical::linear_algebra::fixed_size::transpose_vector_product(&rot,&n.air_relative_velocity);
   let d=[0,1,2,3].map(|i|s.state.deflection[i].to_degrees().round());
   let w=s.state.motion.angular_velocity;
+  use cosmos_numerical::linear_algebra::fixed_size::*;
+  let e=hamilton_product(&conjugate(&n.quaternion),q); let sg=if e[0]<0.0{-2.0}else{2.0}; let e=[1,2,3].map(|i|(sg*e[i]).to_degrees().round());
+  let up=r.up; let tosite=closest_perpendicular(&up,&scale(&r.position,-1.0)); let side=cross(&up,&tosite);
+  let nose=matrix_vector_product(&rotation_matrix(&n.quaternion),&[1.0,0.0,0.0]);
+  let hdg=dot(&nose,&side).atan2(dot(&nose,&tosite)).to_degrees(); let el=dot(&nose,&up).asin().to_degrees();
+  let vt=dot(&r.velocity,&tosite); let vs=dot(&r.velocity,&side);
+  print!("err{:4.0}{:4.0}{:4.0} hdg{:6.1} el{:5.1} vt{:6.1} vs{:6.1} ",e[0],e[1],e[2],hdg,el,vt,vs);
   println!("t{:7.1} h{:7.0} hz{:7.0} V{:6.1} vz{:6.1} M{:4.2} q{:5.0} a{:5.1}/{:5.1} b{:5.1}/{:5.1} w {:5.2} {:5.2} {:5.2} f{:?} miss{:6.0} T{:5.0} g {:4.1} {:4.1} BM{:4.1} eta{:5.2}{:5.2}{:5.2}{:5.2} ho{}", n.time,r.height,norm(&cosmos_numerical::linear_algebra::fixed_size::add_scaled(&r.position,-r.height,&r.up)),norm(&n.air_relative_velocity),cosmos_numerical::linear_algebra::fixed_size::dot(&r.velocity,&r.up),n.mach,n.dynamic_pressure,
    s.aerodynamic_angles.angle_of_attack.to_degrees(), v[2].atan2(v[0]).to_degrees(), s.aerodynamic_angles.sideslip.to_degrees(), (v[1]/norm(&v)).asin().to_degrees(), w[0],w[1],w[2], d, miss, norm(&s.thrust)/1e3, s.state.gimbal[0].pitch.to_degrees(), s.state.gimbal[0].yaw.to_degrees(), s.bending_moment/1e6, s.state.motion.generalized_displacement[0],s.state.motion.generalized_displacement[1],s.state.motion.generalized_displacement[2],s.state.motion.generalized_displacement[3], s.slosh_is_held as u8);
 }}
