@@ -37,6 +37,8 @@ mod mesh;
 #[cfg(test)]
 mod exact_solution;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod tests;
 
 pub use axial_load::{critical_load_factor, AxialForce, AxialLoad};
