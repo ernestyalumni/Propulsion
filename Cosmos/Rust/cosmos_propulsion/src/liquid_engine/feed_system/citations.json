@@ -170,7 +170,7 @@
       "supports": "constants of Churchill's friction factor (feed_line); test: Colebrook's equation. The laminar and rough limits are checked in the derivation, section 5"
     },
     {
-      "url": "http://www.coolprop.org/",
+      "url": "https://github.com/CoolProp/CoolProp",
       "title": "CoolProp 8.1.0, run locally",
       "accessed": "2026-12-25",
       "supports": "second virial coefficient of helium, its covolume (ullage_gas); test: compressibility and throttling of helium, saturation of oxygen, and an autogenous expulsion calculated a second time"

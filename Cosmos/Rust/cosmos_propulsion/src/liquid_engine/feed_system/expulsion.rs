@@ -16,6 +16,11 @@ use super::stored_gas::{BottleState, GasBottle};
 use super::ullage_gas::{PropellantVapor, UllageGas};
 use super::{finite, not_negative, positive, FeedSystemError};
 
+/// Longest step in units of the time constant of the regulator. Chosen: the
+/// pressure error decays exponentially, and classical RK4 amplifies it beyond
+/// 2.785.
+const LONGEST_STEP: f64 = 2.0;
+
 /// A valve that lets pressurant in while the tank is below a set pressure.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Regulator<T>
@@ -111,12 +116,20 @@ pub struct ExpulsionResult<T>
 }
 
 /// A tank with its supply of pressurant.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Expulsion<'a, T, G, V>
 {
   tank: PressurizedTank<'a, T, G, V>,
   supply: PressurantSupply<T>,
 }
+
+// The gases are borrowed, so they need not be copied with it.
+impl<T: Copy, G, V> Clone for Expulsion<'_, T, G, V>
+{
+  fn clone(&self) -> Self { *self }
+}
+
+impl<T: Copy, G, V> Copy for Expulsion<'_, T, G, V> {}
 
 impl<'a, T, G, V> Expulsion<'a, T, G, V>
 where
@@ -236,7 +249,8 @@ where
     })
   }
 
-  /// One step of classical RK4 over `time_step`, s, with constant outflows.
+  /// One step of classical RK4 over `time_step`, s, with constant outflows. At
+  /// most twice the time constant of the regulator.
   pub fn step(
     &self,
     state: &ExpulsionState<T>,
@@ -248,6 +262,15 @@ where
     not_negative("liquid outflow", liquid_outflow)?;
     not_negative("vent outflow", vent_outflow)?;
     positive("time step", time_step)?;
+    if let PressurantSupply::Autogenous { regulator, .. }
+      | PressurantSupply::Stored { regulator, .. } = &self.supply
+    {
+      if time_step > T::from_f64(LONGEST_STEP) * regulator.time_constant
+      {
+        return Err(FeedSystemError::InvalidArgument {
+          name: "time step", value: time_step });
+      }
+    }
     let failure = Cell::new(None);
     let next = runge_kutta_4_step_state(
       &|_, state: &ExpulsionState<T>|
@@ -507,6 +530,42 @@ mod tests
     assert!(whole.lowest_pressure < 1.5e6);
     assert!(relative(whole.highest_pressure, 2.0e6) < 1.0e-14);
     assert_eq!(whole.end.pressurant_supplied, 0.0);
+  }
+
+  #[test]
+  fn single_precision_and_a_step_beyond_the_regulator()
+  {
+    fn collapse<T: RealField>(steps: usize) -> Result<T, FeedSystemError<T>>
+    {
+      let real = T::from_f64;
+      let oxygen = oxygen::<T>()?;
+      let pressure = real(4.0e5);
+      let shape =
+        TankShape::new(real(4.5), real(3.0), real(30.0), real(3.0))?;
+      let liquid = StoredLiquid::of(&oxygen, real(67.0), pressure)?;
+      let tank = PressurizedTank::new(
+        shape, liquid,
+        UllageHeatTransfer::new(
+          real(10.0), real(5.0), real(100.0), real(1.0e4))?,
+        &NoVapor, &oxygen);
+      let mass = real(0.97) * shape.capacity() * liquid.density();
+      let expulsion = Expulsion::new(tank, PressurantSupply::Autogenous {
+        specific_enthalpy:
+          oxygen.state_at_pressure(real(400.0), pressure)?.specific_enthalpy,
+        regulator: Regulator::new(pressure, T::one(), T::zero())?,
+      })?;
+      let start = expulsion.start(
+        tank.initial_state(mass, real(150.0), pressure, pressure)?, None)?;
+      let result = expulsion.drain(
+        &start, mass / real(170.0), real(160.0), steps)?;
+      Ok(result.end.collapse_factor())
+    }
+    let double = collapse::<f64>(100).unwrap();
+    assert!(double > 1.0 && double < 1.2);
+    let single = collapse::<f32>(100).unwrap();
+    assert!(relative(f64::from(single), double) < 1.0e-3);
+    assert_eq!(collapse::<f64>(50), Err(FeedSystemError::InvalidArgument {
+      name: "time step", value: 3.2 }));
   }
 
   #[test]

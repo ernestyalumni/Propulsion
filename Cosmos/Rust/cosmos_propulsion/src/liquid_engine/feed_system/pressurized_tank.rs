@@ -322,7 +322,7 @@ fn condensation_through_film<T: RealField>(
 }
 
 /// A tank with its liquid, the foreign gas `G` and the vapor `V` above it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct PressurizedTank<'a, T, G, V>
 {
   shape: TankShape<T>,
@@ -331,6 +331,14 @@ pub struct PressurizedTank<'a, T, G, V>
   pressurant: &'a G,
   vapor: &'a V,
 }
+
+// The gases are borrowed, so they need not be copied with it.
+impl<T: Copy, G, V> Clone for PressurizedTank<'_, T, G, V>
+{
+  fn clone(&self) -> Self { *self }
+}
+
+impl<T: Copy, G, V> Copy for PressurizedTank<'_, T, G, V> {}
 
 impl<'a, T, G, V> PressurizedTank<'a, T, G, V>
 where

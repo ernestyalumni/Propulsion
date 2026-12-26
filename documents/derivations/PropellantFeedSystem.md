@@ -145,11 +145,11 @@ subtracted.
 ## 3. The gas in the ullage
 
 **Assumption U1: one temperature.** The ullage is well mixed. Real ullages are
-stratified, warm at the top. A warm layer at the diffuser touches less cold wall
-and less liquid, so for the same coefficients the mixed model takes up more
-heat at the wall and less at the liquid than the real one. The coefficients
-of §3.3 are therefore those of a *mixed* model and must come from tests or from a
-mixed-model reduction of them.
+stratified, warm at the top. The gas that touches the liquid is then the coldest, so for the same
+coefficient the mixed model gives more heat to the surface than the real ullage does. At the wall the
+heat is linear in the local difference of temperature, and in a barrel only its mean counts, so there the
+error is smaller. The coefficients of §3.3 are therefore those of a *mixed* model and must come from tests or
+from a reduction of them with a mixed model.
 
 ### 3.1 Two gases in one volume
 
@@ -392,7 +392,7 @@ The last two are controlled by a regulator with a set pressure p_s and a time co
 valve is shut and the pressure is above p_s: heating or evaporation holds it. A bottle whose pressure is not above tank pressure by the drop of the regulator
 is exhausted, and the run ends with that error.
 
-The equations are integrated with classical RK4 at a fixed step. Their fastest scales are τ_r and m c_v/(αA). Everything on the right is smooth except
+The equations are integrated with classical RK4 at a fixed step. Their fastest scales are τ_r and m c_v/(αA). RK4 amplifies a decay faster than 2.785 per step, so a step longer than 2τ_r is refused; m c_v/(αA) is the user's to watch. Everything on the right is smooth except
 the valve's closing, which costs one step of reduced order.
 
 ## 7. Waves in the line
@@ -657,7 +657,7 @@ InvalidArgument{name, value}; DomesDoNotFit{barrel_length, needed_length}; Prope
 - `PressurantSupply`: None, Autogenous{specific_enthalpy, regulator}, Stored{bottle, regulator}.
 - `Expulsion::new(tank, supply)`; `start(tank_state, bottle_state or none)`: the bottle is required for Stored and forbidden otherwise. `ExpulsionState`{tank, bottle, pressurant_supplied, ideal_pressurant}, `collapse_factor()`.
 - `rates(state, liquid_outflow, vent_outflow)`: condition, exchange, inflow for (p_s − p)/τ_r, StoredGasExhausted if gas flows and the bottle is below p + drop, then (3.15)'s two integrands.
-- `step(state, liquid_outflow, vent_outflow, time_step)`: classical RK4. The first error of any stage is the error of the step.
+- `step(state, liquid_outflow, vent_outflow, time_step)`: classical RK4; time_step positive, at most 2τ_r with a regulator, outflows not negative. The first error of any stage is the error of the step.
 - `drain(start, liquid_outflow, duration, steps)` → {end, lowest_pressure, highest_pressure}, the pressures at the ends of the steps, start included.
 
 ### 10.6 `FeedLine` (§5)
@@ -690,9 +690,9 @@ Each number is from a test or a calculation named here.
 
 | What | Measured |
 |---|---|
-| Autogenous oxygen at 5 bar and 300 K, 80 m³ expelled in 100 s, tank of 2 m radius. No heat transfer: collapse factor | 0.9988: the ideal mass (3.14) is right to 0.13 percent for the real gas |
+| Autogenous oxygen at 5 bar and 300 K, 79 m³ expelled in 100 s, tank of 2 m radius. No heat transfer: collapse factor | 0.9988: the ideal mass (3.14) is right to 0.13 percent for the real gas |
 | The same with α_w = 5 and 20 W/(m² K) and a wall that hardly warms | 1.029 and 1.113, saturation rule 3.06 |
-| α_w = 20, α_g = 5, α_l = 2000 W/(m² K), against a second calculation (CoolProp 8.1.0, SciPy) in density and volume | 1.3537 both, all six quantities within 2·10⁻⁶ |
+| α_w = 20, α_g = 5, α_l = 2000 W/(m² K), against a second calculation (CoolProp 8.1.0, SciPy) in density and volume | 1.3537 both, all seven quantities within 2·10⁻⁶ |
 | Churchill against Colebrook, Re 4000 to 10⁸, ε/D 0 to 0.05 | −0.64 to +3.05 percent |
 | Pogo roots, ζ_N, critical thrust against NumPy's eigenvalues of the state equations | 10⁻⁹ or better |
 
