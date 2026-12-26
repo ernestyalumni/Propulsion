@@ -102,7 +102,8 @@ struct BoundaryPoint
 
 /// The boundary in one sweep: from the axis over the bottom and up the wall to
 /// the rim of the free surface, and back to the axis. The liquid is on the
-/// left, so the outward normal is (dx, -dr).
+/// left, so the outward normal is (dx, -dr). Beside an inverted dome the sweep
+/// starts and ends where the surface meets the dome.
 std::vector<BoundaryPoint> boundary_of_liquid(
   const TankGeometry<double>& tank,
   const double level)
@@ -123,6 +124,7 @@ std::vector<BoundaryPoint> boundary_of_liquid(
   const double dome {tank.lower_dome_height};
   const double base {std::max(dome, 0.0)};
   const double top {base + tank.barrel_length};
+  double inner {0.0};
   double rim {radius};
   if (dome > 0.0)
   {
@@ -141,13 +143,16 @@ std::vector<BoundaryPoint> boundary_of_liquid(
   }
   else
   {
+    const double start {level < -dome ? std::acos(-level / dome) : 0.0};
+    const double turn {0.5 * pi - start};
+    inner = radius * std::sin(start);
     add(
       [=](const double t) -> std::array<double, 4>
       {
-        const double s {std::sin(0.5 * pi * t)};
-        const double c {std::cos(0.5 * pi * t)};
+        const double s {std::sin(start + turn * t)};
+        const double c {std::cos(start + turn * t)};
         return {
-          radius * s, -dome * c, 0.5 * pi * radius * c, 0.5 * pi * dome * s};
+          radius * s, -dome * c, turn * radius * c, turn * dome * s};
       },
       false);
   }
@@ -179,7 +184,7 @@ std::vector<BoundaryPoint> boundary_of_liquid(
   add(
     [=](const double t) -> std::array<double, 4>
     {
-      return {rim * (1.0 - t), level, -rim, 0.0};
+      return {rim + (inner - rim) * t, level, inner - rim, 0.0};
     },
     true);
   return points;
@@ -629,6 +634,25 @@ TEST(PropellantSloshTests, RootsAreAllTheZerosOfTheBesselDerivative)
   EXPECT_EQ(found, lateral_mode_count);
 }
 
+/// The two sums over the roots that are not tabulated, term by term, with the
+/// integral of 1 / xi^5 and of 1 / xi^4 for the rest.
+TEST(PropellantSloshTests, TailsOfTheInertiaAreTheSumsOverTheOtherRoots)
+{
+  const int last {400};
+  const double end {(last + 0.25) * pi};
+  double deep {1.0 / (4.0 * pi * std::pow(end, 4))};
+  double shallow {1.0 / (3.0 * pi * std::pow(end, 3))};
+  for (int n {last}; n > lateral_mode_count; --n)
+  {
+    const double root {bessel_root(n)};
+    const double term {1.0 / (root * root * (root * root - 1.0))};
+    deep += term / root;
+    shallow += term;
+  }
+  EXPECT_NEAR(inertia_tail_deep / deep, 1.0, 1.0e-9);
+  EXPECT_NEAR(inertia_tail_shallow / shallow, 1.0, 1.0e-9);
+}
+
 /// Frequency, mass and station of each mode are those of the velocity
 /// potential, found without separating variables.
 TEST(PropellantSloshTests, CylinderHasTheModesOfThePotentialFlow)
@@ -842,20 +866,35 @@ TEST(PropellantSloshTests, PointMassesHaveTheMassAndTheCentreOfTheLiquid)
     make_tank_geometry(1.4, 2.1, 0.7, 0.0),
     make_tank_geometry(1.4, -0.8, 2.5, 0.5),
     make_tank_geometry(1.4, 0.0, 0.4, 2.2)}};
+  int beside_the_bulkhead {0};
   for (const TankGeometry<double>& tank : tanks)
   {
-    // The swept boundary covers the bulkhead only from its apex upward.
-    const double lowest {std::max(0.0, -tank.lower_dome_height)};
-    for (const double share : {0.02, 0.2, 0.45, 0.7, 0.93, 0.995})
+    // A level outside the tank counts as the nearest end.
+    EXPECT_EQ(tank.volume_below(-0.5), 0.0);
+    EXPECT_EQ(tank.volume_below(tank.height() + 0.5), tank.capacity());
+    for (const double share : {0.02, 0.25, 0.45, 0.7, 0.93, 0.995})
     {
-      const double level {lowest + share * (tank.height() - lowest)};
+      const double level {share * tank.height()};
       const auto [volume, moment] =
         volume_and_moment(boundary_of_liquid(tank, level));
-      EXPECT_NEAR(tank.volume_below(level) / volume, 1.0, 1.0e-13) << level;
+      // Beside a bulkhead the sweep subtracts the bulkhead from the cylinder up
+      // to the level, and near the bottom the two are almost equal.
+      const double cancellation {tank.cross_section() * level / volume};
+      EXPECT_NEAR(
+        tank.volume_below(level) / volume,
+        1.0,
+        std::max(1.0e-13, 1.0e-15 * cancellation)) << level;
       const auto slosh = LateralSlosh<double, 3>::evaluate(
         tank, plain_liquid(volume));
-      // Round-off in the volume moves a small surface further.
-      const double area {pi * slosh.surface.radius * slosh.surface.radius};
+      // Liquid in the gap beside a bulkhead has no mode of this kind.
+      const bool swings {level > -tank.lower_dome_height};
+      beside_the_bulkhead += swings ? 0 : 1;
+      // Round-off in the volume moves a small surface further. In the gap the
+      // surface is a ring.
+      const double hole {
+        swings ? 0.0 : 1.0 - std::pow(level / tank.lower_dome_height, 2)};
+      const double area {
+        pi * slosh.surface.radius * slosh.surface.radius * (1.0 - hole)};
       EXPECT_NEAR(
         slosh.surface.station, level, 1.0e-15 * tank.capacity() / area)
         << level;
@@ -868,13 +907,56 @@ TEST(PropellantSloshTests, PointMassesHaveTheMassAndTheCentreOfTheLiquid)
       double first {0.5 * slosh.rigid_mass * (fixed[0] + fixed[1])};
       for (const SloshMode<double>& mode : slosh.modes)
       {
-        EXPECT_GT(mode.mass, 0.0);
+        EXPECT_EQ(mode.mass > 0.0, swings) << level;
         mass += mode.mass;
         first += mode.mass * mode.station;
       }
       EXPECT_GT(slosh.rigid_mass, 0.0);
       EXPECT_NEAR(mass / volume, 1.0, 1.0e-13) << level;
       EXPECT_NEAR(first / volume, moment / volume, 1.0e-12) << level;
+    }
+  }
+  EXPECT_EQ(beside_the_bulkhead, 2);
+}
+
+/// Liquid in a lower dome counts as a cylinder on its own surface. The surface
+/// alone sets the Bond number and the viscous group, in an upper dome as well.
+TEST(PropellantSloshTests, LiquidInADomeIsMeasuredByItsSurface)
+{
+  const auto tank = make_tank_geometry(tank_radius, 3.0, 15.0, 3.0);
+  const auto cylinder = make_upright_cylinder(0.8 * tank_radius, 60.0);
+  // Surfaces of 0.8 R: 1.2 m above the lowest point and below the highest.
+  for (const double level : {1.2, 19.8})
+  {
+    const auto liquid = make_liquid_state_with_level(
+      tank, oxygen_density, oxygen_viscosity, oxygen_tension, level);
+    const auto slosh = LateralSlosh<double, 2>::evaluate(tank, liquid);
+    const auto twin = LateralSlosh<double, 2>::evaluate(cylinder, liquid);
+    EXPECT_TRUE(slosh.equal_volume_approximation);
+    EXPECT_FALSE(twin.equal_volume_approximation);
+    const auto same = [level](const double a, const double b)
+    {
+      EXPECT_NEAR(a / b, 1.0, 2.0e-15) << level;
+    };
+    same(slosh.surface.radius, twin.surface.radius);
+    same(slosh.viscous_group_coefficient, twin.viscous_group_coefficient);
+    same(slosh.minimum_axial_acceleration, twin.minimum_axial_acceleration);
+    if (level > 10.0)
+    {
+      continue;
+    }
+    same(slosh.equivalent_depth, twin.equivalent_depth);
+    for (int n {0}; n < 2; ++n)
+    {
+      const auto& a = slosh.modes[n];
+      const auto& b = twin.modes[n];
+      same(a.mass, b.mass);
+      same(level - a.station, twin.surface.station - b.station);
+      same(
+        a.frequency_squared_per_acceleration,
+        b.frequency_squared_per_acceleration);
+      same(a.wave_height_per_displacement, b.wave_height_per_displacement);
+      same(a.viscous_damping_factor, b.viscous_damping_factor);
     }
   }
 }
@@ -1000,6 +1082,56 @@ TEST(PropellantSloshTests, LaminarDampingHasTheLimitsOfPlaneWaves)
     3.0e-8);
 }
 
+/// The same loss at any depth from the potential flow itself. Per unit area the
+/// layer under a flow of amplitude U takes (rho/2) sqrt(nu omega/2) U^2, and
+/// the energy is (rho/2) U^2 per unit volume. The damping ratio is their ratio
+/// over 2 omega.
+TEST(PropellantSloshTests, LaminarDampingIsTheLossAtTheWalls)
+{
+  const auto rule = gauss_legendre(48);
+  for (int n {0}; n < 3; ++n)
+  {
+    const double root {lateral_mode_root(n)};
+    // U^2 of the potential J1(xi r) cosh(xi x) cos(theta), summed over theta.
+    const auto square = [root](const double r, const double x)
+    {
+      const double radial {bessel_slope(root * r) * std::cosh(root * x)};
+      const double around {
+        ::j1(root * r) / (root * r) * std::cosh(root * x)};
+      const double axial {::j1(root * r) * std::sinh(root * x)};
+      return radial * radial + around * around + axial * axial;
+    };
+    for (const double depth : {0.2, 1.0, 1.7})
+    {
+      double loss {0.0};
+      double energy {0.0};
+      for (const auto& [s, weight] : rule)
+      {
+        loss += weight * (depth * square(1.0, depth * s) + s * square(s, 0.0));
+        for (const auto& [t, other] : rule)
+        {
+          energy += weight * other * depth * s * square(s, depth * t);
+        }
+      }
+      const double frequency {
+        std::sqrt(frequency_squared_per_acceleration(root, 1.0, depth))};
+      const double expected {
+        loss / (2.0 * std::sqrt(2.0 * frequency) * energy)};
+      EXPECT_NEAR(laminar_damping_factor(root, depth) / expected, 1.0, 1.0e-13)
+        << n << ' ' << depth;
+    }
+  }
+  // The model uses it for every mode but the first.
+  const auto slosh =
+    evaluate_at_level<2>(make_upright_cylinder(2.0, 9.0), 1.0);
+  EXPECT_EQ(
+    slosh.modes[0].viscous_damping_factor,
+    measured_fundamental_damping_factor(0.5));
+  EXPECT_EQ(
+    slosh.modes[1].viscous_damping_factor,
+    laminar_damping_factor(lateral_mode_root(1), 0.5));
+}
+
 /// The correlation of Mikishev and Dorozhkin by hand at h = R and in deep
 /// liquid, NASA SP-106, Eqs. (4.8a) and (4.8b), pp. 109-110.
 TEST(PropellantSloshTests, MeasuredDampingIsThePublishedDecrement)
@@ -1122,21 +1254,77 @@ TEST(PropellantSloshTests, RingDampingIsEvenInTheWaveHeightAndAlwaysANumber)
   }
 }
 
+/// A wave that uncovers the ring, or a wall within its width, is a flow that
+/// the drag law does not describe.
+TEST(PropellantSloshTests, RingNeedsRoomAboveAndBelow)
+{
+  const auto counts = [](const double submergence, const double x, const double y)
+  {
+    const double depth {1.0};
+    return ring_damping(1.0, depth, submergence, x, y).damping_ratio > 0.0;
+  };
+  for (const auto& [width, height] :
+    {std::pair {0.2, 0.1}, std::pair {0.1, 0.2}})
+  {
+    EXPECT_FALSE(counts(0.19, width, height));
+    EXPECT_TRUE(counts(0.21, width, height));
+    EXPECT_TRUE(counts(0.79, width, height));
+    EXPECT_FALSE(counts(0.81, width, height));
+  }
+}
+
+/// An estimate counts as tested where the data are: period parameters from 2 to
+/// 20 and rings up to a quarter of the cross-section, NASA SP-106, pp. 122-124;
+/// viscous groups from 4.0e-4 to 2.1e-2, Fig. 4.6 (p. 111).
+TEST(PropellantSloshTests, TestedRangesEndWhereTheDataEnd)
+{
+  const double root {lateral_mode_root(0)};
+  const auto ring_tested = [root](const double share, const double parameter)
+  {
+    // The amplitude of the flow past the ring is pi times the period parameter
+    // over the share of the ring.
+    const double flow {std::sinh(root * 2.5) / std::sinh(root * 3.0)};
+    const double height {parameter * share / (2.0 * pi * flow)};
+    return ring_damping(1.0, 3.0, 0.5, 1.0 - std::sqrt(1.0 - share), height)
+      .within_tested_range;
+  };
+  EXPECT_FALSE(ring_tested(0.04, 1.99));
+  EXPECT_TRUE(ring_tested(0.04, 2.01));
+  EXPECT_TRUE(ring_tested(0.04, 19.9));
+  EXPECT_FALSE(ring_tested(0.04, 20.1));
+  EXPECT_TRUE(ring_tested(0.249, 3.0));
+  EXPECT_FALSE(ring_tested(0.251, 3.0));
+
+  const auto viscous_tested = [](const double group)
+  {
+    LiquidState<double> liquid {plain_liquid(pi)};
+    liquid.kinematic_viscosity = group * group;
+    DampingEstimate<double> estimates[1];
+    LateralSlosh<double, 1>::evaluate(make_upright_cylinder(1.0, 3.0), liquid)
+      .viscous_damping(1.0, estimates);
+    return estimates[0].within_tested_range;
+  };
+  EXPECT_FALSE(viscous_tested(3.99e-4));
+  EXPECT_TRUE(viscous_tested(4.01e-4));
+  EXPECT_TRUE(viscous_tested(2.09e-2));
+  EXPECT_FALSE(viscous_tested(2.11e-2));
+}
+
 TEST(PropellantSloshTests, RingsAddUpWhileTheSurfaceIsInTheBarrel)
 {
   const auto tank = make_tank_geometry(tank_radius, 3.0, 15.0, 3.0);
+  // The first is 0.2 m below the surface, less than its width.
   const std::array<RingBaffle<double>, 3> rings {{
+    make_ring_baffle(tank, 11.8, 0.3),
     make_ring_baffle(tank, 10.0, 0.3),
-    make_ring_baffle(tank, 11.0, 0.3),
-    make_ring_baffle(tank, 11.8, 0.3)}};
+    make_ring_baffle(tank, 11.0, 0.3)}};
   const auto slosh = evaluate_at_level<2>(tank, 12.0);
   // The column of the same volume is 2 m for the dome and 9 m for the rest.
   const double lower {ring_damping(4.5, 11.0, 2.0, 0.3, 0.5).damping_ratio};
   const double upper {ring_damping(4.5, 11.0, 1.0, 0.3, 0.5).damping_ratio};
-  const auto two = slosh.ring_baffle_damping(rings.data(), 2, 0.5);
+  const auto two = slosh.ring_baffle_damping(rings.data() + 1, 2, 0.5);
   EXPECT_NEAR(two.damping_ratio, lower + upper, 1.0e-15);
   EXPECT_TRUE(two.within_tested_range);
-  // The third is 0.2 m below the surface, less than its width.
   const auto three = slosh.ring_baffle_damping(rings.data(), 3, 0.5);
   EXPECT_EQ(three.damping_ratio, two.damping_ratio);
   EXPECT_FALSE(three.within_tested_range);
@@ -1144,7 +1332,7 @@ TEST(PropellantSloshTests, RingsAddUpWhileTheSurfaceIsInTheBarrel)
   EXPECT_EQ(none.damping_ratio, 0.0);
   EXPECT_TRUE(none.within_tested_range);
   const auto in_the_dome = evaluate_at_level<2>(tank, 19.0)
-    .ring_baffle_damping(rings.data(), 2, 0.5);
+    .ring_baffle_damping(rings.data() + 1, 2, 0.5);
   EXPECT_EQ(in_the_dome.damping_ratio, 0.0);
   EXPECT_FALSE(in_the_dome.within_tested_range);
 }
@@ -1230,6 +1418,10 @@ TEST(PropellantSloshTests, NoSpringIsWrittenOutsideTheRangeOfTheModel)
   EXPECT_NEAR(slosh.minimum_axial_acceleration, 5.69e-5, 1.0e-7);
   refuses(slosh, 5.6e-5, 0.0, SloshRegime::CapillaryInfluenced);
   EXPECT_EQ(slosh.regime(5.8e-5, 0.0), SloshRegime::Linear);
+  refuses(
+    LateralSlosh<double, 1>::evaluate(
+      tank, LiquidState<double> {1.0, 0.0, nan, 300.0}),
+    8.0, 0.0, SloshRegime::CapillaryInfluenced);
   // The surface settles across the acceleration, at a slope of one in four.
   for (const double sign : {-1.0, 1.0})
   {
@@ -1275,6 +1467,30 @@ TEST(PropellantSloshTests, FullTankIsARigidBody)
   EXPECT_GT(full.rigid_mass_inertia, 0.0);
   EXPECT_LT(full.rigid_mass_inertia, solid * full.rigid_mass);
   EXPECT_FALSE(full.equal_volume_approximation);
+
+  // Its centre is that of the tank, whatever the ends are.
+  for (const auto& domed : {
+    make_tank_geometry(1.4, 0.0, 2.0, 0.9),
+    make_tank_geometry(1.4, 0.6, 2.0, 0.0),
+    make_tank_geometry(1.4, -0.8, 2.5, 0.5)})
+  {
+    const auto [volume, moment] =
+      volume_and_moment(boundary_of_liquid(domed, domed.height()));
+    const auto rigid = evaluate_at_level<2>(domed, domed.height());
+    EXPECT_EQ(rigid.surface.location, SurfaceLocation::Full);
+    EXPECT_NEAR(rigid.rigid_mass / volume, 1.0, 1.0e-14);
+    EXPECT_NEAR(rigid.rigid_mass_station, moment / volume, 1.0e-14);
+    EXPECT_EQ(rigid.modes[0].mass, 0.0);
+    EXPECT_TRUE(rigid.equal_volume_approximation);
+    // Only round-off makes a tank empty or full.
+    const double little {1.0e-12 * domed.capacity()};
+    for (const double part : {little, domed.capacity() - little})
+    {
+      const SurfaceLocation location {domed.free_surface(part).location};
+      EXPECT_NE(location, SurfaceLocation::Empty);
+      EXPECT_NE(location, SurfaceLocation::Full);
+    }
+  }
 
   const auto empty = evaluate_at_level<2>(tank, 0.0);
   EXPECT_EQ(empty.surface.location, SurfaceLocation::Empty);
