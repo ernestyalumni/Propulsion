@@ -1288,6 +1288,45 @@ TEST(StructuralModesTests, ALoadSoftensAHeldVehicleByItsGeometricStiffness)
   }
 }
 
+TEST(StructuralModesTests, EveryMassSoftensTheShapesByItsOwnShare)
+{
+  // Equation (41) is a sum over masses, also over those that the modes know
+  // nothing of: a payload where they have no node, and ballast in a part of the
+  // wall that their table does not name.
+  const Section section {unit_section(80.0)};
+  const Beam beam {uniform_beam(section, 1.0)};
+  const BendingModes<double> modes {
+    beam, BeamModel<double>::in_flight(0.25), 3};
+  const auto load = AxialLoad<double>::from_acceleration(9.0);
+  const Matrix bare {modes.geometric_stiffness(beam, load)};
+
+  const Beam with_payload {beam.stations(), {{0.57, 0.4, 0.0, 0.0}}, {}};
+  const Matrix payload {modes.geometric_stiffness(with_payload, load)};
+  Section heavy {section};
+  heavy.mass_per_length = 3.0;
+  const Beam with_ballast {
+    {{0.0, section}, {0.3, section}, {0.3, heavy}, {0.6, heavy}, {0.6, section},
+      {1.0, section}}, {}, {}};
+  const Matrix ballast {modes.geometric_stiffness(with_ballast, load)};
+  for (std::size_t i {0}; i < 3; ++i)
+  {
+    for (std::size_t j {0}; j < 3; ++j)
+    {
+      const double scale {bare.get(2, 2)};
+      EXPECT_NEAR(
+        payload.get(i, j) - bare.get(i, j),
+        9.0 * 0.4 * modes.slope_products(0.0, 0.57).get(i, j), 1.0e-13 * scale);
+      const double share {integral(with_ballast, 60, [&](const double x)
+      {
+        return x > 0.3 && x < 0.6 ?
+          2.0 * modes.slope_products(0.0, x).get(i, j) : 0.0;
+      })};
+      EXPECT_NEAR(
+        ballast.get(i, j) - bare.get(i, j), 9.0 * share, 1.0e-10 * scale);
+    }
+  }
+}
+
 TEST(StructuralModesTests, AThrustThatTurnsWithTheMountAddsItsOwnTerm)
 {
   // The same for a vehicle in flight, equation (43): the thrust pushes at the
