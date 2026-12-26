@@ -246,7 +246,6 @@ impl<T: RealField> LineTransient<T>
       pressure: Vec::new(),
       mass_flow: vec![mass_flow; segments + 1],
     };
-    transient.pressure = vec![T::zero(); segments + 1];
     let loss = transient.segment_loss(mass_flow, axial_acceleration)?;
     let pressure = (0..=segments)
       .map(|point| inlet_pressure - T::from_f64(point as f64) * loss)
@@ -616,7 +615,7 @@ mod tests
     let joints = PipeRestraint::ExpansionJoints;
     assert!(PipeWall::new(0.0_f64, 2.0e11, joints).is_err());
     assert!(PipeWall::new(
-      1.0e-3_f64, 2.0e11, PipeRestraint::Anchored { poisson_ratio: 0.6 })
+      1.0e-3_f64, 2.0e11, PipeRestraint::Anchored { poisson_ratio: 0.505 })
       .is_err());
     let liquid = LineLiquid::new(1140.0, 1.9e-4, 1.0e5).unwrap();
     assert!(LineTransient::steady(

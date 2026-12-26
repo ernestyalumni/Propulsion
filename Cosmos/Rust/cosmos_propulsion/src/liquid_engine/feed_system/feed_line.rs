@@ -372,6 +372,13 @@ mod tests
       / (core::f64::consts::PI * 1.0e-8);
     assert!(relative(
       pipe.pressure_loss(&water, mass_flow).unwrap(), poiseuille) < 1.0e-9);
+    // a rough wall, von Karman and Prandtl: 1 / sqrt(f) = -2 log10(k / 3.7 D)
+    let rough = FeedLine::new(0.25_f64, 40.0, 1.0e-3, 0.0, 0.0).unwrap();
+    let speed = 5.0;
+    let friction = rough.pressure_loss(&water, 1000.0 * rough.area() * speed)
+      .unwrap() / (40.0 / 0.25 * 0.5 * 1000.0 * speed * speed);
+    let karman = -2.0 * (1.0e-3_f64 / (3.7 * 0.25)).log10();
+    assert!((1.0 / friction.sqrt() - karman).abs() < 0.02);
   }
 
   #[test]
@@ -398,6 +405,9 @@ mod tests
     assert!(relative(boost.total_pressure, pad.total_pressure) < 1.0e-14);
 
     let running = at(&flow(10.0, 9.80665, 700.0));
+    let section = core::f64::consts::PI * 0.0625;
+    assert!(relative(
+      running.velocity * section * liquid.density(), 700.0) < 1.0e-14);
     let dynamic =
       0.5 * liquid.density() * running.velocity * running.velocity;
     assert!(relative(

@@ -537,6 +537,10 @@ mod tests
       let expected = 5.0e5 - 0.5e5 * (-1.0 / time_constant).exp();
       assert!((pressure - expected).abs() < 1.0e-2, "{pressure}");
     }
+    // two time constants are the longest step
+    let state = start(4.5e5);
+    assert!(expulsion(0.5).step(&state, 600.0, 0.0, 1.0).is_ok());
+    assert!(expulsion(0.5).step(&state, 600.0, 0.0, 1.01).is_err());
     let shut = expulsion(0.5).rates(&start(5.5e5), 10.0, 0.0).unwrap();
     assert_eq!(shut.pressurant_supplied, 0.0);
   }
