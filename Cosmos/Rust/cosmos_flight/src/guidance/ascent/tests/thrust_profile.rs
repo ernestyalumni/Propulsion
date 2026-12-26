@@ -79,6 +79,66 @@ fn the_integrals_match_quadrature_across_all_arcs()
   }
 }
 
+/// Eq. (7.4): moments of an arc short against the depletion time. The closed
+/// forms lose all their digits there; the leading terms are those of a constant
+/// acceleration, `a s, a s^2 / 2, a s^3 / 3`, times `1 + O(s / T1)`.
+#[test]
+fn a_short_burn_keeps_its_digits()
+{
+  let engines = engines();
+  let profile = ThrustProfile::new(&engines, 1.45e6, 1.0e9);
+  let depletion = profile.full_throttle_depletion_time;
+  let acceleration = profile.acceleration(0.0);
+  for x in [1.0e-3, 1.0e-6, 1.0e-9, 1.0e-12]
+  {
+    let s = x * depletion;
+    let found = profile.integrals(s);
+    // c = a T1, so l = a s (1 + x / 2), j = a s^2 (1 / 2 + x / 3) and
+    // p = a s^3 (1 / 3 + x / 4), and the next terms are of the order x^2.
+    let tolerance = x * x + 1.0e-14;
+    for (moment, expected) in [
+      (found.velocity_change, acceleration * s * (1.0 + x / 2.0)),
+      (found.first_moment, acceleration * s * s * (0.5 + x / 3.0)),
+      (found.second_moment, acceleration * s * s * s * (1.0 / 3.0 + x / 4.0)),
+      (found.spread(), acceleration * s * s * s * (1.0 + x / 2.0) / 12.0),
+    ]
+    {
+      assert_near(moment, expected, tolerance * expected, "moment");
+    }
+  }
+  // Both sides of the switch from the series to the closed form.
+  let [below, above] = [0.1 - 1.0e-12, 0.1 + 1.0e-12].map(
+    |x| profile.integrals(x * depletion).second_moment);
+  assert_near(below, above, 1.0e-10 * above, "switch");
+
+  // In single precision ten seconds of burn are still known to six digits.
+  let single = ThrustProfile::<f32>::new(
+    &EngineCapability::new(1.47e7, 12.0, 1.47e7 / 3560.0, 0.4, 1.0).unwrap(),
+    1.45e6, 1.0e9);
+  let (exact, found) = (profile.integrals(10.0), single.integrals(10.0));
+  assert_near(
+    found.spread() as f64, exact.spread(), 2.0e-6 * exact.spread(), "f32");
+}
+
+/// No burn leaves less than e^-5 of the mass, however much is asked for.
+#[test]
+fn a_burn_ends_before_the_mass_does()
+{
+  for profile in &profiles()
+  {
+    let longest = profile.longest_duration();
+    let least_mass = profile.mass * (-5.0_f64).exp();
+    for change in [5.0 * 3675.0, 1.0e6, 1.0e300]
+    {
+      let duration = profile.duration_for(change);
+      assert_eq!(duration, longest);
+      assert_near(
+        profile.mass_after(duration), least_mass, 1.0e-9 * least_mass, "mass");
+    }
+    assert!(profile.acceleration(longest).is_finite());
+  }
+}
+
 #[test]
 fn duration_and_velocity_change_are_inverse()
 {

@@ -45,6 +45,7 @@ name = "cosmos_flight"
 version = "0.1.0"
 dependencies = [
  "cosmos_aerodynamics",
+ "cosmos_astrodynamics",
  "cosmos_atmosphere",
  "cosmos_dynamics",
  "cosmos_numerical",

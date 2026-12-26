@@ -6,6 +6,15 @@ use cosmos_numerical::field::RealField;
 
 /// Full throttle, held acceleration, least throttle.
 pub const THRUST_ARCS: usize = 3;
+/// The largest velocity change, in exhaust velocities, for which a duration is
+/// given: a mass ratio of e^5 = 148, more than any stage has. It keeps a burn
+/// away from the instant at which no mass is left.
+pub const LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY: f64 = 5.0;
+/// Below this fraction of the depletion time the moments of the thrust come from
+/// a series, Eq. (7.4), because the closed forms lose their leading digits.
+pub const SERIES_BOUND: f64 = 0.1;
+/// Terms of that series. The first one left out is 0.1^16 of the first one.
+pub const SERIES_TERMS: usize = 16;
 
 /// The acceleration that thrust will give, as a function of time only.
 ///
@@ -176,9 +185,14 @@ impl<T: RealField> ThrustProfile<T>
       else
       {
         let depletion = self.depletion_time(arc);
-        let velocity = c * (depletion / (depletion - s)).natural_logarithm();
-        let first = depletion * velocity - c * s;
-        (velocity, first, depletion * first - half * c * s * s)
+        let x = s / depletion;
+        let third_order = logarithm_beyond_second_order(x);
+        let second_order = half * x * x + third_order;
+        (
+          c * (x + second_order),
+          c * depletion * second_order,
+          c * depletion * depletion * third_order,
+        )
       };
       let start = self.start[arc];
       total.velocity_change = total.velocity_change + velocity;
@@ -189,12 +203,22 @@ impl<T: RealField> ThrustProfile<T>
     total
   }
 
-  /// s, the duration of the burn that gives a velocity change in m/s.
+  /// s, the longest burn that is considered.
+  pub fn longest_duration(&self) -> T
+  {
+    self.duration_for(
+      T::from_f64(LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY)
+        * self.exhaust_velocity)
+  }
+
+  /// s, the duration of the burn that gives a velocity change in m/s. A change
+  /// above [`LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY`] counts as that one.
   pub fn duration_for(&self, velocity_change: T) -> T
   {
     let one = T::one();
     let c = self.exhaust_velocity;
-    let mut left = velocity_change;
+    let mut left = velocity_change
+      .minimum(T::from_f64(LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY) * c);
     let full = self.full_throttle_depletion_time;
     if self.start[1] > T::zero()
     {
@@ -222,4 +246,20 @@ impl<T: RealField> ThrustProfile<T>
     let change = self.integrals(duration).velocity_change;
     self.mass * (-change / self.exhaust_velocity).exponential()
   }
+}
+
+/// `-ln(1 - x) - x - x^2 / 2` for 0 <= x < 1, Eq. (7.4).
+fn logarithm_beyond_second_order<T: RealField>(x: T) -> T
+{
+  let one = T::one();
+  if x < T::from_f64(SERIES_BOUND)
+  {
+    let mut sum = T::zero();
+    for k in (0..SERIES_TERMS).rev()
+    {
+      sum = sum * x + one / T::from_f64((k + 3) as f64);
+    }
+    return sum * x * x * x;
+  }
+  -(one - x).natural_logarithm() - x - T::from_f64(0.5) * x * x
 }

@@ -11,3 +11,6 @@ cosmos_atmosphere = { path = "../cosmos_atmosphere" }
 cosmos_aerodynamics = { path = "../cosmos_aerodynamics" }
 cosmos_dynamics = { path = "../cosmos_dynamics" }
 cosmos_propulsion = { path = "../cosmos_propulsion" }
+
+[dev-dependencies]
+cosmos_astrodynamics = { path = "../cosmos_astrodynamics" }

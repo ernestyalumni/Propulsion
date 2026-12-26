@@ -45,13 +45,16 @@ pub use launch_azimuth::{
 pub use orbit_insertion::{
   orbit_insertion, predicted_cutoff, InsertionCommand, InsertionMemory,
   InsertionPhase, InsertionSettings, InsertionTarget, CUTOFF_NEWTON_STEPS,
-  LARGEST_VELOCITY_RATIO, LEAST_DOWNRANGE_SHARE, STEPS_PER_ARC,
+  LEAST_DOWNRANGE_SHARE, STEPS_PER_ARC,
 };
 pub use steering::{attitude_along, LinearTangent};
 pub use throttle_limits::{
   limited_throttle, smooth_minimum, LoadLimits, ThrottleCommand,
 };
-pub use thrust_profile::{ThrustIntegrals, ThrustProfile, THRUST_ARCS};
+pub use thrust_profile::{
+  ThrustIntegrals, ThrustProfile, LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY,
+  SERIES_BOUND, SERIES_TERMS, THRUST_ARCS,
+};
 
 /// A setting outside its domain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

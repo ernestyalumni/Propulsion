@@ -47,18 +47,6 @@ pub fn attitude_along<T: RealField>(
   }
 }
 
-/// The unit vector along `vector` and its time derivative in 1/s.
-pub(super) fn direction_and_rate<T: RealField>(
-  vector: &Vector3<T>,
-  vector_rate: &Vector3<T>) -> (Vector3<T>, Vector3<T>)
-{
-  let inverse = T::one() / norm(vector);
-  let direction = scale(vector, inverse);
-  let along = dot(vector_rate, &direction);
-  let rate = scale(&add_scaled(vector_rate, -along, &direction), inverse);
-  (direction, rate)
-}
-
 /// A direction of thrust along `vector + slope (t - reference_time)`, Eq. (8.2).
 ///
 /// The tangent of its angle above a fixed horizontal is a linear function of
@@ -78,29 +66,33 @@ pub struct LinearTangent<T: RealField>
 
 impl<T: RealField> LinearTangent<T>
 {
-  fn at(&self, time: T) -> Vector3<T>
-  {
-    add_scaled(&self.vector, time - self.reference_time, &self.slope)
-  }
-
   /// The unit vector along which to thrust at a time in s.
   pub fn direction(&self, time: T) -> Vector3<T>
   {
-    let vector = self.at(time);
-    scale(&vector, T::one() / norm(&vector))
+    self.referred_to(time).vector
   }
 
   /// The same with its time derivative in 1/s.
   pub fn direction_and_rate(&self, time: T) -> (Vector3<T>, Vector3<T>)
   {
-    direction_and_rate(&self.at(time), &self.slope)
+    let now = self.referred_to(time);
+    let along = dot(&now.slope, &now.vector);
+    (now.vector, add_scaled(&now.slope, -along, &now.vector))
   }
 
   /// The same directions, described from another reference time in s, Eq. (9.8).
+  /// At the instant at which `vector + slope (t - reference_time)` passes
+  /// through zero and has no direction, `vector` stands for it.
   pub fn referred_to(&self, time: T) -> Self
   {
-    let vector = self.at(time);
-    let inverse = T::one() / norm(&vector);
+    let vector =
+      add_scaled(&self.vector, time - self.reference_time, &self.slope);
+    let size = norm(&vector);
+    if !(size > T::zero())
+    {
+      return Self { vector: self.vector, slope: zero_vector(), reference_time: time };
+    }
+    let inverse = T::one() / size;
     Self
     {
       vector: scale(&vector, inverse),

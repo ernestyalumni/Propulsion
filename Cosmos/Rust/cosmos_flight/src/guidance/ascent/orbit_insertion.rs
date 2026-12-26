@@ -24,9 +24,6 @@ pub const STEPS_PER_ARC: usize = 16;
 /// gain of Eq. (9.7), that of a thrust 60 degrees above the horizontal. A bound
 /// on the step of an iteration; it does not change where the iteration ends.
 pub const LEAST_DOWNRANGE_SHARE: f64 = 0.25;
-/// The largest velocity to be gained over the speed in orbit. An ascent from
-/// rest needs about 1.3. Keeps the numbers finite while an iteration is far off.
-pub const LARGEST_VELOCITY_RATIO: f64 = 3.0;
 /// Newton steps for the cut-off time once the direction is frozen, Eq. (9.9).
 pub const CUTOFF_NEWTON_STEPS: usize = 2;
 
@@ -157,9 +154,10 @@ pub enum InsertionPhase
   Start,
   /// Direction and time of the cut-off are updated.
   Steering,
-  /// Only the time of the cut-off is updated.
+  /// Only the time of the cut-off is updated. If thrust is lost and the time to
+  /// go grows beyond the freeze time again, the next call steers again.
   Frozen,
-  /// The engines are off.
+  /// The engines are off, and stay off.
   Finished,
 }
 
@@ -205,7 +203,9 @@ pub struct InsertionCommand<T: RealField>
   pub direction_rate: Vector3<T>,
   pub throttle: T,
   pub engine_on: bool,
-  /// s, until the cut-off.
+  /// s, until the cut-off. The engines have to stop at that instant: at the next
+  /// call, up to one period later, the speed would be off by the acceleration
+  /// times the delay.
   pub time_to_go: T,
   /// kg, predicted at the cut-off. Below the mass without propellant, the orbit
   /// is out of reach.
@@ -294,7 +294,7 @@ fn miss<T: RealField>(
 /// changed thrust, for instance after the loss of an engine, enters through
 /// `engines` at the next call. In the last seconds only the time of the cut-off
 /// follows, from the orbital energy. The burn is over when the mission time
-/// reaches `cutoff_time` of the returned memory.
+/// reaches `cutoff_time` of the returned memory; the engines are not lit again.
 pub fn orbit_insertion<T: RealField>(
   target: &InsertionTarget<T>,
   settings: &InsertionSettings<T>,
@@ -309,34 +309,39 @@ pub fn orbit_insertion<T: RealField>(
   let profile = ThrustProfile::new(
     engines, navigation.mass, settings.largest_acceleration);
 
-  let mut phase = memory.phase;
+  let first = memory.phase == InsertionPhase::Start;
   let mut steering = memory.steering;
-  let mut duration = (memory.cutoff_time - now).maximum(zero);
   let mut iterations = settings.iterations;
-  if phase == InsertionPhase::Start
+  let mut duration = if first
   {
     let vertical = target.vertical(position);
     let gain = subtract(&target.velocity(&vertical), velocity);
-    duration = to_be_gained(target, &profile, &gain, &mut steering);
     steering.slope = zero_vector();
     steering.reference_time = now;
     iterations = settings.first_iterations;
+    to_be_gained(&profile, &gain, &mut steering)
   }
-  else if !(duration > zero)
+  else
   {
-    phase = InsertionPhase::Finished;
-  }
+    (memory.cutoff_time - now)
+      .maximum(zero)
+      .minimum(profile.longest_duration())
+  };
 
+  let over = memory.phase == InsertionPhase::Finished || !(duration > zero);
   let mut left = Miss
   {
     vertical: zero_vector(),
     position: zero_vector(),
     velocity: zero_vector(),
   };
-  if matches!(phase, InsertionPhase::Start | InsertionPhase::Steering)
-    && duration > settings.freeze_time
+  let phase = if over
   {
-    phase = InsertionPhase::Steering;
+    duration = zero;
+    InsertionPhase::Finished
+  }
+  else if duration > settings.freeze_time
+  {
     let mean_time = profile.integrals(duration).mean_time();
     steering = steering.referred_to(now + mean_time);
     for _ in 0..iterations
@@ -347,10 +352,10 @@ pub fn orbit_insertion<T: RealField>(
       duration = correct(
         target, settings, &profile, now, &left, duration, &mut steering);
     }
+    InsertionPhase::Steering
   }
-  else if phase != InsertionPhase::Finished
+  else
   {
-    phase = InsertionPhase::Frozen;
     for _ in 0..CUTOFF_NEWTON_STEPS
     {
       let (r, v) = predicted_cutoff(
@@ -361,23 +366,22 @@ pub fn orbit_insertion<T: RealField>(
         profile.acceleration(duration)
           * dot(&steering.direction(now + duration), &v));
       duration = (duration + change.minimum(settings.freeze_time))
-        .maximum(zero);
+        .maximum(zero)
+        .minimum(profile.longest_duration());
     }
-    if !(duration > zero)
+    if duration > zero
     {
-      phase = InsertionPhase::Finished;
+      InsertionPhase::Frozen
     }
-  }
-
-  let engine_on = phase != InsertionPhase::Finished;
-  let cutoff_time = if engine_on || memory.phase != InsertionPhase::Finished
-  {
-    now + duration
-  }
-  else
-  {
-    memory.cutoff_time
+    else
+    {
+      InsertionPhase::Finished
+    }
   };
+
+  let cutoff_time =
+    if over && !first { memory.cutoff_time } else { now + duration };
+  let engine_on = phase != InsertionPhase::Finished;
   let (direction, direction_rate) = if engine_on
   {
     steering.direction_and_rate(now)
@@ -405,9 +409,8 @@ pub fn orbit_insertion<T: RealField>(
 }
 
 /// Points `steering` along the velocity to be gained and returns the duration of
-/// the burn that gives its size, bounded by [`LARGEST_VELOCITY_RATIO`].
+/// the burn that gives its size, Eq. (9.5).
 fn to_be_gained<T: RealField>(
-  target: &InsertionTarget<T>,
   profile: &ThrustProfile<T>,
   gain: &Vector3<T>,
   steering: &mut LinearTangent<T>) -> T
@@ -417,8 +420,7 @@ fn to_be_gained<T: RealField>(
   {
     steering.vector = scale(gain, T::one() / size);
   }
-  let largest = T::from_f64(LARGEST_VELOCITY_RATIO) * target.speed;
-  profile.duration_for(size.minimum(largest))
+  profile.duration_for(size)
 }
 
 /// One correction of the steering, Eqs. (9.5) to (9.7). Returns the new duration
@@ -438,8 +440,9 @@ fn correct<T: RealField>(
       &steering.vector, profile.integrals(duration).velocity_change),
     -one,
     &left.velocity);
-  let duration = to_be_gained(target, profile, &gain, steering)
-    .maximum(settings.freeze_time);
+  let duration = to_be_gained(profile, &gain, steering)
+    .maximum(settings.freeze_time)
+    .minimum(profile.longest_duration());
 
   let integrals = profile.integrals(duration);
   let mean_time = integrals.mean_time();
