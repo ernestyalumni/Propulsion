@@ -976,7 +976,7 @@ other 30 and 67 were read one by one. They
 - decide a tie, `<` in place of `≤`;
 - or change the number of evaluations of Brent's method in rare cases. Without
   the reset of `d` in the last line of 5.4 the count differed in 4 of 8 million
-  random tables, and the root never by more than the tolerance.
+  random tables. The bound of 5.3 on the error does not depend on it.
 
 ### Golden vectors
 
