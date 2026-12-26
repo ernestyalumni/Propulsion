@@ -36,6 +36,7 @@ fn vehicle(engines: EngineCapability<f64>) -> PointMass
       let now = air.state_at_altitude(altitude);
       (now.density, now.pressure)
     }),
+    wind: [0.0; 3],
   }
 }
 
@@ -117,16 +118,12 @@ fn a_flight_from_the_pad_ends_in_the_orbit()
     let azimuth = through_pad.solutions[k];
     let (time, mut start) = first_stage(&pad, azimuth.relative_azimuth);
     start[6] = SHIP;
-    let (r, v) = (position(&start), velocity(&start));
-    println!("staging at {time:.1} s, {:.1} km, {:.0} m/s, {:.1} deg above the horizontal",
-      1.0e-3 * (norm(&r) - norm(&pad)), norm(&v),
-      90.0 - angle_between(&v, &r) / DEGREE);
+    let r = position(&start);
 
-    // The ground moves across the plane at `Omega r cos(latitude) cos(azimuth)`.
+    // The ground moves across the plane, section 3.
     let drift = dot(&r, &azimuth.orbit_normal);
     let across =
       dot(&surface_frame_velocity(&planet, &pad), &azimuth.orbit_normal);
-    println!("{:.1} km beside the plane, ground {across:.1} m/s across", 1.0e-3 * drift);
     assert!(drift / (across * time) > 0.85 && drift / (across * time) < 1.0);
 
     let mut left = Vec::new();
@@ -140,10 +137,7 @@ fn a_flight_from_the_pad_ends_in_the_orbit()
       let (r, v) = (position(&end), velocity(&end));
       let momentum = cross(&r, &v);
       let inclination = (momentum[2] / norm(&momentum)).acos();
-      println!("cut-off with {:.2} t, {:.2} m, {:.2e} m/s, {:.2e} deg",
-        1.0e-3 * end[6], norm(&r) - radius, norm(&v) - speed,
-        (inclination - INCLINATION) / DEGREE);
-      // The last period at the limit: a held throttle, falling mass, section 9.4.
+      // The last period at the limit, section 9.4.
       let gained = LARGEST_ACCELERATION.powi(2) / (2.0 * EXHAUST_VELOCITY);
       assert_near(norm(&r), radius, 5.0, "radius");
       assert_near(norm(&v), speed, gained, "speed");
@@ -152,7 +146,6 @@ fn a_flight_from_the_pad_ends_in_the_orbit()
       assert!(angle_between(&momentum, &normal) < 1.0e-6, "plane");
       left.push(end[6]);
     }
-    println!("{:.0} kg more", left[1] - left[0]);
     assert!(left[1] > left[0]);
   }
 }

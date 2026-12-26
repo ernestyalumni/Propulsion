@@ -158,8 +158,9 @@ fn duration_and_velocity_change_are_inverse()
   }
 }
 
-/// The acceleration does not jump where two arcs meet, the limit holds from full
-/// throttle down to the least one, and the arcs start at the masses of the note.
+/// The acceleration does not jump where two arcs meet, the limit holds from
+/// full throttle down to the least one, and the arcs start at the masses of the
+/// note.
 #[test]
 fn the_arcs_join_at_the_limit()
 {

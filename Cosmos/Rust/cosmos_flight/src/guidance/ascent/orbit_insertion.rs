@@ -198,14 +198,14 @@ pub struct InsertionCommand<T: RealField>
   pub attitude: AttitudeCommand<T>,
   /// Where the thrust axis points, a unit vector, inertial components.
   pub direction: Vector3<T>,
-  /// 1/s, its time derivative. Between two calls the direction may be carried on
-  /// with it.
+  /// 1/s, its time derivative. Between two calls the direction may be carried
+  /// on with it.
   pub direction_rate: Vector3<T>,
   pub throttle: T,
   pub engine_on: bool,
-  /// s, until the cut-off. The engines have to stop at that instant: at the next
-  /// call, up to one period later, the speed would be off by the acceleration
-  /// times the delay.
+  /// s, until the cut-off. The engines have to stop at that instant: at the
+  /// next call, up to one period later, the speed would be off by the
+  /// acceleration times the delay.
   pub time_to_go: T,
   /// kg, predicted at the cut-off. Below the mass without propellant, the orbit
   /// is out of reach.
@@ -288,13 +288,14 @@ fn miss<T: RealField>(
 /// The direction of thrust, the throttle and the cut-off of an insertion, once
 /// per guidance period.
 ///
-/// Uses the time, position, velocity, mass and ambient pressure of `navigation`.
-/// Each call predicts the end of the burn and corrects the steering direction,
-/// its slope and the time to go, starting from the solution of the last call. A
-/// changed thrust, for instance after the loss of an engine, enters through
-/// `engines` at the next call. In the last seconds only the time of the cut-off
-/// follows, from the orbital energy. The burn is over when the mission time
-/// reaches `cutoff_time` of the returned memory; the engines are not lit again.
+/// Uses the time, position, velocity, mass and ambient pressure of
+/// `navigation`. Each call predicts the end of the burn and corrects the
+/// steering direction, its slope and the time to go, starting from the solution
+/// of the last call. A changed thrust, for instance after the loss of an
+/// engine, enters through `engines` at the next call. In the last seconds only
+/// the time of the cut-off follows, from the orbital energy. The burn is over
+/// when the mission time reaches `cutoff_time` of the returned memory; the
+/// engines are not lit again.
 pub fn orbit_insertion<T: RealField>(
   target: &InsertionTarget<T>,
   settings: &InsertionSettings<T>,
@@ -408,8 +409,8 @@ pub fn orbit_insertion<T: RealField>(
   (command, InsertionMemory { phase, steering, cutoff_time })
 }
 
-/// Points `steering` along the velocity to be gained and returns the duration of
-/// the burn that gives its size, Eq. (9.5).
+/// Points `steering` along the velocity to be gained and returns the duration
+/// of the burn that gives its size, Eq. (9.5).
 fn to_be_gained<T: RealField>(
   profile: &ThrustProfile<T>,
   gain: &Vector3<T>,
@@ -423,8 +424,8 @@ fn to_be_gained<T: RealField>(
   profile.duration_for(size)
 }
 
-/// One correction of the steering, Eqs. (9.5) to (9.7). Returns the new duration
-/// in s.
+/// One correction of the steering, Eqs. (9.5) to (9.7). Returns the new
+/// duration in s.
 fn correct<T: RealField>(
   target: &InsertionTarget<T>,
   settings: &InsertionSettings<T>,

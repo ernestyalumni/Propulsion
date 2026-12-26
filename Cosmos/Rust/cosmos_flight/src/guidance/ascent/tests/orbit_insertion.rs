@@ -22,15 +22,14 @@ fn engines(count: f64) -> EngineCapability<f64>
     .unwrap()
 }
 
-/// The same with its thrust off by a fraction. The mass flow is off as much, so
-/// the exhaust velocity is right.
-fn off_by(engines: &EngineCapability<f64>, fraction: f64)
+/// The same with its thrust and its mass flow off by a fraction each.
+fn off_by(engines: &EngineCapability<f64>, thrust: f64, flow: f64)
   -> EngineCapability<f64>
 {
   EngineCapability
   {
-    vacuum_thrust: (1.0 + fraction) * engines.vacuum_thrust,
-    mass_flow: (1.0 + fraction) * engines.mass_flow,
+    vacuum_thrust: (1.0 + thrust) * engines.vacuum_thrust,
+    mass_flow: (1.0 + flow) * engines.mass_flow,
     ..*engines
   }
 }
@@ -82,6 +81,8 @@ struct Burn
   state: State,
   time: f64,
   period: f64,
+  /// Of the integration.
+  steps_per_second: f64,
 }
 
 impl Burn
@@ -96,6 +97,7 @@ impl Burn
       state,
       time: 150.0,
       period: 1.0,
+      steps_per_second: 10.0,
     }
   }
 
@@ -105,8 +107,8 @@ impl Burn
   fn fly(
     &mut self,
     engines_at: impl Fn(f64) -> (EngineCapability<f64>, EngineCapability<f64>),
-    mut watch: impl FnMut(&State, &InsertionCommand<f64>, &InsertionMemory<f64>))
-    -> f64
+    mut watch: impl FnMut(
+      &State, &InsertionCommand<f64>, &InsertionMemory<f64>)) -> f64
   {
     let start = self.time;
     let mut memory = InsertionMemory::start();
@@ -126,7 +128,8 @@ impl Burn
       let left = start + (call + 1) as f64 * self.period - self.time;
       let step = left.min(command.time_to_go);
       self.state = vehicle.advance(
-        &self.state, step, (step / 0.1).ceil() as usize, command.throttle,
+        &self.state, step, (step * self.steps_per_second).ceil() as usize,
+        command.throttle,
         &command.direction, &command.direction_rate);
       self.time += step;
     }
@@ -231,9 +234,9 @@ fn the_first_solution_meets_every_condition()
   }
 }
 
-/// From 50 km below the orbit, 79 s before the cut-off, the thrust would have to
-/// turn faster than it may. The velocity is still met; the height gives way, and
-/// the miss says by how much.
+/// From 50 km below the orbit, 79 s before the cut-off, the thrust would have
+/// to turn faster than it may. The velocity is still met; the height gives way,
+/// and the miss says by how much.
 #[test]
 fn a_bound_on_the_turning_rate_costs_height_and_not_velocity()
 {
@@ -274,7 +277,6 @@ fn a_perfect_model_reaches_the_orbit()
     let mut burn = Burn::new(Planet::earth(), start);
     burn.fly(|_| (engines(6.0), engines(6.0)), |_, _, _| {});
     let [radius, speed, angle, plane] = burn.errors();
-    println!("{radius:.3e} m {speed:.3e} m/s {angle:.3e} rad {plane:.3e} rad");
     assert!(radius.abs() < 0.1 && speed.abs() < 1.0e-3);
     assert!(angle.abs() < 1.0e-6 && plane < 1.0e-7);
     let orbit = burn.orbit();
@@ -284,11 +286,55 @@ fn a_perfect_model_reaches_the_orbit()
   }
 }
 
+/// The domain that section 9.3 of the note claims, by random starts: altitude,
+/// speed, angle, thrust over weight, exhaust velocity, plane error,
+/// acceleration limit and height of the orbit all vary.
+#[test]
+fn any_state_after_staging_leads_to_the_orbit()
+{
+  let planet = Planet::<f64>::earth();
+  // Knuth's MMIX constants, as in the tests of `cosmos_numerical`.
+  let mut number = 11_u64;
+  let mut between = |low: f64, high: f64|
+  {
+    number = number
+      .wrapping_mul(6364136223846793005)
+      .wrapping_add(1442695040888963407);
+    low + (high - low) * ((number >> 11) as f64 / (1_u64 << 53) as f64)
+  };
+  for trial in 0..40
+  {
+    let mut start = after_staging(
+      between(55.0, 110.0), between(1500.0, 3200.0), between(5.0, 45.0), 1.0e3);
+    // Up to 60 m/s across the plane.
+    let across = between(-60.0, 60.0);
+    for i in 0..3
+    {
+      start[3 + i] += across * plane_normal()[i];
+    }
+    let thrust = between(0.8, 1.6) * 1.0e6 * 9.81;
+    let engines = EngineCapability::new(
+      thrust, 0.0, thrust / between(3300.0, 3700.0), 0.2, 1.0).unwrap();
+    let mut burn = Burn::new(planet, start);
+    burn.settings.largest_acceleration = between(25.0, 60.0);
+    let radius = planet.equatorial_radius + between(1.8e5, 3.0e5);
+    burn.target =
+      InsertionTarget::at_apsis(&planet, radius, radius, &plane_normal())
+        .unwrap();
+    burn.steps_per_second = 2.0;
+    burn.fly(|_| (engines, engines), |_, _, _| {});
+    let [radius, speed, angle, plane] = burn.errors();
+    assert!(radius.abs() < 20.0 && speed.abs() < 0.5
+      && angle.abs() < 0.01 * DEGREE && plane < 1.0e-4 * DEGREE,
+      "{trial}: {radius} m, {speed} m/s, {angle} rad, {plane} rad");
+  }
+}
+
 /// Propellant against the least possible. The optimum is a solution of
 /// Pontryagin's conditions with central gravity by shooting, SciPy 1.18.1
-/// (`solve_ivp` DOP853 at 1e-11 inside `fsolve`), for a radius of 6578137 m, the
-/// circular speed there, c = 3560 m/s (3700 in the last case), and a free place
-/// along the orbit. Mass flows at a constant rate, so time stands for
+/// (`solve_ivp` DOP853 at 1e-11 inside `fsolve`), for a radius of 6578137 m,
+/// the circular speed there, c = 3560 m/s (3700 in the last case), and a free
+/// place along the orbit. Mass flows at a constant rate, so time stands for
 /// propellant.
 #[test]
 fn the_propellant_is_close_to_the_least_possible()
@@ -306,20 +352,21 @@ fn the_propellant_is_close_to_the_least_possible()
   {
     let mut burn = Burn::new(planet, start);
     let time = burn.fly(|_| (engines, engines), |_, _, _| {});
-    println!("burn {time:.4} s, optimum {optimum} s");
     assert!(burn.errors()[0].abs() < 0.1);
     assert!(time > optimum - 1.0e-3, "nothing beats the optimum: {time}");
     assert!(time < optimum + 0.02, "{time} against {optimum}");
   }
 }
 
-/// Thrust and mass flow 3 percent off, guidance does not know. The speed is off
-/// by at most the error of the acceleration times the time since the last call;
-/// the radius by what the frozen seconds make of it.
+/// The thrust 3 percent off, with the mass flow or without it, and guidance
+/// does not know. The speed is off by at most the error of the acceleration
+/// times the time since the last call; the radius by what the frozen seconds
+/// make of it.
 #[test]
 fn an_orbit_with_the_thrust_three_percent_off()
 {
-  for fraction in [0.03, -0.03]
+  for (fraction, flow) in
+    [(0.03, 0.03), (0.03, 0.0), (-0.03, -0.03), (-0.03, 0.0)]
   {
     for period in [1.0, 0.2]
     {
@@ -328,32 +375,38 @@ fn an_orbit_with_the_thrust_three_percent_off()
       burn.period = period;
       let mut last = 0.0;
       burn.fly(
-        |_| (off_by(&engines(6.0), fraction), engines(6.0)),
+        |_| (off_by(&engines(6.0), fraction, flow), engines(6.0)),
         |state, command, _| if command.engine_on
         {
           last = 1.47e7 / state[6] * command.time_to_go.min(period);
         });
       let [radius, speed, angle, plane] = burn.errors();
-      let orbit = burn.orbit();
-      println!("thrust {fraction}, period {period}: {radius:.2} m, {speed:.3} m/s, {:.5} deg, {:.2e} deg, a {:.0} m, e {:.2e}",
-        angle / DEGREE, plane / DEGREE, orbit.semimajor_axis - 6_578_137.0,
-        orbit.eccentricity);
-      // Eq. of section 9.4, with 5 percent for the second order.
+      // Section 9.4, with 5 percent for the second order.
       assert!(speed.abs() <= 1.05 * 0.03 * last + 0.01, "{speed} {last}");
       assert!(speed * fraction > 0.0, "more thrust, more speed");
       assert!(radius.abs() < 15.0);
       assert!(angle.abs() < 0.01 * DEGREE && plane < 1.0e-4 * DEGREE);
+      // What the two errors make of the orbit, by the vis-viva equation, for a
+      // circle: da = 2 dr + 2 a dv / v.
+      let orbit = burn.orbit();
+      let wanted = burn.target.radius;
+      assert_near(
+        orbit.semimajor_axis - wanted,
+        2.0 * radius + 2.0 * wanted * speed / burn.target.speed, 1.0,
+        "semi-major axis");
+      assert!(orbit.eccentricity < 5.0e-4);
     }
   }
 }
 
-/// Engines fail, early, halfway and in the last seconds. Guidance learns of it at
-/// the next call. In the last ten seconds the direction is frozen: with 5 s to
-/// go, the burn becomes 1 s longer, in which gravity less the centrifugal
+/// Engines fail, early, halfway and in the last seconds. Guidance learns of it
+/// at the next call. In the last ten seconds the direction is frozen: with 5 s
+/// to go, the burn becomes 1 s longer, in which gravity less the centrifugal
 /// acceleration, 0.7 m/s^2, goes on pulling.
 #[test]
 fn an_orbit_with_engines_lost()
 {
+  let mut masses = Vec::new();
   for (failure, engines_left, metres, degrees) in [
     (0.0, 5.0, 0.01, 1.0e-5), (60.0, 5.0, 0.01, 1.0e-5),
     (150.0, 5.0, 0.01, 1.0e-5), (270.0, 5.0, 0.01, 1.0e-5),
@@ -370,11 +423,9 @@ fn an_orbit_with_engines_lost()
       (left, left)
     };
     let mut phases = Vec::new();
-    let time = burn.fly(now, |_, _, memory|
+    burn.fly(now, |_, _, memory|
       if phases.last() != Some(&memory.phase) { phases.push(memory.phase) });
     let [radius, speed, angle, plane] = burn.errors();
-    println!("{engines_left} after {failure} s: burn {time:.2} s, {radius:.3} m, {speed:.2e} m/s, {:.2e} deg, left {:.1} t",
-      angle / DEGREE, 1.0e-3 * burn.state[6]);
     use InsertionPhase::{Finished, Frozen, Steering};
     if engines_left == 2.0
     {
@@ -391,7 +442,11 @@ fn an_orbit_with_engines_lost()
       / (burn.target.radius * burn.target.radius);
     assert_near(
       speed, -gravity * radius / burn.target.speed, 1.0e-4, "energy");
+    // Gravity takes more from a longer burn: 7 t for a loss at the start.
+    masses.push(burn.state[6]);
   }
+  assert!(masses[..4].windows(2).all(|pair| pair[0] < pair[1]));
+  assert_near(masses[4] - masses[0], 7.4e3, 5.0e2, "propellant");
 }
 
 /// With a limit of 30 m/s^2 the burn passes through all three arcs of the
@@ -421,8 +476,6 @@ fn an_orbit_with_a_limit_on_the_acceleration()
     throttles.push(command.throttle);
   });
   let [radius, speed, angle, _] = burn.errors();
-  println!("limit: {radius:.3} m, {speed:.2e} m/s, {:.2e} deg, mass {:.1} t, largest {at_calls} {between}",
-    angle / DEGREE, 1.0e-3 * burn.state[6]);
   assert!(at_calls <= 30.0 * (1.0 + 1.0e-12));
   assert!(between <= 30.0 / (1.0 - 30.0 / 3560.0) * (1.0 + 1.0e-12));
   assert!(between > 30.2);
@@ -447,7 +500,6 @@ fn an_orbit_from_beside_its_plane()
   let mut burn = Burn::new(Planet::earth(), start);
   burn.fly(|_| (engines(6.0), engines(6.0)), |_, _, _| {});
   let [radius, speed, angle, plane] = burn.errors();
-  println!("{radius:.3e} {speed:.3e} {angle:.3e} {plane:.3e}");
   assert!(radius.abs() < 0.1 && speed.abs() < 1.0e-3);
   assert!(angle.abs() < 1.0e-6 && plane < 1.0e-7);
 }
@@ -485,7 +537,8 @@ fn the_thrust_does_not_swing_before_the_cutoff()
   let fly = |freeze: f64|
   {
     let planet = Planet::<f64>::earth();
-    let vehicle = PointMass::in_vacuum(planet, off_by(&engines(6.0), -0.03));
+    let vehicle =
+      PointMass::in_vacuum(planet, off_by(&engines(6.0), -0.03, -0.03));
     let target = circular_target(&planet);
     let settings = InsertionSettings { freeze_time: freeze, ..settings() };
     let mut state = after_staging(65.0, 1800.0, 28.0, 1450.0);
@@ -519,16 +572,14 @@ fn the_thrust_does_not_swing_before_the_cutoff()
     panic!("the burn does not end");
   };
   let (rate, radius) = fly(10.0);
-  println!("freeze 10 s: {:.3} deg/s, {radius:.1} m", rate / DEGREE);
   assert!(rate < 0.5 * DEGREE);
   assert!(radius.abs() < 40.0);
   let (wild, _) = fly(1.0);
-  println!("freeze 1 s: {:.3} deg/s", wild / DEGREE);
   assert!(wild > 1.5 * DEGREE, "{}", wild / DEGREE);
 }
 
-/// Turning the inertial frame turns the result, for any rotation when gravity is
-/// central, and for a rotation about the spin axis with J2.
+/// Turning the inertial frame turns the result, for any rotation when gravity
+/// is central, and for a rotation about the spin axis with J2.
 #[test]
 fn a_turned_inertial_frame_turns_the_result()
 {
@@ -583,8 +634,9 @@ fn the_end_is_the_end()
   burn.fly(|_| (engines(6.0), engines(6.0)), |_, _, memory| end = *memory);
   assert_eq!(end.phase, InsertionPhase::Finished);
   let (last, _) = call(burn.time, &burn.state, &end);
-  let slower: State = std::array::from_fn(
-    |i| if (3..6).contains(&i) { 0.999 * burn.state[i] } else { burn.state[i] });
+  let slower = state(
+    &position(&burn.state), &scale(&velocity(&burn.state), 0.999),
+    burn.state[6]);
   let (command, memory) = call(burn.time + 60.0, &slower, &end);
   assert!(!command.engine_on);
   assert_eq!(command.time_to_go, 0.0);
@@ -592,9 +644,9 @@ fn the_end_is_the_end()
   assert_eq!(command.direction_rate, zero_vector());
   assert_eq!(memory, end);
 
-  // At the height of the orbit, 100 m/s too slow or 1 m/s too fast: thrust along
-  // the velocity that is missing, whatever way it points. The mass falls by one
-  // percent in the two seconds that 100 m/s take.
+  // At the height of the orbit, 100 m/s too slow or 1 m/s too fast: thrust
+  // along the velocity that is missing, whatever way it points. The mass falls
+  // by one percent in the two seconds that 100 m/s take.
   let up = [1.0, 0.0, 0.0];
   let downrange = cross(&plane_normal(), &up);
   let r = scale(&up, target.radius);
@@ -671,7 +723,6 @@ fn the_prediction_agrees_with_a_fine_integration()
     }
     let error = norm(&subtract(&r, &[fine[0], fine[1], fine[2]]));
     let velocity_error = norm(&subtract(&v, &[fine[3], fine[4], fine[5]]));
-    println!("{duration} s: {error:.3e} m, {velocity_error:.3e} m/s");
     assert!(error < metres && velocity_error < speed);
   }
 }

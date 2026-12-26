@@ -30,12 +30,12 @@ pub const ARRIVAL_TOLERANCE_IN_EPSILONS: f64 = 8.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PitchProgram<T: RealField>
 {
-  /// Tilt the thrust to `kick_angle` in rad from the vertical, hold it until the
-  /// velocity has turned there too, then thrust along the velocity relative to
-  /// the air.
+  /// Tilt the thrust to `kick_angle` in rad from the vertical, hold it until
+  /// the velocity has turned there too, then thrust along the velocity relative
+  /// to the air.
   GravityTurn { kick_angle: T },
-  /// The angle of the thrust from the vertical in rad against the speed relative
-  /// to the air in m/s.
+  /// The angle of the thrust from the vertical in rad against the speed
+  /// relative to the air in m/s.
   Table(FixedTable<T, PITCH_TABLE_CAPACITY>),
 }
 
@@ -56,8 +56,8 @@ pub struct AscentProgram<T: RealField>
 
 impl<T: RealField> AscentProgram<T>
 {
-  /// A kick angle lies between 0 and a right angle, both excluded; the angles of
-  /// a table lie between 0 and pi.
+  /// A kick angle lies between 0 and a right angle, both excluded; the angles
+  /// of a table lie between 0 and pi.
   pub fn new(
     downrange_azimuth: T,
     pitch_over_speed: T,
@@ -144,8 +144,8 @@ pub struct AscentCommand<T: RealField>
   pub attitude: AttitudeCommand<T>,
   /// Where the thrust axis points, a unit vector, inertial components.
   pub direction: Vector3<T>,
-  /// 1/s, its time derivative. Between two calls the direction may be carried on
-  /// with it.
+  /// 1/s, its time derivative. Between two calls the direction may be carried
+  /// on with it.
   pub direction_rate: Vector3<T>,
   pub throttle: ThrottleCommand<T>,
 }
@@ -154,8 +154,8 @@ pub struct AscentCommand<T: RealField>
 ///
 /// Uses the time, position, air-relative velocity, mass and pressures of
 /// `navigation`. In the vertical rise the command is the local vertical, in the
-/// pitch-over a fixed angle from it in the launch plane, in the gravity turn the
-/// direction of the velocity relative to the air, so that the vehicle flies
+/// pitch-over a fixed angle from it in the launch plane, in the gravity turn
+/// the direction of the velocity relative to the air, so that the vehicle flies
 /// without an angle of attack while gravity turns its path, Wie Eqs. (4.21).
 /// The command follows these no faster than the program allows, Eq. (5.10).
 /// Without air-relative velocity the last direction stands.

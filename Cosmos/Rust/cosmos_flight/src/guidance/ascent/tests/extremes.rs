@@ -77,8 +77,8 @@ impl Dice
       self.between(0.01, 1.0), T::one()).unwrap()
   }
 
-  /// From deep inside the planet to far away, with a thrust that gives from 0.01
-  /// to 1000 m/s^2, often at rest on the ground or in vacuum.
+  /// From deep inside the planet to far away, with a thrust that gives from
+  /// 0.01 to 1000 m/s^2, often at rest on the ground or in vacuum.
   fn navigation<T: RealField>(
     &mut self,
     time: f64,

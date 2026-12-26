@@ -27,8 +27,8 @@ fn horizon(r: &Vector3<f64>) -> (Vector3<f64>, Vector3<f64>)
 }
 
 /// The properties that define the answer, Eqs. (3.1) to (3.5): the plane holds
-/// the site, has the inclination, and ground velocity plus added velocity is the
-/// velocity in orbit.
+/// the site, has the inclination, and ground velocity plus added velocity is
+/// the velocity in orbit.
 #[test]
 fn the_orbit_holds_the_site_and_has_the_inclination()
 {

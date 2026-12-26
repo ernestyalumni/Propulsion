@@ -14,7 +14,9 @@ mod steering;
 mod throttle_limits;
 mod thrust_profile;
 
-use cosmos_atmosphere::planet::{position_from_geodetic, GeodeticPosition, Planet};
+use cosmos_atmosphere::planet::{
+  position_from_geodetic, GeodeticPosition, Planet,
+};
 use cosmos_numerical::linear_algebra::fixed_size::{
   matrix_vector_product, norm, subtract, Matrix3, Vector3,
 };

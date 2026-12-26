@@ -70,7 +70,8 @@ fn the_angular_velocity_is_that_of_the_attitude()
     let twice = hamilton_product(&conjugate(&attitude(t)), &derivative);
     let omega = [2.0 * twice[1], 2.0 * twice[2], 2.0 * twice[3]];
     largest_roll = omega[0].abs().max(largest_roll);
-    assert_vector(&command.angular_velocity, &omega, 1.0e-8, "angular velocity");
+    assert_vector(
+      &command.angular_velocity, &omega, 1.0e-8, "angular velocity");
   }
   assert!(largest_roll > 0.05, "a direction out of the plane needs roll");
 }

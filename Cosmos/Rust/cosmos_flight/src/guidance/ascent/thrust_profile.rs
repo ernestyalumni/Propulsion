@@ -10,8 +10,9 @@ pub const THRUST_ARCS: usize = 3;
 /// given: a mass ratio of e^5 = 148, more than any stage has. It keeps a burn
 /// away from the instant at which no mass is left.
 pub const LARGEST_VELOCITY_OVER_EXHAUST_VELOCITY: f64 = 5.0;
-/// Below this fraction of the depletion time the moments of the thrust come from
-/// a series, Eq. (7.4), because the closed forms lose their leading digits.
+/// Below this fraction of the depletion time the moments of the thrust come
+/// from a series, Eq. (7.4), because the closed forms lose their leading
+/// digits.
 pub const SERIES_BOUND: f64 = 0.1;
 /// Terms of that series. The first one left out is 0.1^16 of the first one.
 pub const SERIES_TERMS: usize = 16;

@@ -77,8 +77,8 @@ fn the_throttle_falls_to_its_least_value_at_the_largest_pressure()
   assert_near(slope(3.25e4), -0.6 * 1.5 / 5.0e3, 1.0e-10, "largest slope");
 }
 
-/// Eq. (6.4): once the acceleration rules, thrust over mass is the limit, in air
-/// as in vacuum, and never more.
+/// Eq. (6.4): once the acceleration rules, thrust over mass is the limit, in
+/// air as in vacuum, and never more.
 #[test]
 fn thrust_over_mass_stays_at_its_limit()
 {

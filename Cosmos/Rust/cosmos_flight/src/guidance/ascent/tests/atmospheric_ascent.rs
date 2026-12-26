@@ -99,8 +99,8 @@ fn a_vertical_flight_matches_its_closed_form()
   assert_eq!(climb.state[4], 0.0);
 }
 
-/// Eqs. (5.6) to (5.8): speed, time, height and distance of a turn with constant
-/// thrust over weight, all as functions of `z = tan(psi / 2)`.
+/// Eqs. (5.6) to (5.8): speed, time, height and distance of a turn with
+/// constant thrust over weight, all as functions of `z = tan(psi / 2)`.
 #[test]
 fn a_gravity_turn_matches_its_closed_form()
 {
@@ -172,19 +172,22 @@ fn a_gravity_turn_matches_its_closed_form()
 }
 
 /// Eq. (5.9): with the thrust tilted at once, the velocity lines up with it
-/// after v0 / g, whatever the thrust and the angle. Drag makes it earlier.
+/// after v0 / g, whatever the thrust and the angle. Drag makes it earlier, a
+/// wind that blows downrange later by w / (g tan(kick)).
 #[test]
 fn the_velocity_meets_the_tilted_thrust_after_v0_over_g()
 {
   let planet = flat_planet();
   let r = [planet.equatorial_radius, 0.0, 0.0];
+  let (_, downrange) = launch_plane(&planet, &r);
   let period = 0.01;
-  let turning_time = |ratio: f64, kick: f64, density: f64|
+  let turning_time = |ratio: f64, kick: f64, density: f64, wind: f64|
   {
     let mut vehicle =
       PointMass::in_vacuum(planet, constant_thrust_over_weight(ratio));
     vehicle.drag_area = 0.3;
     vehicle.air = Box::new(move |_| (density, 0.0));
+    vehicle.wind = scale(&downrange, wind);
     let mut climb = Climb
     {
       vehicle: &vehicle,
@@ -202,9 +205,13 @@ fn the_velocity_meets_the_tilted_thrust_after_v0_over_g()
   {
     for kick in [0.5 * DEGREE, 4.0 * DEGREE, 30.0 * DEGREE]
     {
-      let time = turning_time(ratio, kick, 0.0);
+      let time = turning_time(ratio, kick, 0.0, 0.0);
       assert_near(time, 80.0 / GRAVITY, 1.01 * period, "time to line up");
-      assert!(turning_time(ratio, kick, 1.2) < time - 5.0 * period);
+      assert!(turning_time(ratio, kick, 1.2, 0.0) < time - 5.0 * period);
+      let later = 0.4 / (GRAVITY * kick.tan());
+      assert_near(
+        turning_time(ratio, kick, 0.0, 0.4), 80.0 / GRAVITY + later,
+        1.01 * period, "in a wind");
     }
   }
 }
@@ -239,11 +246,13 @@ fn booster() -> PointMass
       let now = air.state_at_altitude(altitude);
       (now.density, now.pressure)
     }),
+    wind: [0.0; 3],
   }
 }
 
 /// What section 5.4 and 6 promise, along the whole ascent: the phases in order,
-/// a bounded turning rate, no angle of attack in the turn, and both limits held.
+/// a bounded turning rate, no angle of attack in the turn, and both limits
+/// held.
 #[test]
 fn the_ascent_keeps_its_limits_from_the_pad_to_burnout()
 {
@@ -286,15 +295,16 @@ fn the_ascent_keeps_its_limits_from_the_pad_to_burnout()
     "{largest_pressure}");
   assert!(largest_acceleration <= 30.0 * (1.0 + 1.0e-12));
   assert!(largest_acceleration > 29.9, "{largest_acceleration}");
-  assert!(least_throttle < 0.8, "the pressure limiter worked: {least_throttle}");
+  assert!(least_throttle < 0.8, "the pressure ruled: {least_throttle}");
   // Where the turn starts, the thrust is the kick angle away from the vertical
   // and the velocity has just passed it.
   assert!(largest_angle < 0.01 * DEGREE, "{}", largest_angle / DEGREE);
 }
 
-/// Eq. (5.3) against the change of the command from call to call, in a turn over
-/// the rotating Earth. With the two `Omega x v` of the Coriolis acceleration the
-/// rate would be off by `|Omega x direction|`, 1000 times the tolerance.
+/// Eq. (5.3) against the change of the command from call to call, in a turn
+/// over the rotating Earth. With the two `Omega x v` of the Coriolis
+/// acceleration the rate would be off by `|Omega x direction|`, 1000 times the
+/// tolerance.
 #[test]
 fn the_rate_of_the_command_is_the_derivative_of_its_direction()
 {
@@ -332,8 +342,8 @@ fn the_rate_of_the_command_is_the_derivative_of_its_direction()
 
 /// A turn of 110 s with drag, J2, rotation and falling mass against SciPy
 /// 1.18.1, `solve_ivp` with DOP853 at a relative tolerance of 1e-12, with the
-/// thrust along the air-relative velocity at every instant, an altitude from its
-/// own root search and the density `1.225 exp(-h / 7200 m)`, pressure
+/// thrust along the air-relative velocity at every instant, an altitude from
+/// its own root search and the density `1.225 exp(-h / 7200 m)`, pressure
 /// `101325 exp(-h / 7200 m)`. Start: 26 N, 0.3 rad E, 1000 m, 100 m/s at 3
 /// degrees from the vertical toward azimuth 100 degrees, 4.6e6 kg.
 #[test]
@@ -350,6 +360,7 @@ fn a_gravity_turn_matches_an_independent_integration()
       let thinner = (-altitude / 7200.0).exp();
       (1.225 * thinner, 101_325.0 * thinner)
     }),
+    wind: [0.0; 3],
   };
   let mut geodetic = geodetic_position(&planet, &site(&planet, 26.0, 0.0));
   geodetic.longitude = 0.3;
@@ -382,8 +393,8 @@ fn a_gravity_turn_matches_an_independent_integration()
       &velocity(&climb.state), &[1274.506850, 1891.431210, 657.767961]);
     (norm(&position_error), norm(&velocity_error))
   };
-  // Over 90 km of climb. The direction is carried on linearly between two calls,
-  // so the error falls with the square of the period.
+  // Over 90 km of climb. The direction is carried on linearly between two
+  // calls, so the error falls with the square of the period.
   let (coarse, half) = (errors(0.1), errors(0.05));
   assert_near(coarse.0 / half.0, 4.0, 0.1, "second order in the period");
   let fine = errors(0.0125);
@@ -500,8 +511,8 @@ fn a_vertical_velocity_stays_vertical()
   }
 }
 
-/// When the velocity turns away at once, the command follows at its rate, by the
-/// short way, and says so in the angular velocity.
+/// When the velocity turns away at once, the command follows at its rate, by
+/// the short way, and says so in the angular velocity.
 #[test]
 fn a_jump_of_the_velocity_is_followed_at_the_largest_rate()
 {

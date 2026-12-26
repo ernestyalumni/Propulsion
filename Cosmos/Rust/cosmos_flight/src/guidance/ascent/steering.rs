@@ -9,9 +9,9 @@ use cosmos_numerical::linear_algebra::fixed_size::{
   Vector3,
 };
 
-/// The attitude with the nose along `direction` and the plane of symmetry in the
-/// plane of flight, Eq. (4.1): the heat shield faces downrange on the pad and
-/// the ground in horizontal flight.
+/// The attitude with the nose along `direction` and the plane of symmetry in
+/// the plane of flight, Eq. (4.1): the heat shield faces downrange on the pad
+/// and the ground in horizontal flight.
 ///
 /// `direction` is a unit vector, `direction_rate` its time derivative in 1/s,
 /// both in inertial components. `plane_normal` is the unit vector up x
@@ -47,7 +47,8 @@ pub fn attitude_along<T: RealField>(
   }
 }
 
-/// A direction of thrust along `vector + slope (t - reference_time)`, Eq. (8.2).
+/// A direction of thrust along `vector + slope (t - reference_time)`, Eq.
+/// (8.2).
 ///
 /// The tangent of its angle above a fixed horizontal is a linear function of
 /// time when the slope has no component along that horizontal. That is the best
@@ -80,9 +81,9 @@ impl<T: RealField> LinearTangent<T>
     (now.vector, add_scaled(&now.slope, -along, &now.vector))
   }
 
-  /// The same directions, described from another reference time in s, Eq. (9.8).
-  /// At the instant at which `vector + slope (t - reference_time)` passes
-  /// through zero and has no direction, `vector` stands for it.
+  /// The same directions, described from another reference time in s, Eq.
+  /// (9.8). At the instant at which `vector + slope (t - reference_time)`
+  /// passes through zero and has no direction, `vector` stands for it.
   pub fn referred_to(&self, time: T) -> Self
   {
     let vector =
@@ -90,7 +91,7 @@ impl<T: RealField> LinearTangent<T>
     let size = norm(&vector);
     if !(size > T::zero())
     {
-      return Self { vector: self.vector, slope: zero_vector(), reference_time: time };
+      return Self { reference_time: time, slope: zero_vector(), ..*self };
     }
     let inverse = T::one() / size;
     Self

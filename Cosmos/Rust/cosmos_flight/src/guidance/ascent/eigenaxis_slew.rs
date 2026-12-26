@@ -22,8 +22,8 @@ pub struct EigenaxisSlew<T: RealField>
   /// Body to inertial, at the start and at the end.
   pub from: Quaternion<T>,
   pub to: Quaternion<T>,
-  /// The axis of the turn, a unit vector with the same components in the body at
-  /// the start, during the turn and at the end.
+  /// The axis of the turn, a unit vector with the same components in the body
+  /// at the start, during the turn and at the end.
   pub axis: Vector3<T>,
   /// rad, not negative.
   pub angle: T,
@@ -56,8 +56,8 @@ impl<T: RealField> EigenaxisSlew<T>
 
   /// The way round that turns about an axis with a component along `body_axis`,
   /// even if it is the long one: for a flip near half a turn that must go in a
-  /// given direction. A turn about an axis perpendicular to `body_axis` goes the
-  /// short way.
+  /// given direction. A turn about an axis perpendicular to `body_axis` goes
+  /// the short way.
   pub fn about(
     start_time: T,
     from: &Quaternion<T>,
@@ -149,8 +149,9 @@ impl<T: RealField> EigenaxisSlew<T>
     })
   }
 
-  /// The attitude, angular velocity and angular acceleration to follow at a time
-  /// in s. Before the start and after the end it holds the attitudes there.
+  /// The attitude, angular velocity and angular acceleration to follow at a
+  /// time in s. Before the start and after the end it holds the attitudes
+  /// there.
   pub fn command(&self, time: T) -> AttitudeCommand<T>
   {
     let elapsed = time - self.start_time;

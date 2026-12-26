@@ -15,7 +15,8 @@ pub struct LoadLimits<T: RealField>
   /// pressure. Eq. (6.3) gives the speed of the loop, which the lag of the
   /// engines bounds.
   pub dynamic_pressure_fade: T,
-  /// m/s^2, of thrust over mass. The structure feels a little less, by the drag.
+  /// m/s^2, of thrust over mass. The structure feels a little less, by the
+  /// drag.
   pub largest_acceleration: T,
   /// The width in throttle over which one limit takes over from the other,
   /// Eq. (6.5).
@@ -71,8 +72,8 @@ pub fn smooth_minimum<T: RealField>(a: T, b: T, width: T) -> T
   a.minimum(b) - overlap * overlap / (T::from_f64(4.0) * width)
 }
 
-/// The greatest throttle that respects both limits, Eqs. (6.1), (6.4) and (6.6).
-/// `mass` in kg, `ambient_pressure` and `dynamic_pressure` in Pa.
+/// The greatest throttle that respects both limits, Eqs. (6.1), (6.4) and
+/// (6.6). `mass` in kg, `ambient_pressure` and `dynamic_pressure` in Pa.
 pub fn limited_throttle<T: RealField>(
   limits: &LoadLimits<T>,
   engines: &EngineCapability<T>,

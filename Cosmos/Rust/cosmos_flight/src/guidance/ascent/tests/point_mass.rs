@@ -42,6 +42,8 @@ pub struct PointMass
   /// m^2, drag coefficient times reference area.
   pub drag_area: f64,
   pub air: Air,
+  /// m/s, the same everywhere, inertial components.
+  pub wind: Vector3<f64>,
 }
 
 impl PointMass
@@ -50,7 +52,14 @@ impl PointMass
     planet: Planet<f64>,
     engines: EngineCapability<f64>) -> Self
   {
-    Self { planet, engines, drag_area: 0.0, air: Box::new(|_| (0.0, 0.0)) }
+    Self
+    {
+      planet,
+      engines,
+      drag_area: 0.0,
+      air: Box::new(|_| (0.0, 0.0)),
+      wind: zero_vector(),
+    }
   }
 
   /// Exact navigation. The attitude is not used by these laws.
@@ -58,7 +67,8 @@ impl PointMass
   {
     let r = position(state);
     let v = velocity(state);
-    let relative = subtract(&v, &surface_frame_velocity(&self.planet, &r));
+    let relative = subtract(
+      &subtract(&v, &surface_frame_velocity(&self.planet, &r)), &self.wind);
     let altitude = geodetic_position(&self.planet, &r).altitude;
     let (density, pressure) = (self.air)(altitude);
     let speed = norm(&relative);
@@ -102,8 +112,8 @@ impl PointMass
     [state[3], state[4], state[5], a[0], a[1], a[2], -flow]
   }
 
-  /// Flies for a duration in s, the direction of thrust carried on with its rate
-  /// from the last command.
+  /// Flies for a duration in s, the direction of thrust carried on with its
+  /// rate from the last command.
   pub fn advance(
     &self,
     state: &State,

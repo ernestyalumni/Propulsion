@@ -7,9 +7,9 @@ use cosmos_numerical::linear_algebra::fixed_size::{
   add_scaled, cross, dot, norm, scale, subtract, zero_vector, Vector3,
 };
 
-/// How far the sine of an azimuth may be from one, in machine epsilons, to count
-/// as due east or due west. Chosen, not physics: two azimuths that close to 90
-/// degrees differ by less than 2e-7 rad in double precision.
+/// How far the sine of an azimuth may be from one, in machine epsilons, to
+/// count as due east or due west. Chosen, not physics: two azimuths that close
+/// to 90 degrees differ by less than 2e-7 rad in double precision.
 pub const AZIMUTH_TOLERANCE_IN_EPSILONS: f64 = 16.0;
 
 /// One way to launch into an orbit of a given inclination.

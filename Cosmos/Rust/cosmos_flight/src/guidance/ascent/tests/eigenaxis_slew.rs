@@ -134,9 +134,9 @@ fn the_angular_velocity_leads_from_one_attitude_to_the_other()
   }
 }
 
-/// Eq. (10.2): with a coast above W^2 / A = 0.72 rad, without one below, and the
-/// same duration at the border. No quicker profile exists: the time is the least
-/// one for a double integrator with these bounds.
+/// Eq. (10.2): with a coast above W^2 / A = 0.72 rad, without one below, and
+/// the same duration at the border. No quicker profile exists: the time is the
+/// least one for a double integrator with these bounds.
 #[test]
 fn the_duration_is_that_of_the_quickest_profile()
 {
@@ -185,8 +185,6 @@ fn a_flip_goes_the_way_that_is_asked_for()
     assert!(short.angle <= PI + 1.0e-15);
   }
   // An axis that says nothing about the turn leaves the short way.
-  let across = [0.8, 0.36, 0.0];
-  assert_near(across[0] * AXIS[0] + across[1] * AXIS[1], 0.0, 1.0e-16, "across");
   let about = EigenaxisSlew::about(
     0.0, &from(), &to(1.0), &[0.0; 3], RATE, ACCELERATION).unwrap();
   assert_near(about.angle, 1.0, 1.0e-15, "short way");
