@@ -678,3 +678,106 @@ pub fn gas_generator_model<T: RealField>(
     chamber: 2,
   })
 }
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+  use super::super::demonstration::{
+    full_flow_hardware, gas_generator_hardware, HELIUM_GAS_CONSTANT};
+  use crate::liquid_engine::cycle::raptor_class::{
+    Assumptions, MethaneAndOxygen, RAPTOR_3};
+  use crate::liquid_engine::cycle::turbine_gas::BurnerChemistry;
+
+  #[test]
+  fn the_tables_are_the_gas_of_the_cycle()
+  {
+    let materials = MethaneAndOxygen::<f64>::new().unwrap();
+    let assumed = Assumptions::sourced(BurnerChemistry::Equilibrium);
+    let engine = Engine::new(
+      materials.specification(&RAPTOR_3, &assumed, None).unwrap()).unwrap();
+    let state = materials.balance(&RAPTOR_3, &assumed).unwrap().state;
+    let given = engine.specification();
+    let oxidizer = given.oxidizer.tank_enthalpy()
+      + state.oxidizer_pump.specific_work;
+    let cases = [
+      (state.oxidizer_rich.unwrap(), &given.oxidizer_rich_gas,
+        given.fuel.tank_enthalpy() + state.fuel_pump.specific_work, 0.5),
+      (state.fuel_rich.unwrap(), &given.fuel_rich_gas,
+        state.jacket_outlet_enthalpy, 1.5),
+    ];
+    for (duty, model, fuel, tolerance) in cases
+    {
+      let [before, behind] =
+        burner_tables(&engine, model, &duty, oxidizer, fuel, 0.79).unwrap();
+      let design = oxidizer_fraction(duty.mixture_ratio);
+      let (inlet, outlet) = (before.at(design), behind.at(design));
+      assert!((inlet.temperature - duty.inlet.temperature).abs() < 1.0e-8);
+      assert!((outlet.temperature - duty.outlet.temperature).abs() < 1.0e-6);
+      assert!((outlet.reference_enthalpy - duty.outlet.specific_enthalpy).abs()
+        < 1.0e-3);
+      // the perfect gas of the table gives up the enthalpy of the real one
+      let gamma = inlet.expansion_heat_capacity
+        / (inlet.expansion_heat_capacity - inlet.gas_constant);
+      let drop = WorkingGas::new(inlet.gas_constant, gamma).unwrap()
+        .isentropic_enthalpy_drop(inlet.temperature, duty.pressure_ratio());
+      assert!((drop * 0.79 / duty.specific_work() - 1.0).abs() < 1.0e-9);
+      // halfway between nodes, where the interpolation is worst
+      let mut worst = 0.0f64;
+      for pair in before.nodes().windows(2)
+      {
+        let x = 0.5 * (pair[0].oxidizer_fraction + pair[1].oxidizer_fraction);
+        let exact = burn(
+          given.table, model, &given.oxidizer.stream_at(oxidizer),
+          &given.fuel.stream_at(fuel), &given.fuel, x / (1.0 - x),
+          duty.inlet.pressure, "test").unwrap().state;
+        let table = before.at(x);
+        // on the line of mixing the enthalpy is linear, so it is exact
+        assert!((table.reference_enthalpy / exact.specific_enthalpy - 1.0)
+          .abs() < 1.0e-9);
+        worst = worst.max((table.temperature - exact.temperature).abs());
+      }
+      assert!(worst < tolerance, "{worst}");
+    }
+  }
+
+  #[test]
+  fn hardware_that_cannot_be_is_refused()
+  {
+    let materials = MethaneAndOxygen::<f64>::new().unwrap();
+    let assumed = Assumptions::sourced(BurnerChemistry::Equilibrium);
+    let engine = Engine::new(
+      materials.specification(&RAPTOR_3, &assumed, None).unwrap()).unwrap();
+    let balance = materials.balance(&RAPTOR_3, &assumed).unwrap();
+    let helium = InertGas::new(HELIUM_GAS_CONSTANT, 5.0 / 3.0).unwrap();
+    let build = |hardware: &FullFlowHardware<f64>| full_flow_model(
+      &engine, &balance.state, &balance.performance, hardware, helium, 1.0e5);
+    let good = full_flow_hardware().unwrap();
+    assert!(build(&good).is_ok());
+    let spoil: [fn(&mut FullFlowHardware<f64>); 12] = [
+      |h| h.shafts[0].moment_of_inertia = 0.0,
+      |h| h.shafts[1].design_speed = -1.0,
+      |h| h.shafts[1].drag_torque = -1.0,
+      |h| h.shafts[0].design_velocity_ratio = f64::NAN,
+      |h| h.pumps[0].liquid_mass = 0.0,
+      |h| h.pumps[1].suction_inertance = -1.0,
+      |h| h.pumps[1].suction_specific_speed = 0.0,
+      |h| h.lines[2].inertance = 0.0,
+      |h| h.lines[3].dome_volume = 0.0,
+      |h| h.lines[0].valve_share = 1.1,
+      |h| h.volumes[4] = f64::INFINITY,
+      |h| h.jacket.wall_temperature = 5000.0,
+    ];
+    for (k, change) in spoil.into_iter().enumerate()
+    {
+      let mut hardware = good;
+      change(&mut hardware);
+      assert!(build(&hardware).is_err(), "{k}");
+    }
+    assert!(matches!(
+      gas_generator_model(
+        &engine, &balance.state, &balance.performance,
+        &gas_generator_hardware().unwrap(), helium, 1.0e5),
+      Err(DynamicsError::NotForThisCycle)));
+  }
+}

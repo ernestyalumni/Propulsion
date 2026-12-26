@@ -345,8 +345,8 @@ pub fn expansion_exponent<T: RealField>(
   enthalpy_drop: T, pressure_over_density: T, pressure_ratio: T)
   -> Result<T, DynamicsError<T>>
 {
-  // The work grows with n: a gas with a larger exponent expands less, and
-  // integral of v dp is larger the slower... see the note.
+  // A larger exponent means a smaller volume growth on the way down, and less
+  // work: the difference has one sign change.
   let wanted = enthalpy_drop / pressure_over_density;
   let mut low = T::one() + T::machine_epsilon().square_root();
   let mut high = T::from_f64(HIGHEST_EXPONENT);
@@ -373,4 +373,117 @@ pub fn expansion_exponent<T: RealField>(
     }
   }
   Ok(high)
+}
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+
+  fn table() -> ReactingGas<f64>
+  {
+    let node = |x: f64, temperature: f64| GasNode {
+      oxidizer_fraction: x,
+      reference_enthalpy: -1.0e6 + 4.0e5 * x,
+      temperature,
+      heat_capacity: 3000.0,
+      gas_constant: 500.0 - 100.0 * x,
+      expansion_heat_capacity: 2500.0,
+    };
+    ReactingGas::new(vec![node(0.2, 700.0), node(0.3, 900.0), node(0.5, 1500.0)])
+      .unwrap()
+  }
+
+  fn helium() -> InertGas<f64> { InertGas::new(2077.3, 5.0 / 3.0).unwrap() }
+
+  #[test]
+  fn a_content_gives_back_its_state()
+  {
+    let (table, inert) = (table(), helium());
+    let content = reacting_content(&table, 0.02, 0.25, 850.0, 3.0e6);
+    let gas = gas_state(&table, &inert, 0.02, &content);
+    assert!((gas.temperature - 850.0).abs() < 1.0e-9);
+    assert!((gas.pressure / 3.0e6 - 1.0).abs() < 1.0e-12);
+    // 800 K is the temperature of the line there
+    let enthalpy = -0.9e6 + 3000.0 * 50.0;
+    assert!((gas.specific_enthalpy / enthalpy - 1.0).abs() < 1.0e-12);
+    assert!((gas.expansion_ratio - 2500.0 / (2500.0 - 475.0)).abs() < 1.0e-12);
+
+    let bottle = inert_content(&inert, 0.02, 250.0, 1.0e6);
+    let gas = gas_state(&table, &inert, 0.02, &bottle);
+    assert!((gas.temperature - 250.0).abs() < 1.0e-10);
+    assert!((gas.pressure / 1.0e6 - 1.0).abs() < 1.0e-12);
+    assert!((gas.expansion_ratio - 5.0 / 3.0).abs() < 1.0e-12);
+    assert!((gas.specific_enthalpy - inert.specific_enthalpy(250.0)).abs()
+      < 1.0e-6);
+  }
+
+  #[test]
+  fn mixed_contents_share_their_energy_and_add_their_pressures()
+  {
+    let (table, inert) = (table(), helium());
+    let one = reacting_content(&table, 0.02, 0.25, 600.0, 2.0e6);
+    let other = inert_content(&inert, 0.02, 600.0, 1.0e6);
+    let both = GasContent {
+      inert_mass: other.inert_mass, energy: one.energy + other.energy, ..one };
+    let gas = gas_state(&table, &inert, 0.02, &both);
+    assert!((gas.temperature - 600.0).abs() < 1.0e-9);
+    assert!((gas.pressure / 3.0e6 - 1.0).abs() < 1.0e-12);
+  }
+
+  #[test]
+  fn the_nozzle_function_is_continuous_and_ends_at_equal_pressures()
+  {
+    for gamma in [1.13f64, 1.4, 5.0 / 3.0]
+    {
+      let critical = critical_pressure_ratio(gamma);
+      let choked = nozzle_flow_function(gamma, 0.0);
+      let expected = gamma.sqrt() * (2.0 / (gamma + 1.0))
+        .powf((gamma + 1.0) / (2.0 * (gamma - 1.0)));
+      assert!((choked - expected).abs() < 1.0e-14);
+      let above = nozzle_flow_function(gamma, critical * (1.0 + 1.0e-7));
+      assert!((above / choked - 1.0).abs() < 1.0e-12);
+      assert_eq!(nozzle_flow_function(gamma, 1.0), 0.0);
+      assert_eq!(nozzle_flow_function(gamma, 1.5), 0.0);
+      // a small drop flows as an incompressible fluid does
+      let slow = nozzle_flow_function(gamma, 1.0 - 1.0e-6);
+      assert!((slow / 2.0e-6f64.sqrt() - 1.0).abs() < 1.0e-5);
+    }
+  }
+
+  #[test]
+  fn the_exponent_of_a_perfect_gas_is_found()
+  {
+    for exponent in [1.1f64, 1.4, 2.2]
+    {
+      for ratio in [1.3f64, 1.8, 15.0]
+      {
+        let power = (exponent - 1.0) / exponent;
+        let drop = 2.0e5 / power * (1.0 - ratio.powf(-power));
+        let found = expansion_exponent(drop, 2.0e5, ratio).unwrap();
+        assert!((found - exponent).abs() < 1.0e-10, "{found} {exponent}");
+      }
+    }
+    assert!(expansion_exponent(1.0e7, 2.0e5, 1.8).is_err());
+    assert!(expansion_exponent(1.0e5, 2.0e5, 0.9).is_err());
+  }
+
+  #[test]
+  fn impossible_gases_are_refused()
+  {
+    let good = table().nodes()[0];
+    assert!(ReactingGas::<f64>::new(vec![]).is_err());
+    assert!(ReactingGas::new(vec![good, good]).is_err());
+    for bad in [
+      GasNode { oxidizer_fraction: 0.0, ..good },
+      GasNode { temperature: -1.0, ..good },
+      GasNode { reference_enthalpy: f64::NAN, ..good },
+      GasNode { heat_capacity: 400.0, ..good },
+      GasNode { expansion_heat_capacity: 400.0, ..good }]
+    {
+      assert!(ReactingGas::new(vec![bad]).is_err());
+    }
+    assert!(InertGas::new(2077.3, 1.0).is_err());
+    assert!(InertGas::new(-1.0, 1.4).is_err());
+  }
 }

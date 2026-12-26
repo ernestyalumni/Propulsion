@@ -9,7 +9,7 @@ use cosmos_numerical::field::RealField;
 use super::super::combustion_stability::chug::neutral_stiffness_ratio;
 use super::gas::{gas_state, inert_content, INERT_SHARE};
 use super::network::{
-  Accumulator, EngineModel, Flags, Instant, Openings, Side};
+  Accumulator, EngineModel, Flags, Instant, Openings, Side, SEATED_OPENING};
 use super::stiff::{difference_jacobian, rosenbrock_step_with};
 use super::valve::ValveSchedule;
 use super::{not_negative, positive, DynamicsError};
@@ -573,7 +573,8 @@ impl<T: RealField> Simulation<T>
     for k in 0..self.model.lines.len()
     {
       let place = self.model.flow_index(k);
-      if self.openings.lines[k] <= zero || self.state[place] < zero
+      if self.openings.lines[k] <= T::from_f64(SEATED_OPENING)
+        || self.state[place] < zero
       {
         self.state[place] = zero;
       }

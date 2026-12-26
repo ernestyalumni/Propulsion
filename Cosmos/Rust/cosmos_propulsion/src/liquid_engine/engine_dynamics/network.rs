@@ -25,6 +25,10 @@ use super::{positive, DynamicsError};
 /// Chosen: it lies far below every drop of a running engine.
 pub const SMOOTHED_DROP_SHARE: f64 = 1.0e-3;
 
+/// Opening of a line valve up to which it counts as shut. Chosen: its loss is
+/// 1e12 times that of the open valve, and round-off of a schedule stays below.
+pub const SEATED_OPENING: f64 = 1.0e-6;
+
 /// Exponent of the mass flux in the heat transfer to the wall. Bartz, Sutton
 /// Eq. 8-22.
 pub const HEAT_FLUX_EXPONENT: f64 = 0.8;
@@ -588,7 +592,7 @@ impl<T: RealField> EngineModel<T>
 
     // A check valve holds a line whose liquid is at rest and would go back.
     let mut moving: Vec<usize> = own.iter().copied()
-      .filter(|&j| openings.lines[j] > zero).collect();
+      .filter(|&j| openings.lines[j] > T::from_f64(SEATED_OPENING)).collect();
     let rate_of_flow = loop
     {
       let (mut forces, mut mobility) = (zero, zero);
