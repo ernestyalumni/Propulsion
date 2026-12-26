@@ -547,7 +547,8 @@ also of second order.
 
 **Named ends.** The march stops with the station and the reason: pressure exhausted (p ≤ 0),
 coolant at the speed of sound, not turbulent, wall outside its data, wall not heated, wall at a
-boiling point where the flux jumps, coolant boils in the bulk, solid, too near its critical point, or outside its range.
+boiling point where the flux jumps, coolant boils in the bulk, solid, too near its critical
+point, or outside its range.
 
 **Inlet.** Static temperature and pressure at the first section of the channel. A manifold that
 feeds it from rest must supply ½ρu²(1 + loss coefficient) more.
@@ -713,6 +714,29 @@ do not describe the engine.
 | Humble p. 135 | 1.4·10⁷ W/m² through steel: 1496 °C |
 | Sutton Example 8–1 | all rows of Table 8–4 but one, to 1.1 K (liquid side), 4.2 K (gas side) and 0.7 percent (heat), with 20 590 W/(m² K) and 0.73 mm |
 | Ends of the march | choked at one place on every mesh, solid, boiling in the bulk, pressure used up, laminar, molten wall, floor colder than the wall's data, wall beyond the coolant's data, gas colder than the coolant |
+
+**The C++ twin** (`Cosmos/Source/Propulsion/LiquidRocketEngine/Cooling/`) was written from this
+note and is tested by other routes:
+
+| Property | Test |
+|---|---|
+| (2.1) | reference correlations of six pure gases (CoolProp 8.1.0, 1 kPa, 600 and 1000 K), 1 percent (μ) and 7 percent (λ); the two intervals of every fit meet within 1 percent |
+| (2.2), (2.3) | the loss by a trace of a second gas gives φ and ψ back |
+| (4.3) | the same in feet, slugs, hours and degrees Rankine; a pipe when nothing is special |
+| (5.2) | σ from Planck's law with k, h and c |
+| (6.1) | Fourier's law integrated through GRCop-84 |
+| (7.2) | Riccati's equation for the conductance of a rib |
+| (8.3) | Poiseuille, Blasius, von Kármán–Nikuradse |
+| (9.1), (13.1) | temperatures chosen first, the coefficients made to fit |
+| (10.1)–(10.3) | a perfect gas as coolant: Fanno's line and choking at its L\*; an isentropic nozzle in a narrowing channel; heat and friction together against the differential equation of the Mach number; error ratio 4 in all three |
+| Direction | a mirrored chamber gives the mirrored answer |
+| Film | (12.1) integrated; the integral on the contour by Simpson's rule |
+
+**Golden vectors** `Cosmos/Rust/golden/cooling_*.tsv`: the closed forms agree to the last digit, the
+flow in a channel to 1.1·10⁻¹⁵, five marches with methane, hydrogen and RP-1 to 1.8·10⁻¹⁴ (one
+machine, one mathematical library). The tolerances are 10⁻¹³, 10⁻¹⁰ and 10⁻⁸: with another
+library a step may end one repetition earlier, which is worth up to the step tolerance of
+10⁻¹⁰, carried on from station to station.
 
 ## 17. What is not modeled
 

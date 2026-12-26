@@ -39,6 +39,8 @@ pub mod wall_profile;
 #[cfg(test)]
 mod book_tests;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod raptor_class_tests;
 #[cfg(test)]
 mod test_support;
