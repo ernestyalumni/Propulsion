@@ -104,7 +104,7 @@ COSMOS_HOST_DEVICE Field area_ratio_at_mach(
 /// The supersonic root M >= 1 of A / A* = expansion_ratio. The area ratio is
 /// increasing in M on the supersonic branch, so bracket by doubling and bisect.
 template <std::floating_point Field = double>
-Field supersonic_exit_mach(
+COSMOS_HOST_DEVICE Field supersonic_exit_mach(
   const Field expansion_ratio,
   const Field heat_capacity_ratio,
   const Field relative_tolerance = static_cast<Field>(1.0e-15),
