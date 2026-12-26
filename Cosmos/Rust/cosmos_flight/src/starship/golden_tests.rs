@@ -37,7 +37,7 @@ use super::outline::TangentOgive;
 use super::raptor::{raptor_flight_engine, RaptorClosure};
 use super::structure::beam_model;
 use super::vehicle::{Configuration, ShapedVehicle, Starship};
-use crate::simulation::AerodynamicParts;
+use crate::simulation::{AerodynamicParts, VehicleShapes};
 
 macro_rules! table
 {
@@ -616,14 +616,22 @@ fn stability()
   let stack = data.full_stack().unwrap();
   let booster = data.booster_alone().unwrap();
   let ships = [false, true].map(|payload| data.ship_alone(payload).unwrap());
-  for _ in 0..6
+  // Engines 20 m ahead of O, where the axis has shortened when it bends.
+  let mut displaced = data.full_stack().unwrap();
+  for engines in &mut displaced.vehicle.engine_sections
+  {
+    engines.section = displaced.shapes.section(20.0).unwrap();
+    engines.slope_products = displaced.shapes.slope_products(20.0).unwrap();
+  }
+  for _ in 0..7
   {
     match table.number() as usize
     {
       0 => compare_loop(&mut table, &data, &stack),
       1 => compare_loop(&mut table, &data, &booster),
+      4 => compare_loop(&mut table, &data, &displaced),
       k => compare_loop(&mut table, &data, &ships[k - 2]),
     }
   }
-  table.finish(6, 4.0e-6);
+  table.finish(7, 4.0e-6);
 }

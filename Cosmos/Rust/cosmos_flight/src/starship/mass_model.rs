@@ -661,6 +661,106 @@ mod tests
     close(second / area / radius / radius, DOME_MEAN_SQUARE_RADIUS, 1.0e-3);
   }
 
+  /// Parts whose masses, places and inertias follow from the data alone: the
+  /// engines of the booster, the shells of the ship's header tanks and the
+  /// methane tube.
+  #[test]
+  fn parts_have_the_inertia_of_their_bodies()
+  {
+    let part_of = |parts: Vec<Part<f64>>| {
+      rigid(&StageMassModel { walls: vec![], parts })
+    };
+    let [(ship, _), (booster, _)] = stages();
+    let engines = part_of(booster.parts.iter().copied()
+      .filter(|part| part.mass == 1720.0).collect());
+    close(engines.mass, 33.0 * 1720.0, 1.0e-14);
+    // Exits at -0.5, -0.2 and 0 m, centres 1.6 m above them, O at the mean of
+    // the gimbals.
+    let gimbals = 2.58 - (10.0 * 0.2 + 3.0 * 0.5) / 13.0;
+    close(engines.first_moment[0],
+      1720.0 * (33.0 * (1.6 - gimbals) - 3.0 * 0.5 - 10.0 * 0.2), 1.0e-12);
+
+    let skin = 3.97e-3 * 7900.0;
+    for (volume, station) in [(19.0_f64, 46.494), (17.0, 43.244)]
+    {
+      let radius = (0.75 * volume / PI).cbrt();
+      let shell = part_of(ship.parts.iter().copied()
+        .filter(|part| (part.position[0] - station).abs() < 1.0e-3).collect());
+      close(shell.mass, 4.0 * PI * radius * radius * skin, 1.0e-12);
+      let about_diameter = 2.0 / 3.0 * shell.mass * radius * radius;
+      let center = shell.first_moment[0] / shell.mass;
+      close(shell.inertia[0][0], about_diameter, 1.0e-12);
+      // A flat ring has half of that across: note, section 5.1.
+      close(shell.inertia[1][1] - shell.mass * center * center,
+        0.5 * about_diameter, 1.0e-9);
+    }
+
+    let tube = part_of(booster.parts.iter().copied()
+      .filter(|part| part.ring_radius == 1.5).collect());
+    // Its length is that of the methane in it, 133,527 kg.
+    let length = 133_527.0 / 446.1 / (PI * 1.5 * 1.5);
+    let center = tube.first_moment[0] / tube.mass;
+    close(tube.mass, 2.0 * PI * 1.5 * length * skin, 1.0e-5);
+    close(center, 2.7 - gimbals + 0.5 * length, 1.0e-5);
+    close(tube.inertia[0][0], tube.mass * 1.5 * 1.5, 1.0e-12);
+    close(tube.inertia[1][1] - tube.mass * center * center,
+      tube.mass * (0.5 * 1.5 * 1.5 + length * length / 12.0), 1.0e-5);
+  }
+
+  /// The tiles weigh 10.4 t and pull to windward like an arc of 210 degrees:
+  /// its centroid is at `r sin(psi) / psi`.
+  #[test]
+  fn the_heat_shield_has_its_mass_and_its_side()
+  {
+    let data = ShipData::<f64>::version_3();
+    let [(ship, _), _] = stages();
+    let shield: f64 = ship.walls.iter().map(|wall| {
+      wall.area() * wall.shield_mass_per_area * wall.shield_half_angle / PI
+    }).sum();
+    close(shield, 10.4e3, 1.0e-13);
+    let sums = rigid(&StageMassModel { walls: ship.walls, parts: vec![] });
+    let nose = TangentOgive::new(4.5, 13.7).unwrap();
+    let base = 38.4;
+    let (mut side, mut moment) = (0.0, 0.0);
+    let count = 20_000;
+    let length = (base + 13.7) / count as f64;
+    for i in 0..count
+    {
+      let x = (i as f64 + 0.5) * length;
+      let radius = |x: f64| nose.radius(x - base);
+      let slope = (radius(x + 1.0e-4) - radius(x - 1.0e-4)) / 2.0e-4;
+      let area = 2.0 * PI * radius(x) * length * (1.0 + slope * slope).sqrt();
+      side += area;
+      moment += area * radius(x);
+    }
+    let half = data.heat_shield_half_angle;
+    // Seven points stand for the arc, 1.1 % too far out.
+    close(sums.first_moment[2],
+      10.4e3 / side * moment * half.sin() / half, 1.5e-2);
+  }
+
+  /// Steel that touches liquid is cold, the skirt, the bays, the nose and the
+  /// truss are not.
+  #[test]
+  fn the_wall_is_cold_where_the_liquid_is()
+  {
+    let materials = MaterialData::published();
+    let [(ship, _), (booster, _)] = stages();
+    let ship_tanks =
+      ShipTanks::new(&ShipData::version_3(), &materials).unwrap();
+    let ends = [
+      (ship, ship_tanks.aft_dome_station, 31.4 - 2.58),
+      (booster, 2.7 - 2.3108, 69.3 - 2.3108)];
+    for (model, bottom, top) in ends
+    {
+      let cold: Vec<_> =
+        model.walls.iter().filter(|wall| wall.is_cold).collect();
+      assert_eq!(cold.len(), 1);
+      assert!((cold[0].aft_station - bottom).abs() < 1.0e-4);
+      assert!((cold[0].forward_station - top).abs() < 1.0e-4);
+    }
+  }
+
   /// The foot of the perpendicular on a hinge: the connecting line is
   /// perpendicular to it and has the distance's length.
   #[test]

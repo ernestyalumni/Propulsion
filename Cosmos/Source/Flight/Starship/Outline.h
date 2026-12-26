@@ -50,7 +50,8 @@ class TangentOgive
     Field arc_radius() const { return arc_radius_; }
 
     /// At a distance ahead of the base, m, equation (2.2): that of the base
-    /// behind it and zero beyond the tip.
+    /// behind it and zero beyond the tip. Written as a quotient, it is positive
+    /// and accurate up to the tip.
     Field radius(const Field distance) const
     {
       if (distance <= static_cast<Field>(0))
@@ -61,8 +62,10 @@ class TangentOgive
       {
         return static_cast<Field>(0);
       }
-      return std::sqrt(arc_radius_ * arc_radius_ - distance * distance) -
-        (arc_radius_ - base_radius_);
+      const Field height {std::sqrt(
+        (arc_radius_ - distance) * (arc_radius_ + distance))};
+      return (length_ - distance) * (length_ + distance) /
+        (height + (arc_radius_ - base_radius_));
     }
 
     /// Of the side, m^2, equation (2.3).
@@ -75,6 +78,9 @@ class TangentOgive
 
     /// How far ahead of the base a sphere of `radius` m touches the wall all
     /// around, m, equation (2.4). It is the place farthest forward for it.
+    ///
+    /// The squares are factored: a fused multiply-add would otherwise leave a
+    /// negative number under the root for a sphere as wide as the cylinder.
     /// \throws StarshipException.
     Field distance_of_inscribed_sphere(const Field radius) const
     {
@@ -82,9 +88,9 @@ class TangentOgive
       {
         throw StarshipException {StarshipError::InvalidOutline};
       }
-      const Field offset {arc_radius_ - base_radius_};
       const Field reach {arc_radius_ - radius};
-      return std::sqrt(reach * reach - offset * offset);
+      return std::sqrt((base_radius_ - radius) *
+        (reach + (arc_radius_ - base_radius_)));
     }
 
   private:

@@ -31,6 +31,7 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -693,6 +694,20 @@ void emit_stability()
   const auto loaded = data.ship_alone(true);
   emit_loop(
     table, data, loaded, 3, 0.5, 1.5e7, 0.0, 0.0, Control::ship_in_ascent());
+  // Engines 20 m ahead of O, where the axis has shortened when it bends.
+  const auto displaced = data.full_stack();
+  for (int i {0}; i < displaced.vehicle->engine_section_count; ++i)
+  {
+    auto& engines = displaced.vehicle->engine_sections[i];
+    if (!displaced.shapes.section(20.0, engines.section) ||
+      !displaced.shapes.slope_products(20.0, engines.slope_products))
+    {
+      throw std::logic_error {"no shapes at 20 m"};
+    }
+  }
+  emit_loop(
+    table, data, displaced, 4, 0.55, 8.4e7, 0.0, 0.0,
+    Control::stack_at_lift_off());
 }
 
 struct NamedTable

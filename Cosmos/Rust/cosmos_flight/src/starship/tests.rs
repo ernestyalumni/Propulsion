@@ -27,7 +27,7 @@ use super::linear_stability::{
   Loading, PitchLoop, PitchPlane, StabilityMargins};
 use super::mass_model::{
   header_propellant_mass_model, payload_mass_model, ship_outline};
-use super::structure::{beam_model, MainPropellant};
+use super::structure::{beam_model, vehicle_beam, MainPropellant};
 use super::StarshipError;
 use super::vehicle::{
   Configuration, ShapedVehicle, Starship, STACK_COORDINATES, STAGE_COORDINATES};
@@ -245,6 +245,15 @@ fn engines_are_arranged_around_the_axis()
   let gimballed = |vehicle: &[InstalledEngine<f64>]| {
     vehicle.iter().filter(|engine| engine.actuator.is_some()).count()
   };
+  // From the gimbal to the exit: a centre engine of the booster reaches 0.5 m
+  // below the outer ring.
+  let below = |vehicle: &[InstalledEngine<f64>], index: usize| {
+    vehicle[index].exit_distance
+  };
+  close(below(&booster().vehicle.engines, 0), 2.3108 + 0.5, 1.0e-4);
+  close(below(&booster().vehicle.engines, 12), 2.3108 + 0.2, 1.0e-4);
+  close(below(&booster().vehicle.engines, 32), 2.3108, 1.0e-4);
+  close(below(&ship().vehicle.engines, 5), 2.58, 1.0e-12);
   assert_eq!(gimballed(&stack().vehicle.engines), 13);
   assert_eq!(gimballed(&ship().vehicle.engines), 3);
 }
@@ -373,6 +382,108 @@ fn centre_of_mass_and_inertia_agree_with_the_beam()
   assert!((plane.center_of_mass() - center).abs() < 0.05);
   let ratio = plane.inertia() / (sums[2] - sums[0] * center * center);
   assert!((0.985..1.0).contains(&ratio), "{ratio}");
+}
+
+/// The dry ship as a beam turns like the ship as particles: line masses with
+/// their rotary inertia, and lumped parts with the inertia they lost. Without
+/// the rotary inertia 0.9 % would be missing.
+#[test]
+fn the_dry_beam_turns_like_the_particles()
+{
+  let data = starship();
+  let model = data.structure(Configuration::Ship { with_payload: true });
+  let particles = ShapeIntegrals::<f64, 0>::from_particles(
+    &model.particles(|x| Some(BeamSection::undeformed(x))).unwrap());
+  let beam = vehicle_beam(&model, &data.materials, 1.0, vec![]).unwrap();
+  let [mut moment, mut across, mut rotary] = [0.0; 3];
+  for pair in beam.stations().windows(2)
+  {
+    let length = pair[1].station - pair[0].station;
+    for i in 0..200
+    {
+      let share = (i as f64 + 0.5) / 200.0;
+      let blend = |a: f64, b: f64| (a + share * (b - a)) * length / 200.0;
+      let (aft, fore) = (&pair[0].section, &pair[1].section);
+      let mass = blend(aft.mass_per_length, fore.mass_per_length);
+      let x = pair[0].station + share * length;
+      moment += mass * x;
+      across += mass * x * x;
+      rotary +=
+        blend(aft.rotary_inertia_per_length, fore.rotary_inertia_per_length);
+    }
+  }
+  for point in beam.point_masses()
+  {
+    moment += point.mass * point.station;
+    across += point.mass * point.station * point.station;
+    rotary += point.transverse_inertia;
+  }
+  // The tip of the beam is 1 mm wide.
+  close(beam.total_mass(), particles.mass, 1.0e-5);
+  close(moment, particles.first_moment[0], 1.0e-5);
+  assert!(rotary > 0.008 * across);
+  // About both transverse axes: the shield and the flaps make them differ.
+  let mean = 0.5 * (particles.inertia[1][1] + particles.inertia[2][2]);
+  close(across + rotary, mean, 2.0e-4);
+}
+
+/// The skin is a thin tube times the stiffness factor, all four stiffnesses
+/// alike; the mass does not follow the factor.
+#[test]
+fn the_beam_has_the_stiffness_of_its_skin()
+{
+  let data = starship();
+  let model = data.structure(Configuration::Booster);
+  let beam = |factor: f64| {
+    vehicle_beam(&model, &data.materials, factor, vec![]).unwrap()
+      .stations()[0].section
+  };
+  let (bare, stiffened) = (beam(1.0), beam(1.3));
+  let (radius, thickness, modulus) = (4.5_f64, 3.97e-3, 214.1e9);
+  let area = 2.0 * core::f64::consts::PI * radius * thickness;
+  close(bare.axial_stiffness, modulus * area, 1.0e-12);
+  close(bare.bending_stiffness, modulus * area * radius * radius / 2.0,
+    1.0e-12);
+  for (one, other) in [
+    (bare.bending_stiffness, stiffened.bending_stiffness),
+    (bare.shear_stiffness, stiffened.shear_stiffness),
+    (bare.axial_stiffness, stiffened.axial_stiffness),
+    (bare.torsional_stiffness, stiffened.torsional_stiffness)]
+  {
+    close(other, 1.3 * one, 1.0e-14);
+  }
+  assert_eq!(bare.mass_per_length, stiffened.mass_per_length);
+}
+
+/// Work done on the oxygen around the tube, equation (8.2): pressure makes
+/// room by squeezing the liquid of the ring and by widening the whole hull, and
+/// stretching the hull takes room away over its whole section.
+#[test]
+fn the_ring_of_oxygen_gives_way_like_ring_and_hull()
+{
+  let data = starship();
+  let full = data.full_propellant();
+  let columns = data.columns(Configuration::Booster, &full).unwrap();
+  let ring = columns[0].as_ref().unwrap();
+  let (hull, tube) = (4.5_f64, 1.5_f64);
+  let pi = core::f64::consts::PI;
+  let area = pi * (hull * hull - tube * tube);
+  close(ring.area, area, 1.0e-14);
+  close(ring.mass(), data.booster_tanks.oxygen_mass, 1.0e-12);
+  let pressure = 1.0e5;
+  // Plane strain: hoop strain (1 - nu^2) p R / (E t).
+  let hoop = 0.91 * pressure * hull / (214.1e9 * 3.97e-3);
+  let room = area * pressure / 1.412e9
+    + pi * hull * hull * ((1.0 + hoop) * (1.0 + hoop) - 1.0);
+  close(pressure / ring.effective_bulk_modulus, room / area, 1.0e-3);
+  // A stretch e narrows the hull by nu e.
+  let stretch = 1.0e-6_f64;
+  let lost = pi * hull * hull * (1.0 - (1.0 - 0.3 * stretch).powi(2));
+  close(2.0 * ring.wall_poisson_ratio * stretch, lost / area, 1.0e-5);
+  // The tube is not part of the hull.
+  let methane = columns[2].as_ref().unwrap();
+  assert_eq!(methane.wall_poisson_ratio, 0.0);
+  close(methane.area, pi * tube * tube, 1.0e-14);
 }
 
 /// First bending of the stack against exact modes of the same beam, from

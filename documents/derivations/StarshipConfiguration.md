@@ -158,7 +158,9 @@ it. With s counted from the base, r(s) = √(ρ² − s²) − (ρ − R). Setti
     ρ² − L² = (ρ − R)²  ⇒  ρ = (R² + L²)/(2R)                                 (2.1)
     r(s) = √(ρ² − s²) − (ρ − R),  R for s ≤ 0,  0 for s ≥ L                    (2.2)
 
-It is pointed for L ≥ R only; a shorter nose is refused. For the lateral area,
+The code writes r = (L² − s²)/(√(ρ² − s²) + ρ − R) and factors every difference of squares, so
+that rounding cannot make a radius negative near the tip or, in (2.4) with r_s = R, a root
+imaginary. It is pointed for L ≥ R only; a shorter nose is refused. For the lateral area,
 √(1 + r′²) = ρ/√(ρ² − s²), so
 
     S = 2π∫ r ρ/√(ρ² − s²) ds = 2πρ [L − (ρ − R) arcsin(L/ρ)]                  (2.3)
@@ -297,7 +299,9 @@ list gives the particles of FB and the beam of FM, so the two cannot differ.
   (2πR² for q → 1), one ring at 0.57 d from the edge with radius √0.6 R. By quadrature
   (SciPy 1.18.1) the centroid is at 0.564 and 0.579, and the mean square radius 0.600 and
   0.585, for q = 0.5 and 0.42.
-- *Headers*: shells, a ring of radius √⅔ r_s, the inertia of a sphere about any diameter.
+- *Headers*: shells, a ring of radius √⅔ r_s: the inertia ⅔ m r_s² of the sphere about the
+  vehicle's axis. Across it a flat ring has half of that; the 1,000 kg m² missing for each
+  header are 4e-5 of the ship's inertia.
 - *Engines*: points at the exit plus the height of the centre of mass.
 - *Thrust structure*: 2.55e-4 kg per N of vacuum thrust (Univ. of Maryland ENAE 483, lecture
   8, 2024; ESTIMATE, its data are smaller stages): on the ship 4,042 kg, a ring of radius
@@ -658,7 +662,9 @@ ship with payload blew up within 0.22 s; the simulation reports a singular mass 
 
 Masses, volumes, centres: tank volumes slice by slice; masses of beam, vehicle and data agree;
 centre of mass and inertia against the beam's line masses; particles against fine grids; domes
-against quadrature, sphere, disk; payload against a cylinder. Thrust and flow: 250 and 275 tf,
+against quadrature, sphere, disk; payload against a cylinder; engines, header shells, tube and
+tiles against their closed forms; the dry beam's inertia against the particles; the beam's
+stiffness against a thin tube; the ring of oxygen against (8.2) by its volumes. Thrust and flow: 250 and 275 tf,
 350 s, 350 bar with 269 tf, 40 % throttle, one throat for both engines, T/W, burn times against
 the webcasts, velocities. Slosh: the ring against Bessel functions (SciPy 1.18.1), the thin
 ring, the cylinder of PS, an initial value problem across the ring (C++); damping against Miles;
@@ -668,7 +674,8 @@ element length, highest frequency against two closed forms. Air: flaps fold to l
 short enough, symmetric load, trim angles, centre of pressure, normal force of the rigid and
 of the linear model. Loop, thrust without drag: agreement with TV's planar vehicle; an
 unstable rigid vehicle and margins in closed form; pole count against Hurwitz; the pitch plane
-against the simulation linearized by differences, with and without air (C++); poles cross at the
+against the simulation linearized by differences, with and without air and
+with the engines 20 m ahead of O, where S_ij(x_e) of (10.4) is not zero (C++); poles cross at the
 margins (C++); margins of every design over its burn; the
 pair of waves against either one frozen. Flight: the stack climbs 30 s and settles, speed against
 the rocket equation; gains that the linear model calls unstable shake the stack; flaps hold the
@@ -741,6 +748,8 @@ stable.
 - The masses of the webcasts and of DLR differ by about 100 t at the ship's cut-off if only the
   14 t of FAA-WR2023A stay in the main tanks. FAA-EA2024 has more than 70 t there, 9.3. An
   earlier version of this note had overlooked that and called the gap unexplained.
+- The code took the roots of (2.2) and (2.4) from differences of squares. With a fused
+  multiply-add, which compilers use unless told not to, a sphere as wide as the hull gave NaN.
 - Humble's ullage of 1 to 3 % and his example with 10 %; Sutton 3 to 10 %.
 - The "350 s" of Raptor has no place in the source; at sea level it would beat equilibrium.
 - FAA-EIS39A describes engines of 2.94 MN in its noise report and of about 2.45 MN in its air

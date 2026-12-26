@@ -44,7 +44,8 @@ impl<T: RealField> TangentOgive<T>
   pub fn arc_radius(&self) -> T { self.arc_radius }
 
   /// At a distance ahead of the base, m, equation (2.2): that of the base
-  /// behind it and zero beyond the tip.
+  /// behind it and zero beyond the tip. Written as a quotient, it is positive
+  /// and accurate up to the tip.
   pub fn radius(&self, distance: T) -> T
   {
     if distance <= T::zero()
@@ -55,8 +56,10 @@ impl<T: RealField> TangentOgive<T>
     {
       return T::zero();
     }
-    (self.arc_radius * self.arc_radius - distance * distance).square_root()
-      - (self.arc_radius - self.base_radius)
+    let height = ((self.arc_radius - distance) * (self.arc_radius + distance))
+      .square_root();
+    (self.length - distance) * (self.length + distance)
+      / (height + (self.arc_radius - self.base_radius))
   }
 
   /// Of the side, m^2, equation (2.3).
@@ -69,6 +72,9 @@ impl<T: RealField> TangentOgive<T>
 
   /// How far ahead of the base a sphere of `radius` m touches the wall all
   /// around, m, equation (2.4). It is the place farthest forward for it.
+  ///
+  /// The squares are factored: a fused multiply-add would otherwise leave a
+  /// negative number under the root for a sphere as wide as the cylinder.
   pub fn distance_of_inscribed_sphere(&self, radius: T)
     -> Result<T, StarshipError>
   {
@@ -76,9 +82,9 @@ impl<T: RealField> TangentOgive<T>
     {
       return Err(StarshipError::InvalidOutline);
     }
-    let offset = self.arc_radius - self.base_radius;
     let reach = self.arc_radius - radius;
-    Ok((reach * reach - offset * offset).square_root())
+    Ok(((self.base_radius - radius)
+      * (reach + (self.arc_radius - self.base_radius))).square_root())
   }
 }
 
@@ -107,6 +113,12 @@ mod tests
     }
     assert!(nose.radius(13.7 - 1.0e-9) < 1.0e-8);
     assert_eq!((nose.radius(-1.0), nose.radius(14.0)), (4.5, 0.0));
+    // Near the tip the wall is a cone of slope L / (rho - R), and the radius
+    // keeps its digits.
+    let slope = 13.7 / (nose.arc_radius() - 4.5);
+    let ahead = 13.7_f64 - 1.0e-9;
+    let gap = 13.7 - ahead;
+    assert!((nose.radius(ahead) / (slope * gap) - 1.0).abs() < 1.0e-9);
     // tangent: the radius falls with the square of the distance
     assert!((4.5 - nose.radius(1.0e-3)) < 3.0e-8);
   }

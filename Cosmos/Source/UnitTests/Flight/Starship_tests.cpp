@@ -424,7 +424,7 @@ TEST(StarshipTankTests, HeaderTanksFitTheNose)
     for (int i {-100}; i <= 100; ++i)
     {
       const double x {tank.radius * i / 100.0};
-      const double r {std::sqrt(tank.radius * tank.radius - x * x)};
+      const double r {std::sqrt((tank.radius - x) * (tank.radius + x))};
       EXPECT_LE(r, nose.radius(tank.station + x - base) + 1.0e-9);
     }
   }
@@ -1209,6 +1209,42 @@ TEST(StarshipPitchPlaneTests, LinearizesTheSimulationInVacuum)
     EXPECT_LT(difference_in_vacuum(*ship().vehicle, fullness, 20.0), 6.0e-3)
       << fullness;
   }
+}
+
+/// Starship's engines sit at O, where the axis has not shortened yet. With the
+/// same engines 20 m farther forward the term T S_ij(x_e) of equation (10.4)
+/// counts; the simulation has it as work of the thrust.
+TEST(StarshipPitchPlaneTests, LinearizesEnginesAheadOfTheOrigin)
+{
+  const auto shaped = starship().full_stack();
+  auto& vehicle = *shaped.vehicle;
+  for (int i {0}; i < vehicle.engine_section_count; ++i)
+  {
+    auto& engines = vehicle.engine_sections[i];
+    ASSERT_TRUE(shaped.shapes.section(20.0, engines.section));
+    ASSERT_TRUE(shaped.shapes.slope_products(20.0, engines.slope_products));
+  }
+  EXPECT_LT(difference_in_vacuum(vehicle, 0.55, 8.0), 6.0e-3);
+  // Without that term the two models part.
+  for (int i {0}; i < vehicle.engine_section_count; ++i)
+  {
+    for (auto& row : vehicle.engine_sections[i].slope_products)
+    {
+      std::fill(std::begin(row), std::end(row), 0.0);
+    }
+  }
+  const auto masses = masses_of(vehicle, 0.55);
+  const Loading<double> loading {masses, 8.4e7, 3.4e7, 0.0};
+  const PitchPlane<double> without {vehicle, loading, std::nullopt};
+  for (int i {0}; i < vehicle.engine_section_count; ++i)
+  {
+    auto& engines = vehicle.engine_sections[i];
+    ASSERT_TRUE(shaped.shapes.slope_products(20.0, engines.slope_products));
+  }
+  const PitchPlane<double> with {vehicle, loading, std::nullopt};
+  const auto a = with.attitude_response(5.0);
+  const auto b = without.attitude_response(5.0);
+  EXPECT_GT((a - b).magnitude(), 0.02 * a.magnitude());
 }
 
 /// At the greatest dynamic pressure, with the air: rigid motion and slosh. The
