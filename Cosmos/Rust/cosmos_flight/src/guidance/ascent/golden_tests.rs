@@ -11,17 +11,17 @@
 //!
 //! On the machine that made the tables (macOS, Apple silicon) six of the seven
 //! agree to the bit. In the seventh, `atmospheric`, five rows differ by up to
-//! 1.3e-15, because the C++ compiler takes a sine and a cosine of one angle out
+//! 1.1e-16, because the C++ compiler takes a sine and a cosine of one angle out
 //! of one library call, whose last digit is not always that of two. Told not to
 //! (`-fno-builtin`), it gives the numbers of Rust.
 //!
 //! For another library, the C++ functions were moved by up to one unit in the
 //! last place, at random and three times over. The worst differences were
-//! 2e-15 (launch_azimuth, slew), 0 (steering, throttle), 1.2e-14 (atmospheric),
+//! 2.4e-15 (launch_azimuth, slew), 0 (steering, throttle), 6e-16 (atmospheric),
 //! 7e-14 (insertion, whose first call makes 16 passes) and 1.7e-13
 //! (thrust_profile, just above the bound of the series, where the third order
-//! of a logarithm is 4e-4 of the whole). The tolerances leave a factor of about
-//! five.
+//! of a logarithm is 4e-4 of the whole). The tolerances leave a factor of four
+//! or more.
 
 use super::*;
 use crate::guidance::engine_capability::EngineCapability;
@@ -236,7 +236,7 @@ fn golden_atmospheric()
     AscentPhase::VerticalRise, AscentPhase::PitchOver,
     AscentPhase::GravityTurn, AscentPhase::PitchTable,
   ];
-  let mut comparison = Comparison::new("atmospheric", 6.0e-14);
+  let mut comparison = Comparison::new("atmospheric", 4.0e-15);
   for mut row in rows(table!("atmospheric"))
   {
     let planet = row.planet();
@@ -285,16 +285,10 @@ fn golden_atmospheric()
     assert_eq!(next.time, time);
     assert_eq!(next.direction, command.direction);
     comparison.scaled(&command.direction, &mut row, 1.0);
-    // The rate of a table is a difference of directions over the period.
+    // A rate may be a difference of two directions over the period, and then
+    // has their rounding over the period. No period here is longer than 2 s.
     let elapsed = time - memory.time;
-    let rate = if elapsed > 0.0
-    {
-      largest_rate.max(f64::EPSILON / (elapsed * comparison.tolerance))
-    }
-    else
-    {
-      largest_rate
-    };
+    let rate = if elapsed > 0.0 { 1.0 / elapsed } else { largest_rate };
     comparison.scaled(&command.direction_rate, &mut row, rate);
     comparison.attitude(&command.attitude, &mut row, rate);
     comparison.number(command.throttle.throttle, &mut row);
