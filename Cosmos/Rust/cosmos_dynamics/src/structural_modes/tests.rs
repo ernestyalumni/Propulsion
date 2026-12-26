@@ -1221,6 +1221,26 @@ fn a_column_pushed_below_its_top_buckles_like_the_part_below()
 }
 
 #[test]
+fn a_stubby_column_shears_off_at_its_foot()
+{
+  // Under its own weight, which equals kappa G A and EI / l^2. By (46) it could
+  // carry 7.8 times as much, but N = kappa G A at the foot. A strain in the
+  // lowest element alone, linear in it, gives 1 / (1 - xi l) with the lower of
+  // the two Gauss points xi, and the elements can do no worse.
+  let gauss_point = 0.5 * (1.0 - 1.0 / 3.0_f64.sqrt());
+  for length in [0.1, 0.05]
+  {
+    let critical = critical_load_factor(
+      &uniform_beam(unit_section(), 1.0),
+      &model(Timoshenko, Clamped, Free, length),
+      &AxialLoad::from_acceleration(1.0)).unwrap().unwrap();
+    let bound = 1.0 / (1.0 - gauss_point * length);
+    assert!(critical > 1.0 && critical < bound * (1.0 + 1.0e-12),
+      "{critical} is not between 1 and {bound}");
+  }
+}
+
+#[test]
 fn a_stepped_column_buckles_at_the_root_of_its_equation()
 {
   // (48) with EI = 1 over 0.6 at the clamp and 0.3 over 0.4.

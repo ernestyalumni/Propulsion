@@ -498,6 +498,19 @@ positive, the load never buckles the beam. Known cases, in units of EI/ℓ²:
 - (48) clamped–free beam of two parts, stiffness EI₁ over the length ℓ₁ at the clamp and EI₂
   over ℓ₂, under P at the tip: tan k₁ℓ₁ tan k₂ℓ₂ = k₂/k₁, k_i = √(P/EI_i).
 
+**The limit of shear.** However short a pinned beam is, (45) keeps P below κGA. In general f cannot
+pass the smallest κGA/N(x): let v change in a narrow place only and keep ψ = 0, then
+qᵀ(K − fK_N)q = ∫(κGA − fN)v′²dx. In a beam so short that this decides (κGAℓ²/EI below about ten),
+the shape concentrates at that section and the computed f comes down to the limit with the first
+order of l.
+
+Example: the column of (46) with κGA equal to its weight and EI to its weight times ℓ². In units of
+the weight and ℓ, N = 1 − x, and with the v′ = ψ/x that makes it smallest,
+qᵀ(K − K_N)q = ∫(ψ′² + ψ² − ψ²/x)dx. For ψ(0) = 0, ∫ψ²/x dx ≤ 0.692∫ψ′²dx (the extreme is
+√x J₁(2√(μx)) with J₀(2√μ) = 0, 1/μ = 0.692), so this is positive and f = 1 exactly. A strain in the
+lowest element alone gives f_h ≤ 1/(1 − 0.2113 l/ℓ). In the stack of section 13 N reaches 12 % of κGA
+at the critical load.
+
 The compression in (39) follows the axis, whose slope is v′. If it stayed normal to the section
 instead, v′² would become v′² − (v′ − ψ)², and the same calculation for the pinned beam gives
 P(1 + P/κGA) = P_E instead of (45). The two differ by the fraction (P/κGA)² of the critical load,
@@ -629,7 +642,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν; tank between dry walls and two tanks against (32) | (31), (32) |
 | T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
 | T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations; a rigid rotation gives the first moment of the mass | (41) |
-| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below | 7.4, (22a) |
+| T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below; a stubby column shears off at its foot | 7.4, (22a) |
 | T14 | Follower thrust: the one-mode terms and the table of section 7.3 from (43) in all elastic modes of 20 elements; the two frequencies meet between 109 and 110.5 | (43) |
 | T15 | The shell helper against the exact annulus and the growth of a sphere; (8) and (9) against the waves of the membrane shell with liquid | (1), (8), (9) |
 | T16 | The particles of `flexible_body` built from the sections have M = 1 and no coupling to rigid motion | section 8 |

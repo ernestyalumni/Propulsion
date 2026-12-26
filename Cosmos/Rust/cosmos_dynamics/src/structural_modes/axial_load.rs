@@ -92,6 +92,10 @@ impl<T: RealField> AxialLoad<T>
 /// direction. Without control the thrust follows the structure and the limit is
 /// a flutter at a higher load: note, sections 7.3 and 7.4. The wrinkling of the
 /// wall, which comes first in a thin shell, is not in it.
+///
+/// The result lies above the exact factor by the error (22), except for a beam
+/// so stubby that the compression reaches the shear stiffness first: there the
+/// error falls with the first order of the element length only.
 pub fn critical_load_factor<T: RealField>(
   beam: &VehicleBeam<T>,
   model: &BeamModel<T>,
