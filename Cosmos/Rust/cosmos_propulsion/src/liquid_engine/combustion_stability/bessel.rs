@@ -15,6 +15,10 @@ use super::CombustionStabilityError;
 /// estimate whose only purpose is to catch a wrong argument.
 pub const MAXIMUM_ORDER: usize = 100;
 
+/// Beyond this |x| the functions return NaN, because the number of points grows
+/// with x. No accepted mode needs it: the last root is 461. An estimate.
+pub const MAXIMUM_ARGUMENT: f64 = 1.0e6;
+
 /// Points beyond m + 1.5 x (note, §2.2).
 const ADDITIONAL_POINTS: usize = 30;
 
@@ -26,6 +30,10 @@ fn trapezoidal_mean<T: RealField, F: Fn(T, T) -> T>(
   x: T,
   f: F) -> T
 {
+  if !(x.absolute_value() <= T::from_f64(MAXIMUM_ARGUMENT))
+  {
+    return T::from_f64(f64::NAN);
+  }
   let magnitude = (T::from_f64(1.5) * x.absolute_value()).to_f64().ceil();
   let points = order + magnitude as usize + ADDITIONAL_POINTS;
   let step = T::from_f64(2.0) * T::pi() / T::from_f64(points as f64);
@@ -39,8 +47,8 @@ fn trapezoidal_mean<T: RealField, F: Fn(T, T) -> T>(
   sum / T::from_f64(points as f64)
 }
 
-/// J_m(x) for x of either sign; the error is a few machine epsilons, absolute.
-/// The work grows as m + 1.5 |x|.
+/// J_m(x) for x of either sign up to [`MAXIMUM_ARGUMENT`]; the error is a few
+/// machine epsilons, absolute. The work grows as m + 1.5 |x|.
 pub fn bessel_j<T: RealField>(order: usize, x: T) -> T
 {
   trapezoidal_mean(order, x, |_, angle| angle.cosine())

@@ -36,6 +36,8 @@ pub mod nozzle_admittance;
 pub mod screech;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod raptor_class_example;
 
 use cosmos_numerical::field::RealField;
@@ -120,6 +122,10 @@ pub enum CombustionStabilityError
   NonPositiveLossCoefficient,
   /// The openings of an absorber take more than the face of the chamber.
   AbsorberLargerThanChamber,
+  /// So few absorbers that a tangential mode can turn its nodes onto all of
+  /// them, where they do not act: their number divides twice that of the nodal
+  /// diameters.
+  AbsorbersOnNodes,
   /// Open area over total area, outside [0, 1).
   OpenAreaRatioOutOfRange,
   /// The undelayed polynomial is empty, constant or not finite.

@@ -294,7 +294,9 @@ impl<T: RealField> ModalAbsorber<T>
 {
   /// `count` >= 1 resonators at the corner of side wall and injector face,
   /// evenly around the circumference, and the density of the chamber gas,
-  /// kg/m^3. The mode must not be the uniform one.
+  /// kg/m^3. The mode must not be the uniform one. For a mode with m nodal
+  /// diameters the count must not divide 2 m: such a mode can turn until its
+  /// nodes lie on every opening, and then nothing absorbs it (note, §6.2).
   pub fn around_the_face(
     resonator: &HelmholtzResonator<T>,
     count: usize,
@@ -309,6 +311,11 @@ impl<T: RealField> ModalAbsorber<T>
     let area = positive(
       T::from_f64(count as f64) * resonator.opening_area,
       CombustionStabilityError::NonPositiveArea)?;
+    let diameters = mode.mode().tangential;
+    if diameters > 0 && (2 * diameters) % count == 0
+    {
+      return Err(CombustionStabilityError::AbsorbersOnNodes);
+    }
     let cavity = mode.cavity();
     if area > cavity.cross_section()
     {

@@ -313,10 +313,14 @@ impl<T: RealField> ConvergentNozzle<T>
         before = after;
       }
     }
+    // The Mach number of the area ratio is exact, the integrated one is not.
+    state[2] = one - entrance_mach;
+    doubled_phase = doubled_phase
+      + (direction(&state) * before.conjugate()).argument();
     let end = NozzleEnd
     {
       admittance:
-        ComplexNumber::new(state[0], state[1]).scaled(one - state[2]),
+        ComplexNumber::new(state[0], state[1]).scaled(entrance_mach),
       reflection_phase: doubled_phase / two,
     };
     if end.admittance.is_finite() && end.reflection_phase.is_finite()
