@@ -136,9 +136,10 @@ COSMOS_HOST_DEVICE GasState<Field> complete_combustion(
 
 /// A core that burns to equilibrium at `core_mixture_ratio`, diluted without
 /// reaction by the rest of the fuel, Eq. (8.3). `pressure` in Pa. At or above
-/// the core's mixture ratio everything reacts. The stream `fuel` must hold the
-/// atoms of the gas `fuel_species`; else InvalidInput. A core that fails gives
-/// its status.
+/// the core's mixture ratio everything reacts. The state is always that of a
+/// frozen mixture, so its derivatives are continuous there. The stream `fuel`
+/// must hold the atoms of the gas `fuel_species`; else InvalidInput. A core
+/// that fails gives its status.
 template <std::floating_point Field>
 COSMOS_HOST_DEVICE GasState<Field> diluted_core(
   const ThermodynamicTable<Field>& table,
@@ -160,11 +161,10 @@ COSMOS_HOST_DEVICE GasState<Field> diluted_core(
   {
     return GasState<Field>::failed(SolutionStatus::InvalidInput, 0);
   }
-  const bool all_reacts {mixture_ratio >= core_mixture_ratio};
-  const Field reacting_ratio {
-    all_reacts ? mixture_ratio : core_mixture_ratio};
+  const Field core_ratio {mixture_ratio > core_mixture_ratio ?
+    mixture_ratio : core_mixture_ratio};
   const PropellantStream<Field> core_propellants {
-    PropellantStream<Field>::blended(oxidizer, fuel, reacting_ratio)};
+    PropellantStream<Field>::blended(oxidizer, fuel, core_ratio)};
   const GasState<Field> core {equilibrium(
     table,
     core_propellants.element_amounts,
@@ -173,13 +173,12 @@ COSMOS_HOST_DEVICE GasState<Field> diluted_core(
     pressure,
     CarbonPhase::GasOnly,
     StartingPoint<Field>::cold())};
-  if (all_reacts || !core.is_converged())
+  if (!core.is_converged())
   {
     return core;
   }
   const Field core_mass {
-    mixture_ratio * (one + core_mixture_ratio) /
-    (core_mixture_ratio * (one + mixture_ratio))};
+    mixture_ratio * (one + core_ratio) / (core_ratio * (one + mixture_ratio))};
   const Field diluent {(one - core_mass) * fuel_amount};
   Composition<Field> composition {};
   composition.gas_amount = core_mass * core.composition.gas_amount + diluent;

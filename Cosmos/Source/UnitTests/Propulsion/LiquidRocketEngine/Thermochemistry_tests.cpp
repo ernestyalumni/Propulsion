@@ -1282,15 +1282,19 @@ TEST(Thermochemistry, ACoreKeepsItsCompositionWhenMethaneDilutesIt)
     EXPECT_LT(state.temperature, complete_combustion(
       table(), whole, Species::Methane, pressure).temperature);
   }
-  EXPECT_RELATIVE(diluted_core(table(), oxygen, methane, Species::Methane,
-    2.5, core_ratio, pressure).temperature,
-    solve(table(), Mixture {{
-      Stream::mixed(oxygen, methane, 2.5).element_amounts[CARBON],
-      Stream::mixed(oxygen, methane, 2.5).element_amounts[HYDROGEN],
-      Stream::mixed(oxygen, methane, 2.5).element_amounts[OXYGEN], 0.0}},
-      Assigned::specific_enthalpy(
-        Stream::mixed(oxygen, methane, 2.5).specific_enthalpy),
-      pressure).temperature, 1.0e-11);
+  // No jump where the last of the fuel joins the core, not in cp either: the
+  // gas that leaves is frozen on both sides.
+  const auto beside = [&](const double ratio)
+  {
+    return diluted_core(table(), oxygen, methane, Species::Methane, ratio,
+      core_ratio, pressure);
+  };
+  const State below {beside(core_ratio * (1.0 - 1.0e-9))};
+  const State above {beside(core_ratio * (1.0 + 1.0e-9))};
+  EXPECT_RELATIVE(above.temperature, core.temperature, 1.0e-8);
+  EXPECT_RELATIVE(above.temperature, below.temperature, 1.0e-8);
+  EXPECT_RELATIVE(above.heat_capacity, below.heat_capacity, 1.0e-8);
+  EXPECT_RELATIVE(above.heat_capacity, core.frozen_heat_capacity, 1.0e-8);
 }
 
 TEST(Thermochemistry, PreburnersRefuseAnotherFuel)

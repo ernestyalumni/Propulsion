@@ -36,6 +36,8 @@ pub mod rocket_performance;
 pub mod species;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod reference_tests;
 
 /// A parameter outside its physical or mathematical domain.
