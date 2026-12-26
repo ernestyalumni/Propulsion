@@ -627,9 +627,9 @@ disagreement between the tunnels.
   0.15 d above 20°, 0.5 d at 10° and 1 d at 6°. The model is too far aft at small
   angles, where the flow has not yet separated along the whole body as (15) assumes.
 - Flat-faced cylinder of 6 d (TM X-1658, Fig. 3): C_A within 0.13 up to 50° and
-  within 0.2 to 90° at both Mach numbers. C_N at 90°: 10.1 against 10.0 (Mach 2.86), 11.3 against 10.3
-  (Mach 1.5). At Mach 1.5 and 20–30° it is 1.1 low (2.6 and 4.7 measured): the lift
-  that a blunt face induces on the wall behind it is missing.
+  within 0.2 to 90° at both Mach numbers. C_N at 90°: 10.1 against 10.0 (Mach 2.86),
+  11.3 against 10.3 (Mach 1.5). At Mach 1.5 and 20–30° it is 1.1 low (2.6 and 4.7
+  measured): the lift that a blunt face induces on the wall behind it is missing.
 - Plates of TP-1889: rms 0.025–0.044 in C_N for aspect ratio 1, 0.04–0.07 for 2,
   0.08–0.12 for 0.5.
 - Short plates at low speed (TM 798) reach up to 1.8 times (31) between 15° and 40°,
@@ -675,6 +675,7 @@ Each is marked as an estimate where the code defines it.
 | D in Kn, (28) | The source used the mean chord of a winged body. |
 | η₀ and C_super together, (16) | Never measured together; section 12. |
 | Mach 3 to 5, (23), and 0.8 to 1.2, (18) | Chosen where the laws meet, and from the drag rise of cones. |
+| 5.5·10⁵ to 10⁷, (16) | The ends come from two bodies; the path between them is a choice. |
 | Air data for B, C_dn, F, P̄ and R in CO₂ | No data in CO₂. |
 
 All tables are fields of one coefficient set, so that better data can replace them.
@@ -685,9 +686,10 @@ All tables are fields of one coefficient set, so that better data can replace th
   error of the strip sum comes only from the shape of the body and the change of W
   within a strip, both of order L².
 - (12) telescopes: the potential lift of a body is independent of the cutting.
-- No law divides by V, W or sin α without a guard. All branches meet continuously, so
-  the load is a continuous function of velocity and state; its slope is bounded except
-  at u = 0, where windward and leeward ends change places through zero.
+- No law divides by V, W or sin α without a guard. All branches meet, so the load is a
+  continuous function of velocity and state. Its slope is bounded. It jumps at the
+  knots of the tables, where a min or max changes sides, and at u = 0, where windward
+  and leeward ends change places.
 - Guards: V = 0 returns zero in the continuum; W = 0 leaves e_ψ arbitrary because its
   coefficient is zero; Re_a = 0 gives C_F = 0; thrust = 0 means C_T = 0 even if q = 0.
 - erf x = (2/√π)e^{−x²}Σ_{n≥0} 2ⁿx^{2n+1}/(2n+1)!!, whose terms are all positive, for
@@ -709,10 +711,13 @@ All tables are fields of one coefficient set, so that better data can replace th
    rotation, equal to −ρuω_y[(x_b − x_c)²S_b + ∫S(x − x_c)dx] for a slender one.
 8. (25)–(27): sphere and cylinder against their closed forms; a plate against (34);
    S → ∞ against Newtonian flow with C_s = 2 plus the diffuse part.
-9. Loads along Mach 0–30 and Kn 10⁻⁷–10³ have no jump: halving the step halves the
-   largest difference.
+9. Loads along Mach 0–30, Kn 10⁻⁷–10³ and α have no jump: the two sides of every
+   number at which a formula changes agree, and halving the step of a sweep halves
+   the largest difference.
 10. Plates: slope 4/M at large M, g at small, (33) against the integrals of section 8;
     hinge moment equal to the moment of the force; both faces give the same size.
 11. Tunnel data of section 12 with the errors given there.
 12. (38) with p_s = ρV², h_s = ½V²: 1.748·10⁻⁴√(ρ/r_n)V³. (40): balance to rounding.
 13. The same in single precision, and with thin air, zero density and rest.
+14. Without engines or wind the air takes energy from the vehicle: F·V < 0 for a body
+    of any profile, at any angle and in every regime.

@@ -218,9 +218,15 @@ mod tests
     assert_eq!(c(0.5), 0.0);
     assert_eq!(c(0.8), 0.0);
     assert!((c(1.0) - 0.5 * c(1.2)).abs() < 1.0e-15);
+    // level from the end of the rise to where the law of cones takes over
+    assert_eq!(c(1.2), c(1.5));
+    assert!(c(2.0) < c(1.5));
     // a wall across the stream feels the stagnation pressure and no more
-    let wall = windward_slope_pressure_coefficient(1.5_f64, 1.0, 1.4);
-    assert_eq!(wall, stagnation_pressure_coefficient(1.5, 1.4));
+    for mach in [1.2, 1.5, 3.0]
+    {
+      let wall = windward_slope_pressure_coefficient(mach, 1.0_f64, 1.4);
+      assert_eq!(wall, stagnation_pressure_coefficient(mach, 1.4));
+    }
   }
 
   #[test]

@@ -6,13 +6,17 @@
 use cosmos_numerical::field::RealField;
 
 /// Mach numbers between which slender-body flow gives way to Newtonian flow,
-/// eq. (23). Chosen where the drag of a cylinder broadside agrees between the
-/// two: 1.17 against 1.32 at Mach 3 and 1.21 against 1.27 at Mach 5.
+/// eq. (23).
+///
+/// ESTIMATE: chosen where the drag of a cylinder broadside agrees between the
+/// two, 1.17 against 1.32 at Mach 3 and 1.21 against 1.27 at Mach 5.
 pub const NEWTONIAN_BLEND_START_MACH: f64 = 3.0;
 pub const NEWTONIAN_BLEND_END_MACH: f64 = 5.0;
 
 /// Axial Mach numbers between which the pressure drag of a slope appears,
-/// eq. (18), after the drag rise of cones in NACA RM L54A27, Fig. 6.
+/// eq. (18).
+///
+/// ESTIMATE after the drag rise of cones in NACA RM L54A27, Fig. 6 (p. 13).
 pub const WAVE_DRAG_START_MACH: f64 = 0.8;
 pub const WAVE_DRAG_END_MACH: f64 = 1.2;
 
@@ -20,6 +24,8 @@ pub const WAVE_DRAG_END_MACH: f64 = 1.2;
 /// separation, eq. (16): the last at which the body of NASA TM X-3128 still has
 /// the subcritical drag, and the first at which Fig. 3 of NASA TR R-474 has
 /// supercritical values for every Mach number.
+///
+/// ESTIMATE for the path between them.
 pub const SUBCRITICAL_REYNOLDS_NUMBER: f64 = 5.5e5;
 pub const SUPERCRITICAL_REYNOLDS_NUMBER: f64 = 1.0e7;
 

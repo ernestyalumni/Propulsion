@@ -2,7 +2,8 @@
 //!
 //! Linear between the knots and constant beyond them. The comment of each table
 //! names its source and says where a number is an estimate. Note, sections 4,
-//! 5, 8, 9 and 14.
+//! 5, 8, 9 and 14. All were measured in air: for another gas each one is an
+//! ESTIMATE.
 //! C++ twin: `Aerodynamics/Coefficients.h`.
 
 use cosmos_numerical::field::RealField;
@@ -61,9 +62,11 @@ const END_EFFECT_SHARE: [(f64, f64); 6] =
   [(0.0, 1.0), (0.4, 0.90), (0.5, 0.76), (0.6, 0.58), (0.7, 0.32), (0.8, 0.0)];
 
 /// Integral around the circle of the pressure coefficient that the crossflow
-/// makes, against Mach number, eq. (17). Reduced for this library from the
-/// axial force of body N3C1 in NASA TM X-3128, Fig. 27(c) (p. 86); scatter 1.
-/// The first value is potential flow, the last Newtonian.
+/// makes, against Mach number, eq. (17). The first value is potential flow, the
+/// last Newtonian.
+///
+/// ESTIMATE between them: reduced for this library from the axial force of one
+/// body, N3C1 in NASA TM X-3128, Fig. 27(c) (p. 86), with a scatter of 1.
 const CROSSFLOW_AXIAL_PRESSURE: [(f64, f64); 8] = [
   (0.0, -2.0 * core::f64::consts::PI), (0.6, -6.2), (0.9, -4.9), (1.2, -1.0),
   (1.5, 0.7), (2.0, 2.3), (3.0, 2.76), (5.0, 2.84),

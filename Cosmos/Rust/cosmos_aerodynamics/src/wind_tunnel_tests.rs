@@ -217,7 +217,7 @@ fn errors(differences: impl Iterator<Item = f64>) -> (f64, f64, f64)
     squares += x * x;
     worst = worst.max(x.abs());
   }
-  (sum / count, (squares / count as f64).sqrt(), worst)
+  (sum / count, (squares / count).sqrt(), worst)
 }
 
 fn largest(series: Series) -> f64

@@ -328,6 +328,8 @@ impl<T: RealField> BodyAerodynamics<T>
     force
   }
 
+  /// Eq. (22). ESTIMATE: that the effect of the engines grows with the thrust
+  /// coefficient and is complete at 1.
   fn trailing_face_force(
     &self,
     face: &EndFace<T>,
