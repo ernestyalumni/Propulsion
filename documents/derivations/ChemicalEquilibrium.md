@@ -225,7 +225,9 @@ an interval above 6000 K it is not used.
 
 Graphite is `C(gr)`, three intervals to 600, 2000 and 6000 K. Liquid water is
 `H2O(L)`, two intervals to 373.15 and 600 K; it never forms here and only gives
-the activity of E8.
+the activity of E8. Its data begin at 273.15 K. Only a table without the gases
+that begin at 300 K gets below that; there the first interval is extrapolated
+and stands for supercooled water.
 
 ## 3. What flows in
 
@@ -789,8 +791,10 @@ at 16384 eps, 3.6·10⁻¹², in ln ε, which is four times what the residuals o
 states may leave, or when the bracket is that narrow. At most 200 steps. ε = 1
 returns the throat, ε < 1 or not finite is `InvalidInput`.
 
-*Colder than the data.* A state below 300 K counts as an upper end. If the
-bracket closes on it, the exit lies out of range and the status says so.
+*Colder than the data.* A state below 300 K counts as an upper end, and that end
+is marked as cold until a warmer one replaces it. If the bracket closes while it
+is marked, the status is `TemperatureBelowRange`, whichever of the two ends was
+computed last.
 
 *Failure* anywhere gives the whole result the status of the state that failed.
 The chamber is still returned; throat, exit and velocities are NaN.
@@ -1125,8 +1129,8 @@ faster, because pB adds to the enthalpy that drives it.
 
 *How sure.* The Peng–Robinson equation, B = b − a(T)/(RT) from critical
 constants, gives 18.7 cm³/mol for the methane chamber against 18.8, 17.7 against
-12.1 for hydrogen and 18.9 against 21.7 for RP-1. So Z − 1 is known to about a
-third. The shift of the equilibrium by the fugacities is left out. In every
+12.1 for hydrogen and 18.9 against 21.7 for RP-1. So Z − 1 is uncertain by up to
+a half. The shift of the equilibrium by the fugacities is left out. In every
 ln K it is of the order of Z − 1.
 
 **The ideal gas is good to 0.3 % of c* at 300 bar and 0.5 % at 500 bar**, on the
@@ -1169,7 +1173,8 @@ state** above some 100 bar.
 
 SI throughout, amounts per kilogram of mixture. **(d)** marks what
 `performance_point` calls: in C++ it is host/device, with C arrays, and does not
-throw or allocate.
+throw or allocate. The C++ headers are named like the Rust files: `Species.h`,
+`GasState.h` and so on.
 
 ```text
 UNIVERSAL_GAS_CONSTANT, NASA_GAS_CONSTANT            J/(mol K)
@@ -1406,8 +1411,9 @@ From outside
     0.01 to 1000 bar, and 6 with graphite, within 3·10⁻⁷, the gaps of §2.2.
 37. The books: §16.
 
-**Reference values** of this module for liquid oxygen and methane at O/F 3.6 and
-300 bar, shifting, ε = 40, for the second implementation:
+**Reference values** of this module, double precision, for the second
+implementation. Liquid oxygen and methane at O/F 3.6 and 300 bar, shifting,
+ε = 40:
 
 | b_C, b_H, b_O, mol/kg | 13.550995567, 54.203982269, 48.914877786 |
 |---|---|
@@ -1421,15 +1427,45 @@ From outside
 | activity of carbon | 1.79377660487·10⁻⁵ |
 | c*, c_v, m/s | 1850.94378844; 3638.70669942 |
 | p_e, Pa; γ by thrust | 78277.8336903; 1.13077265213 |
+| frozen from the throat: c_v; p_e; γ | 3465.66859323; 60029.3876888; 1.21134856691 |
+| frozen from the chamber: c*; c_v; p_e; γ | 1817.87092236; 3415.97618039; 59051.0440078; 1.20488409504 |
 
-NASA's `cea` 3.3.4 gives 3762.40688 K, 1850.950572 and 3638.718367 m/s with its
-larger R.
+The same liquids at O/F 0.3 and 300 bar:
+
+| | T, K | M̄, kg/mol | cp, J/(kg K) | γ_s | |
+|---|---|---|---|---|---|
+| equilibrium, gas | 947.340945136 | 0.0173811319401 | 5798.98289323 | 1.13261612587 | activity of carbon 3.644270953 |
+| with graphite | 942.883214254 | 0.0155213590741 | 5755.41751595 | 1.14064113639 | n_s 7.6201016117 mol/kg |
+| complete combustion | 1019.91396732 | 0.0181285908174 | 3801.61229252 | 1.13719463096 | |
+| core, r_c = 1.9 | 737.094795720 | 0.0158486681705 | 3198.54244632 | 1.19619680580 | |
+
+Standard states:
+
+| | T, K | cp/R | h/RT | s/R |
+|---|---|---|---|---|
+| H2O | 500 | 4.236549619675 | −56.503930714299 | 24.839642106101 |
+| H2O | 3500 | 7.006072663709 | −2.933913472190 | 35.584342277959 |
+| graphite | 1500 | 2.874151704187 | 1.864322554790 | 4.054556177071 |
+
+NASA's `cea` 3.3.4 gives 3762.40688 K, 1850.950572 and 3638.718367 m/s for the
+first case with its larger R.
+
+**This note is enough.** Its author wrote the model a second time from the
+equations and the algorithm above and from `thermo.inp`, in Python (3.13.9,
+NumPy 2.5.5; not in the repository), and compared it with the Rust module: 1296
+equilibria at O/F 0.1 to 100, 0.01 to 1000 bar and 300 to 6000 K, with and
+without graphite, and 1620 nozzles at 1 to 300 bar and ε from 1.0001 to 150 with
+all three chemistries. Every status agrees. T, M̄, s, cp and γ_s agree within
+2·10⁻¹³, c* and c_v within 5·10⁻¹², p_e and T_e within 10⁻¹⁰, the worst at ε =
+1.0001: near the throat ln ε grows with the square of x, so its tolerance leaves
+p_e least certain there.
 
 ## 15. Golden tables
 
 C++ emits, Rust reads. Suggested tables and tolerances. Two implementations stop
 at different points inside the tolerance of §4.8; T is then good to 10⁻¹¹, and a
-trace, whose exponent is some 100, to 10⁻⁹.
+trace, whose exponent is some 100, to 10⁻⁹. Near ε = 1 allow 10⁻⁹ for p_e and
+T_e.
 
 | Table | Columns | Tolerance, relative |
 |---|---|---|
