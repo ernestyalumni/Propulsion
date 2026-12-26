@@ -23,9 +23,10 @@ pub const MAXIMUM_WIND_ALTITUDES: usize = 32;
 pub const VON_KARMAN_CONSTANT: f64 = 0.4;
 /// Height of NASA's reference wind, 60 ft, m. NASA/TM-2008-215633 Eq. (2.1).
 pub const REFERENCE_WIND_HEIGHT: f64 = 18.3;
-/// NASA's laws for the ground wind at Kennedy Space Center hold for peak winds
-/// at the reference height above this, m/s. NASA/TM-2008-215633, p. 2-6.
-pub const LEAST_KENNEDY_PEAK_WIND: f64 = 2.0;
+/// The least peak wind at the reference height for which both of NASA's laws for
+/// the ground wind at Kennedy Space Center hold, m/s. NASA/TM-2008-215633,
+/// p. 2-23, for the gust factor; p. 2-6 lets the peak wind go down to 2 m/s.
+pub const LEAST_KENNEDY_PEAK_WIND: f64 = 4.0;
 /// Peak wind at the reference height for launch at Kennedy Space Center, m/s:
 /// the 99th percentile in the windiest hour of the windiest month.
 /// SLS-SPEC-159 revision I, p. 60.
@@ -64,28 +65,28 @@ const KENNEDY_WIND_ENVELOPE: [(f64, [f64; 5]); 13] = [
 ];
 
 /// Altitude above the MOLA areoid in km, eastward and northward wind in m/s, of
-/// the reference run of Mars-GRAM 2001. NASA/TM-2001-210961, Appendix C,
-/// pp. 35-39.
-const MARS_GRAM_2001_WIND: [(f64, f64, f64); 19] = [
-  (0.0, 3.7, -7.7),
-  (5.0, 2.6, 3.0),
+/// the reference run of Mars-GRAM 2010. NASA/TM-2014-217499, Appendix C,
+/// pp. 39-46.
+const MARS_GRAM_2010_WIND: [(f64, f64, f64); 19] = [
+  (0.0, 2.8, -7.9),
+  (5.0, 2.5, 3.0),
   (10.0, -16.4, 9.5),
   (15.0, -19.7, 10.8),
   (20.0, -30.6, 8.2),
   (25.0, -42.1, 9.5),
-  (30.0, -60.3, -4.6),
+  (30.0, -60.3, -4.5),
   (35.0, -84.4, -14.5),
-  (40.0, -99.5, -9.0),
-  (45.0, -130.0, -12.8),
-  (50.0, -130.1, 12.2),
+  (40.0, -89.0, -9.0),
+  (45.0, -86.7, -12.8),
+  (50.0, -86.4, 12.2),
   (55.0, -68.2, -1.9),
-  (60.0, -45.8, -12.6),
-  (65.0, -29.5, -23.1),
-  (70.0, -48.9, -39.1),
-  (75.0, -48.0, -19.0),
-  (80.0, 8.3, -7.3),
-  (85.0, 8.9, -11.8),
-  (90.0, 7.1, -18.2),
+  (60.0, -45.7, -12.5),
+  (65.0, -29.4, -23.0),
+  (70.0, -48.9, -39.0),
+  (75.0, -47.9, -19.0),
+  (80.0, -10.7, -10.3),
+  (85.0, 7.9, -7.9),
+  (90.0, 8.6, -12.5),
 ];
 
 /// Altitude in km; horizontal and vertical standard deviation in m/s of light,
@@ -166,7 +167,7 @@ pub enum WindError
   DirectionOutOfRange,
   /// Not in (0, reference height), or the reference height is not finite.
   RoughnessLengthOutOfRange,
-  /// The peak wind is not above `LEAST_KENNEDY_PEAK_WIND`, or not finite.
+  /// The peak wind is below `LEAST_KENNEDY_PEAK_WIND`, or not finite.
   PeakWindOutOfRange,
   /// The ground is not finite, or its height of `CONSTANT_WIND_TOP` is not
   /// below the first altitude of the table.
@@ -286,7 +287,7 @@ impl<T: RealField> LogarithmicSurfaceLayer<T>
   /// From a mean speed in m/s at a height in m, and the roughness length in m:
   /// 1e-4 to 1e-3 for sand, 1e-3 to 1e-2 for mown grass, 0.1 to 0.3 for
   /// palmetto (NASA/TM-2008-215633, Table 2-21, p. 2-19); 0.01 on Mars
-  /// (NASA/TM-2001-210961, p. 6).
+  /// (NASA/TM-2014-217499, p. 6).
   pub fn new(
     reference_speed: T,
     reference_height: T,
@@ -344,7 +345,7 @@ impl<T: RealField> KennedySurfaceWind<T>
   /// strongly as in the mean of the observations plus three deviations.
   pub fn new(reference_peak_speed: T) -> Result<Self, WindError>
   {
-    if !(reference_peak_speed > T::from_f64(LEAST_KENNEDY_PEAK_WIND)
+    if !(reference_peak_speed >= T::from_f64(LEAST_KENNEDY_PEAK_WIND)
       && reference_peak_speed.is_finite())
     {
       return Err(WindError::PeakWindOutOfRange);
@@ -587,17 +588,17 @@ pub fn kennedy_launch_wind<T: RealField>(
     .with_surface_layer(ground_altitude, SurfaceLayer::Kennedy(surface_wind))
 }
 
-/// The mean wind that Mars-GRAM 2001 computes near the site of Viking 1, 0 to
+/// The mean wind that Mars-GRAM 2010 computes near the site of Viking 1, 0 to
 /// 90 km above the areoid, at solar longitude 97 degrees in the late afternoon.
 ///
 /// One output of a model, not a percentile: an example of the size of the wind,
 /// not a design case.
-pub fn mars_gram_2001_wind<T: RealField>() -> WindProfile<T>
+pub fn mars_gram_2010_wind<T: RealField>() -> WindProfile<T>
 {
   WindProfile::from_velocities(
-    &MARS_GRAM_2001_WIND.map(|(altitude, _, _)| metres(altitude)),
-    &MARS_GRAM_2001_WIND.map(|(_, east, _)| T::from_f64(east)),
-    &MARS_GRAM_2001_WIND.map(|(_, _, north)| T::from_f64(north)))
+    &MARS_GRAM_2010_WIND.map(|(altitude, _, _)| metres(altitude)),
+    &MARS_GRAM_2010_WIND.map(|(_, east, _)| T::from_f64(east)),
+    &MARS_GRAM_2010_WIND.map(|(_, _, north)| T::from_f64(north)))
     .expect("the published winds form a profile")
 }
 
@@ -1290,7 +1291,7 @@ mod tests
   #[test]
   fn the_ground_wind_at_kennedy_grows_from_zero_at_the_ground()
   {
-    for reference in [2.01, 5.0, 17.7, 60.0]
+    for reference in [LEAST_KENNEDY_PEAK_WIND, 5.0, 17.7, 60.0]
     {
       let wind = KennedySurfaceWind::new(reference).unwrap();
       assert_close(wind.peak_speed(REFERENCE_WIND_HEIGHT), reference, 1.0e-13);
@@ -1307,7 +1308,7 @@ mod tests
         below = mean;
       }
     }
-    for reference in [2.0, 0.0, -17.7, f64::NAN, f64::INFINITY]
+    for reference in [3.999, 2.0, 0.0, -17.7, f64::NAN, f64::INFINITY]
     {
       assert_eq!(KennedySurfaceWind::new(reference),
         Err(WindError::PeakWindOutOfRange));
@@ -1384,8 +1385,11 @@ mod tests
     }
     assert_eq!(kennedy_wind_envelope(WindPercentile::Fifty, 270.0),
       Err(WindError::DirectionOutOfRange));
-    let mars = mars_gram_2001_wind::<f64>();
-    for (kilometres, east, north) in MARS_GRAM_2001_WIND
+    let mars = mars_gram_2010_wind::<f64>();
+    // NASA/TM-2014-217499, Appendix C, pp. 40-46. The golden vectors have the
+    // rest.
+    for (kilometres, east, north) in [(0.0, 2.8, -7.9), (40.0, -89.0, -9.0),
+      (45.0, -86.7, -12.8), (50.0, -86.4, 12.2), (90.0, 8.6, -12.5)]
     {
       assert_all_close(&mars.wind_at(1000.0 * kilometres).velocity(),
         &[east, north, 0.0], 1.0e-12);
@@ -2205,8 +2209,8 @@ mod tests
       WindPercentile::NinetyNine, 4.5, -29.0).unwrap();
     let single = kennedy_launch_wind::<f32>(
       WindPercentile::NinetyNine, 4.5, -29.0).unwrap();
-    let mars = mars_gram_2001_wind::<f64>();
-    let single_mars = mars_gram_2001_wind::<f32>();
+    let mars = mars_gram_2010_wind::<f64>();
+    let single_mars = mars_gram_2010_wind::<f32>();
     let turbulence =
       EarthTurbulence::<f64>::new(TurbulenceSeverity::Severe, 1.1).unwrap();
     let single_turbulence =

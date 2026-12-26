@@ -35,7 +35,8 @@ independent implementation in Python (NumPy, SciPy) that shares no code with it.
 | **DSNE** | SLS-SPEC-159 revision I, *Cross-Program Design Specification for Natural Environments*, October 2021 | ground wind at launch, discrete gusts aloft |
 | **TM-4168** | Justus et al., NASA TM-4168, *New Atmospheric Turbulence Model for Shuttle Applications*, 1990 | the origin of the turbulence tables: a program listing with its data |
 | **Leahy** | Leahy, *Discrete Gust Model for Launch Vehicle Assessments*, 2008 | the size of a gust for a given risk |
-| **MG01** | NASA/TM-2001-210961, *Mars-GRAM 2001: Users Guide* | a wind profile for Mars, a surface law |
+| **MG10** | NASA/TM-2014-217499, *Mars Global Reference Atmospheric Model 2010 Version: Users Guide* | a wind profile for Mars, a surface law |
+| **MG01** | NASA/TM-2001-210961, *Mars-GRAM 2001: Users Guide* | the same run nine years earlier (section 3.6) |
 | **MTED** | NASA/TM-2001-210935, *Mars Transportation Environment Definition Document* | surface winds on Mars |
 | **TM-108509** | *Mars-GRAM version 3.34: Programmer's Guide*, 1996 | what its perturbations are (section 10) |
 | **Zipfel** | *Modeling and Simulation of Aerospace Vehicle Dynamics*, 2000 | wind (10.139), turbulence (10.140)–(10.143), incidence angles (3.20), (3.21) |
@@ -46,7 +47,9 @@ Where they differ:
 |---|---|---|---|
 | Wind direction | Zipfel p. 466 and all of NASA: the direction the wind comes *from*, clockwise from north | – | the same |
 | Severe turbulence at 1 and 2 km | TM-4168 and DSNE: 3.90 and 4.35 m/s horizontal | G93 and G08: 5.70 and 5.80 m/s | the first pair (section 5.9) |
-| Scale length aloft | Zipfel p. 468: 150 m at every altitude above about 200 m | G08 Table 2-71: 832 m at 1 km, 1.23 km at 10 km, 5 km at 18 km | G08. The intensities differ too, and the pair belongs together (section 7) |
+| Scale length aloft | Zipfel p. 469: 150 m at every altitude above about 200 m | G08 Table 2-71: 832 m at 1 km, 1.23 km at 10 km, 5 km at 18 km | G08. The intensities differ too, and the pair belongs together (section 7) |
+| Peak wind of 17.7 m/s at 18.3 m for launch | DSNE p. 60: the 99th percentile in the windiest hour of the windiest month | DSNE p. 349: the 95th percentile for an exposure of one hour | the number. Neither page says how the two agree |
+| Wind of the same run on Mars, 40 to 50 km | MG10: 86 to 89 m/s from the east | MG01: 100 to 130 m/s | MG10, the later version (section 3.6) |
 | Turbulence below 18.3 m | G08 p. 2-111: constant | G08 Table 2-70 and DSNE Table 3.5.8-1: the power law goes on to 10 m | constant |
 | Spectrum | Zipfel (10.143): two-sided in angular frequency | G08 (2.105), (2.106): one-sided in wave number | one-sided in wave number |
 | Components | Zipfel: one, in the load factor plane | G08: three | three, for any direction of flight (section 5.7) |
@@ -228,8 +231,8 @@ U(z) = U_r ln(z / z0) / ln(z_r / z0),     u* = kappa U_r / ln(z_r / z0)
 
 G08 Eq. (2.119) is this law at 18.3 m, with kappa = 0.4. G08 Table 2-21,
 p. 2-19, gives z0: 1e-3 to 1e-2 m for mown grass, 0.1 to 0.3 m for palmetto,
-1e-4 to 1e-3 m for sand. MG01 Eqs. (2.9) to (2.11), p. 6, uses the same law on
-Mars below 5 m, with z0 = 0.01 m.
+1e-4 to 1e-3 m for sand. MG10 Eqs. (9) to (11), p. 6, uses the same law on Mars
+below 5 m, with z0 = 0.01 m, or 0.0001 m over ice.
 
 ### 3.4 Ground wind at Kennedy Space Center
 
@@ -248,8 +251,12 @@ the fitted constant plus three standard deviations, 0.52 + 3 (0.36). The mean
 wind is the one to which turbulence is added. The peak already contains it.
 
 For launch `u_r = 17.7 m/s`, the 99th percentile of the hourly peak in the
-windiest hour of the windiest month (DSNE p. 60). The laws hold from 10 to 270 m
-and for `u_r > 2 m/s`. Both go to zero at the ground.
+windiest hour of the windiest month (DSNE p. 60). The laws hold from 10 to
+270 m. The peak profile holds for `u_r > 2 m/s` (G08 p. 2-6), the gust factor
+for `u_r >= 4 m/s` (G08 p. 2-23), so the pair for `u_r >= 4 m/s`. The narrower
+limit has a reason that the formula shows: p changes sign at
+`5 ln(0.435/0.283) = 2.15 m/s`, and below it gusts would grow with height
+relative to the mean. Peak and mean both go to zero at the ground.
 
 ### 3.5 From the ground to the table
 
@@ -291,23 +298,29 @@ strong winds there are mostly winter westerlies.
 
 No design envelope for the Texas coast was found in the sources read.
 
-**Mars.** MG01 Appendix C, pp. 35–39: the mean wind of the program's reference
-run, read from the page images. Eastward and northward components in m/s:
+**Mars.** MG10 Appendix C, pp. 39–46: the mean wind of the program's reference
+run. Eastward and northward components in m/s:
 
 | km | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| E | 3.7 | 2.6 | −16.4 | −19.7 | −30.6 | −42.1 | −60.3 | −84.4 | −99.5 | −130.0 |
-| N | −7.7 | 3.0 | 9.5 | 10.8 | 8.2 | 9.5 | −4.6 | −14.5 | −9.0 | −12.8 |
+| E | 2.8 | 2.5 | −16.4 | −19.7 | −30.6 | −42.1 | −60.3 | −84.4 | −89.0 | −86.7 |
+| N | −7.9 | 3.0 | 9.5 | 10.8 | 8.2 | 9.5 | −4.5 | −14.5 | −9.0 | −12.8 |
 
 | km | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 | 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| E | −130.1 | −68.2 | −45.8 | −29.5 | −48.9 | −48.0 | 8.3 | 8.9 | 7.1 |
-| N | 12.2 | −1.9 | −12.6 | −23.1 | −39.1 | −19.0 | −7.3 | −11.8 | −18.2 |
+| E | −86.4 | −68.2 | −45.7 | −29.4 | −48.9 | −47.9 | −10.7 | 7.9 | 8.6 |
+| N | 12.2 | −1.9 | −12.5 | −23.0 | −39.0 | −19.0 | −10.3 | −7.9 | −12.5 |
 
 The run starts near Viking 1 (22.98 N, 48.47 W at 0 km) at Ls = 97 degrees, dust
 optical depth 0.3, 16 h local time, and moves 0.5 degrees north, 0.5 degrees
 west and 500 s on with every 5 km. Altitude is above the MOLA areoid. The ground
 there is at −3.6 km.
+
+MG01 Appendix C, pp. 35–39, prints the same run from the version of 2001. The
+two agree to 0.1 m/s from 5 to 35 km and from 55 to 75 km. At 40, 45 and 50 km
+the older eastward wind is −99.5, −130.0 and −130.1 m/s, up to 44 m/s stronger,
+and at 80 km it has the other sign. The difference is a measure of how well such
+a wind is known.
 
 This is one output of a model, a mean and not a percentile. It is an example of
 the size of the wind, not a design case.
@@ -936,7 +949,7 @@ wind
     .wind_at(altitude)  .last_altitude()
   kennedy_wind_envelope(percentile, direction)
   kennedy_launch_wind(percentile, direction, h_g)
-  mars_gram_2001_wind()
+  mars_gram_2010_wind()
   wind_axes(psi), local_to_inertial(geodetic, local)
   OneMinusCosineGust::new(A, start, delta, b)
     .speed(position)  .end()

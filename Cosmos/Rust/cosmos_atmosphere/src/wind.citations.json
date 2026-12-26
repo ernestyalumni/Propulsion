@@ -26,7 +26,7 @@
       "url": "https://ntrs.nasa.gov/citations/20090022159",
       "title": "NASA/TM-2008-215633, Terrestrial Environment (Climatic) Criteria Guidelines for Use in Aerospace Vehicle Development, 2008 Revision",
       "accessed": "2026-12-25",
-      "supports": "ground wind and gust factor, Eqs. (2.1), (2.2), (2.16)-(2.18); logarithmic law, Eqs. (2.8), (2.119), and roughness lengths, Table 2-21; discrete gusts, Eqs. (2.73)-(2.77); Dryden spectra, Eqs. (2.105), (2.106); boundary layer, Eqs. (2.113)-(2.124) and Table 2-70; turbulence aloft, Table 2-71, with three corrections in the note, section 8; wind envelope, Table 2-72; joint to the ground, p. 2-138"
+      "supports": "ground wind and gust factor, Eqs. (2.1), (2.2), (2.16)-(2.18), and the limits of their validity, pp. 2-6, 2-23; logarithmic law, Eqs. (2.8), (2.119), and roughness lengths, Table 2-21; discrete gusts, Eqs. (2.73)-(2.77); Dryden spectra, Eqs. (2.105), (2.106); boundary layer, Eqs. (2.113)-(2.124) and Table 2-70; turbulence aloft, Table 2-71, with three corrections in the note, section 8; wind envelope, Table 2-72; joint to the ground, p. 2-138"
     },
     {
       "url": "https://ntrs.nasa.gov/citations/19940010351",
@@ -53,10 +53,16 @@
       "supports": "size of a gust in turbulence for a given risk"
     },
     {
+      "url": "https://ntrs.nasa.gov/citations/20140003184",
+      "title": "NASA/TM-2014-217499, Mars Global Reference Atmospheric Model 2010 Version: Users Guide",
+      "accessed": "2026-12-25",
+      "supports": "wind of the reference run, Appendix C, pp. 39-46; logarithmic law and roughness length on Mars, Eqs. (9)-(11), p. 6"
+    },
+    {
       "url": "https://ntrs.nasa.gov/citations/20010056680",
       "title": "NASA/TM-2001-210961, Mars-GRAM 2001: Users Guide",
       "accessed": "2026-12-25",
-      "supports": "wind of the reference run, Appendix C, pp. 35-39; logarithmic law and roughness length on Mars, Eqs. (2.9)-(2.11), p. 6"
+      "supports": "the same run from the earlier version, Appendix C, pp. 35-39, compared in the note, section 3.6"
     },
     {
       "url": "https://ntrs.nasa.gov/citations/20010046858",
