@@ -419,7 +419,7 @@ fn engine_loads<T: RealField, const N: usize>(
 
 /// The specific acceleration of the liquid at a slosh mass, m/s^2: axial, and
 /// the two lateral components, equations (6.9) and (6.10) of the note.
-fn slosh_acceleration<T: RealField, const N: usize>(
+pub(super) fn slosh_acceleration<T: RealField, const N: usize>(
   slosh: &SloshParameters<T>,
   mass: &MassProperties<T, N>,
   external: &GeneralizedForce<T, N>,
@@ -432,12 +432,17 @@ fn slosh_acceleration<T: RealField, const N: usize>(
   let arm = slosh.station - center[0];
   let torque = subtract(&external.torque, &cross(center, &external.force));
   let [x, y, z] = *center;
+  let inertia_x = integrals.inertia[0][0] - total_mass * (y * y + z * z);
   let inertia_y = integrals.inertia[1][1] - total_mass * (x * x + z * z);
   let inertia_z = integrals.inertia[2][2] - total_mass * (x * x + y * y);
+  // Euler's equations. For a slender vehicle the products of rates here all but
+  // cancel those of the centripetal acceleration below.
+  let pitching = (torque[1] + (inertia_z - inertia_x) * p * r) / inertia_y;
+  let yawing = (torque[2] + (inertia_x - inertia_y) * p * q) / inertia_z;
   [
     external.force[0] / total_mass - (q * q + r * r) * arm,
-    external.force[1] / total_mass + (torque[2] / inertia_z + p * q) * arm,
-    external.force[2] / total_mass - (torque[1] / inertia_y - p * r) * arm,
+    external.force[1] / total_mass + (yawing + p * q) * arm,
+    external.force[2] / total_mass - (pitching - p * r) * arm,
   ]
 }
 

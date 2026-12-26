@@ -15,8 +15,9 @@ use cosmos_numerical::linear_algebra::fixed_size::{
 use super::synthetic::*;
 use crate::simulation::effectors::{effectors_now, EffectorNode};
 use crate::simulation::loads::{
-  vehicle_loads, NoLoadItems, StepConditions, VehicleLoads,
+  slosh_acceleration, vehicle_loads, NoLoadItems, StepConditions, VehicleLoads,
 };
+use crate::simulation::mass_properties::SloshParameters;
 use crate::simulation::*;
 
 const ORIGIN: [f64; 3] = [7.0e6, 0.0, 0.0];
@@ -230,6 +231,66 @@ fn the_slosh_pole_of_powered_flight_is_that_of_wie()
       let square = -result.generalized[coordinate] / 1.0e-3;
       assert!(
         (square / expected - 1.0).abs() < 1.0e-9, "{square} {expected}");
+    }
+  }
+}
+
+/// What the liquid feels at its station, (6.9) and (6.10), is the acceleration
+/// that the equations of motion give a rigid vehicle there, for any rates. A
+/// spinning vehicle that cones without torque hardly accelerates its axis
+/// sideways, although `omega_x omega_y` times the distance is large.
+#[test]
+fn liquid_feels_the_acceleration_of_the_rigid_vehicle()
+{
+  let vehicle = FlightVehicle::<f64, 0>::new(&FlightVehicleParts
+  {
+    structure: tube(&RigidShapes, LENGTH, DRY_MASS, 1.8),
+    structural_model: StructuralModel::new([], []).unwrap(),
+    tanks: weightless_tanks(),
+    engines: vec![],
+    aerodynamics: None,
+    reaction_jets: None,
+    sensor_station: 0.0,
+    load_stations: vec![],
+  }, &RigidShapes).unwrap();
+  let mass = mass_properties(&vehicle, 1.0, &vehicle.dry_tanks());
+  let center = [0.5 * LENGTH, 0.0, 0.0];
+  for (force, torque, omega) in [
+    ([0.0; 3], [0.0; 3], [0.4, 0.3, 0.0]),
+    ([0.0; 3], [0.0; 3], [0.4, 0.0, -0.3]),
+    ([4.0e5, -2.0e4, 3.0e4], [1.0e4, 5.0e5, -8.0e5], [0.3, -0.2, 0.25])]
+  {
+    let load = GeneralizedForce
+      { force, torque: add(&torque, &cross(&center, &force)),
+        generalized: [] };
+    let motion = FlexibleState::<f64, 0>::rigid(
+      ORIGIN, [0.0; 3], identity_quaternion(), omega);
+    let result = accelerations(&mass.integrals, &motion, &load).unwrap();
+    for station in [3.0, 33.0]
+    {
+      let point = [station, 0.0, 0.0];
+      let expected = add(
+        &add(&result.linear, &cross(&result.angular, &point)),
+        &cross(&omega, &cross(&omega, &point)));
+      let slosh = SloshParameters
+      {
+        coordinates: SloshCoordinates { y: 0, z: 1 },
+        mass: 1.0,
+        station,
+        stiffness_per_acceleration: 1.0,
+        holding_stiffness_per_acceleration: 1.0,
+        viscous_damping: 0.0,
+        baffle_damping: 0.0,
+        minimum_axial_acceleration: 0.0,
+        bulkhead_near_surface: false,
+      };
+      let found = slosh_acceleration(&slosh, &mass, &load, &center, &omega);
+      for axis in 0..3
+      {
+        assert!(
+          (found[axis] - expected[axis]).abs() < 1.0e-9,
+          "{omega:?} {found:?} {expected:?}");
+      }
     }
   }
 }

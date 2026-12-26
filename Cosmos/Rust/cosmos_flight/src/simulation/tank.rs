@@ -335,8 +335,16 @@ impl<T: RealField, const N: usize> TankKnot<T, N>
         second_moment = second_moment + mass * station * station;
         lumped.add(mass, zero, station, load_stations);
       }
-      // Liquid turns with less than its rigid inertia. The particles know.
-      let excess = (integrals.inertia[1][1] - second_moment) / knot.mass;
+      // Liquid turns with less than its rigid inertia. The particles know. An
+      // empty tank has none.
+      let excess = if knot.mass > zero
+      {
+        (integrals.inertia[1][1] - second_moment) / knot.mass
+      }
+      else
+      {
+        zero
+      };
       for j in 0..load_stations.len()
       {
         lumped.rotary_inertia[j] =

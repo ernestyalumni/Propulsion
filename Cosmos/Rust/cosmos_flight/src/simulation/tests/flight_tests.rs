@@ -545,6 +545,67 @@ fn the_bending_moment_of_a_beam_pushed_at_its_end()
   assert!(distance < LENGTH / 31.0);
 }
 
+/// A free uniform tube that spins at p and cones at q. Euler's equations give
+/// `r' = (I_x/I_t - 1) p q`, so with `mu` the mass per length, `k` the radius of
+/// gyration of a section and `s` the distance from the middle a length feels the
+/// force `-mu p q (I_x/I_t) s` and the couple `-mu k^2 p q (I_x/I_t - 2)`. The
+/// moment of what is ahead of `s` is their integral. It vanishes at both ends.
+#[test]
+fn the_bending_moment_of_a_free_tumbling_tube()
+{
+  let (mass, gyration, count, pieces) = (5.0e4, 1.8, 31, 1200);
+  let structure = (0..pieces).flat_map(|k| {
+    BeamSection::undeformed(LENGTH * (k as f64 + 0.5) / pieces as f64)
+      .ring_of_particles::<4>(mass / pieces as f64, gyration).unwrap()
+  }).collect();
+  let vehicle = FlightVehicle::<f64, 0>::new(&FlightVehicleParts
+  {
+    structure,
+    structural_model: StructuralModel::new([], []).unwrap(),
+    tanks: weightless_tanks(),
+    engines: vec![],
+    aerodynamics: None,
+    reaction_jets: None,
+    sensor_station: 0.0,
+    load_stations: (0..count)
+      .map(|k| LENGTH * k as f64 / (count - 1) as f64).collect(),
+  }, &RigidShapes).unwrap();
+  let (p, q) = (0.3, 0.2);
+  for omega in [[p, q, 0.0], [p, 0.0, -q]]
+  {
+    let mut state = VehicleState::new(0.0, FlexibleState::rigid(
+      [7.0e6, 0.0, 0.0], [0.0; 3], identity_quaternion(), omega),
+      vehicle.full_tanks());
+    let summary = fly(
+      &vehicle, &deep_space(), &phase(0.01, 1, 0.01), &vacuum(), &mut state,
+      hold(identity_quaternion(), 0.0));
+    let density = mass / LENGTH;
+    let half = 0.5 * LENGTH;
+    let ratio = 2.0 * gyration * gyration
+      / (LENGTH * LENGTH / 12.0 + gyration * gyration);
+    let exact = |s: f64| density * p * q
+      * (ratio * ((half.powi(3) - s.powi(3)) / 3.0
+          - 0.5 * s * (half * half - s * s))
+        + gyration * gyration * (ratio - 2.0) * (half - s));
+    let largest = (0..count).fold(0.0_f64, |m, k| {
+      m.max(exact(LENGTH * k as f64 / (count - 1) as f64 - half).abs())
+    });
+    assert!(largest > 1.5e3);
+    for k in 0..count
+    {
+      let s = LENGTH * k as f64 / (count - 1) as f64 - half;
+      let found = summary.bending_moment_envelope[k];
+      // The couple of half an interval sits at the station itself.
+      let interval = if k + 1 < count { 0.5 * LENGTH / (count - 1) as f64 }
+        else { 0.0 };
+      let ahead = exact(s)
+        - density * p * q * gyration * gyration * (ratio - 2.0) * interval;
+      assert!(
+        (found - ahead.abs()).abs() < 0.01 * largest, "{k} {found} {ahead}");
+    }
+  }
+}
+
 /// Without couples at the tail the moment there is zero, because the inertia
 /// of all that is ahead balances all loads on it. A load left out or counted
 /// twice would show.

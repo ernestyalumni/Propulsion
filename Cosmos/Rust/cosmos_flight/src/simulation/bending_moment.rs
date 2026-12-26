@@ -187,10 +187,13 @@ pub fn bending_moments<T: RealField, const N: usize>(
       turning[1] = turning[1] - section.slope_z[i] * rate;
       turning[2] = turning[2] + section.slope_y[i] * rate;
     }
-    for axis in 1..3
-    {
-      torque[axis] = torque[axis] - lumped.rotary_inertia[j] * turning[axis];
-    }
+    // J omega' + omega x (J omega) of the disk that the station stands for.
+    let [p, q, r] = state.angular_velocity;
+    let across = lumped.rotary_inertia[j];
+    let gyroscopic =
+      dry_mass_factor * stations[j].structure_axial_inertia - across;
+    torque[1] = torque[1] - (across * turning[1] + gyroscopic * p * r);
+    torque[2] = torque[2] - (across * turning[2] - gyroscopic * p * q);
   }
   result
 }

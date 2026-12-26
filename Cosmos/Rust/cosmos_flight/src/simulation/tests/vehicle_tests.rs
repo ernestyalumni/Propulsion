@@ -1,6 +1,6 @@
 //! The builder: what it computes from the parts, and what it refuses.
 
-use cosmos_dynamics::flexible_body::ShapeIntegrals;
+use cosmos_dynamics::flexible_body::{ShapeIntegrals, StructuralModel};
 use cosmos_dynamics::gimbal::GimbalAngles;
 use cosmos_dynamics::propellant_slosh::{LateralSlosh, LiquidState};
 
@@ -240,6 +240,37 @@ fn refuses_parts_that_do_not_fit()
       FlightVehicle::new(&parts, &beam()).err(), Some(*expected),
       "case {index}");
   }
+}
+
+/// A tank without slosh may run empty. Its first knot then weighs nothing and
+/// adds nothing, at the load stations too.
+#[test]
+fn an_empty_tank_adds_nothing()
+{
+  let complete = complete_parts();
+  let mut tanks = complete.tanks;
+  for tank in &mut tanks
+  {
+    tank.slosh = None;
+    tank.knots[0].mass = 0.0;
+  }
+  let vehicle = FlightVehicle::<f64, 0>::new(&FlightVehicleParts
+  {
+    structure: tube(&RigidShapes, LENGTH, DRY_MASS, 1.8),
+    structural_model: StructuralModel::new([], []).unwrap(),
+    tanks,
+    engines: complete.engines,
+    aerodynamics: None,
+    reaction_jets: None,
+    sensor_station: 28.0,
+    load_stations: complete.load_stations,
+  }, &RigidShapes).unwrap();
+  let knot = &vehicle.tanks[0].knots[0];
+  assert_eq!(knot.load_stations.mass, [0.0; LOAD_STATION_CAPACITY]);
+  assert_eq!(knot.load_stations.rotary_inertia, [0.0; LOAD_STATION_CAPACITY]);
+  assert_eq!(knot.integrals.inertia, [[0.0; 3]; 3]);
+  let empty = mass_properties(&vehicle, 1.0, &vehicle.dry_tanks());
+  assert_eq!(empty.integrals.mass, vehicle.structure_integrals.mass);
 }
 
 /// What guidance knows of the engines is what the loads make of them: thrust in

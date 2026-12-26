@@ -225,6 +225,8 @@ pub struct LoadStation<T, const N: usize>
   pub structure_mass: T,
   /// See [`StationMasses::rotary_inertia`], kg m^2.
   pub structure_rotary_inertia: T,
+  /// Of the structure about the axis, kg m^2. Liquid has none.
+  pub structure_axial_inertia: T,
 }
 
 /// A vehicle ready to fly. The builder is [`FlightVehicle::new`]; the fields
@@ -370,14 +372,18 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
       .collect::<Result<Vec<_>, _>>()?;
 
     let mut lumped = StationMasses::zero();
+    // Inertia about the axis is shared like a mass.
+    let mut about_axis = StationMasses::zero();
     if !parts.load_stations.is_empty()
     {
       for particle in &parts.structure
       {
         let [x, y, z] = particle.position;
-        let rotary =
-          particle.mass * (y * y + z * z) / (T::one() + T::one());
-        lumped.add(particle.mass, rotary, x, &parts.load_stations);
+        let axial = particle.mass * (y * y + z * z);
+        lumped.add(
+          particle.mass, axial / (T::one() + T::one()), x,
+          &parts.load_stations);
+        about_axis.add(axial, zero, x, &parts.load_stations);
       }
     }
     let load_stations = parts.load_stations.iter().enumerate()
@@ -387,6 +393,7 @@ impl<T: RealField, const N: usize> FlightVehicle<T, N>
           section: section_at(station)?,
           structure_mass: lumped.mass[j],
           structure_rotary_inertia: lumped.rotary_inertia[j],
+          structure_axial_inertia: about_axis.mass[j],
         })
       })
       .collect::<Result<Vec<_>, FlightVehicleError>>()?;

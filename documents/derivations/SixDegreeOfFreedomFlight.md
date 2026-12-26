@@ -269,8 +269,9 @@ divided by f_I. So thrust changes by f_T (exactly in vacuum) and specific impuls
   dV_s/dx = ω × e_x + Σ(0, v_i′, w_i′)η̇_i − (0, V_x v″, V_x w″).
 
 The last term is −θ′ × V with θ′ = (ϑ′, −w″, v″) and only V_x kept, the large component
-when the slender-body term matters. v″ is the mean over the strip, from the slopes at its
-ends. SA returns force and moment in section axes; both are turned by θ, then (3.2).
+when the slender-body term matters. Products of ω and θ are dropped as well: they are
+ω_xθ against Vv″ ≈ Vθ/ℓ, and ω_xℓ/V is below 10⁻² for a tenth of a radian per second.
+v″ is the mean over the strip, from the slopes at its ends. SA returns force and moment in section axes; both are turned by θ, then (3.2).
 
 A flap or a fin is rigid and moves with the section at its attachment. The velocity of its
 centroid d (from the axis point of that section, undeformed section axes) is
@@ -319,11 +320,18 @@ Q = −Kη − Cη̇.
 ### 6.7 Slosh
 
 The liquid of tank k feels, at the station x₁ of its slosh mass, the specific acceleration
-of the rigid vehicle there. With ξ = x₁ − c_x, T_c = T − c × F of engines and aerodynamics,
-J_c the inertia about c without products:
+of the rigid vehicle there, F/m + α × ξe_x + ω × (ω × ξe_x). With ξ = x₁ − c_x,
+T_c = T − c × F of engines and aerodynamics, J_c the inertia about c without products, and
+α from Euler's equations:
 
 - (6.9) a_s = F_x/m − (ω_y² + ω_z²)ξ,
-- (6.10) b_y = F_y/m + (T_c,z/J_c,zz + ω_xω_y)ξ, b_z = F_z/m − (T_c,y/J_c,yy − ω_xω_z)ξ.
+- (6.10) b_y = F_y/m + (α_z + ω_xω_y)ξ, b_z = F_z/m − (α_y − ω_xω_z)ξ,
+  α_y = [T_c,y + (J_zz − J_xx)ω_xω_z]/J_yy, α_z = [T_c,z + (J_xx − J_yy)ω_xω_y]/J_zz.
+
+The products of rates in α must not be left out. With J_yy = J_zz they add up to
+(J_xx/J_yy)ω_xω_yξ in b_y: a slender vehicle that spins and cones without torque hardly
+accelerates its axis sideways. (ω_xω_yξ alone is 0.46 m/s² for the test vehicle at 0.4 and
+0.3 rad/s, the true value 0.02 m/s².)
 
 The model holds (PS section 13) if
 
@@ -407,7 +415,10 @@ axis, plus feed-forward, limit, then
 
 - (8.2) τ = J_cα + ω_m × J_cω_m, J_c = J − m(|c|²1 − ccᵀ) at η = 0.
 
-Filters begin in the steady state of their first input. Their sample time must be Δ.
+Filters begin in the steady state of their first input. Their sample time must be Δ. The
+steady state of the filter of TV is its input, whatever its coefficients. A place in the
+chain without a filter therefore remembers its signal, so that a filter that a later phase
+puts there begins without a jump.
 
 If the settings ask for it, the aerodynamic torque about the centre of mass at the present
 deflections is subtracted from τ. It is computed for the undeformed vehicle, turning with
@@ -445,7 +456,9 @@ minimum. Without dynamic pressure the surfaces go to neutral.
 
 ### 8.5 Jets
 
-What is left goes to `average_torque` of TV, with its smallest pulse and its limits.
+What is left goes to `average_torque` of TV, with its smallest pulse and its limits. TV
+keeps the smallest pulse as a fraction of the control period it was made for, so nothing
+here can notice jets that were made for another Δ than that of the phase.
 
 ## 9. Bending moment
 
@@ -463,7 +476,10 @@ Free body of everything ahead of station x_s, about the axis point p_s:
   inertia.
 - (9.2) each station mass, at its displaced position p, has the apparent weight
   w = m(g − a_O − ω̇ × p − ω × (ω × p) − 2ω × ṗ − p̈), ṗ, p̈ = Σ(u_i, v_i, w_i)η̇_i, η̈_i,
-  and the couple −I_j(ω̇ + Σ_i(0, −w_i′, v_i′)η̈_i) on y and z, I_j its rotary inertia.
+  and the couple −[J_jα_j + ω × (J_jω)] on y and z, α_j = ω̇ + Σ_i(0, −w_i′, v_i′)η̈_i,
+  J_j = diag(I_x,j, I_j, I_j), I_j its rotary inertia. I_x,j is the inertia about the axis:
+  m(y² + z²) of the particles of the structure, shared like their mass, and nothing for the
+  liquid. In components, −I_jα_j,y − (I_x,j − I_j)ω_xω_z and −I_jα_j,z + (I_x,j − I_j)ω_xω_y.
 - (9.3) M(x_s) = Σ_ahead [(p − p_s) × (f + w) + C] = M_O − p_s × F_ahead, with M_O and
   F_ahead the sums about O of all loads and weights at stations greater than x_s.
 
@@ -561,7 +577,7 @@ counters are copied. The impulse of the separation itself is not modelled.
 | T9 | Slosh pole of Wie (9.3a), and its motion in flight | (4.5), (6.7) |
 | T10 | Attitude loop with bending and slosh: stable and unstable on the two sides of the gain that `PlanarVehicle` gives | section 8 |
 | T11 | Propellant used equals the integral of (5.1) | (5.2) |
-| T12 | Bending moment of a uniform free beam pushed sideways at one end: Fx(1 − x/ℓ)², greatest 4Fℓ/27 at ℓ/3; none left at the tail of a vehicle with all its loads | (9.3) |
+| T12 | Bending moment of a uniform free beam pushed sideways at one end: Fx(1 − x/ℓ)², greatest 4Fℓ/27 at ℓ/3; none left at the tail of a vehicle with all its loads; a free tube that spins and cones, (13.1) | (9.3) |
 | T13 | Allocation: demand met inside the limits, neutral without demand, stops respected; the torque of flaps, engines and jets at their commands, from the loads of section 6, is the demanded one | (8.2)–(8.4) |
 | T14 | Pausing after any period gives the same bits; so does repeating | section 10 |
 | T15 | Separation keeps momentum | section 12 |
@@ -578,6 +594,16 @@ T12: free uniform beam, mass M, force F at x = 0. The centre has F/M, the angula
 acceleration is F(ℓ/2)/(Mℓ²/12), so the lateral acceleration is (F/M)(4 − 6x/ℓ), and the
 moment of what lies ahead of x is Fx(1 − x/ℓ)² in magnitude; zero slope at x = ℓ/3.
 
+T12, tumbling: free uniform tube, mass μ per length, k the radius of gyration of a section
+across its axis, so I_x = 2μk²ℓ and I_t = μℓ(ℓ²/12 + k²); s is the distance from the middle,
+λ = I_x/I_t. Euler gives ω̇_z = (λ − 1)ω_xω_y. A length feels the force −μλω_xω_ys along y and
+the couple −μk²[(λ − 1) + (1 − 2)]ω_xω_y = −μk²(λ − 2)ω_xω_y about z. Their moment ahead of
+s, with H = ℓ/2, is
+
+- (13.1) M_z = −μω_xω_y{λ[(H³ − s³)/3 − s(H² − s²)/2] + k²(λ − 2)(H − s)},
+
+zero at both ends because λ(ℓ²/12 + k²) = 2k².
+
 ## 14. Disagreements and errors found
 
 - **Critical thrust of the uniform beam.** The number handed to this module, 109.73, comes
@@ -585,6 +611,11 @@ moment of what lies ahead of x is Fx(1 − x/ℓ)² in magnitude; zero slope at 
   thousandth of them. With an exact criterion the same equations give 109.69 (FM:
   109.689192). At 109.727 the pair already has an imaginary part of 30 in ω². According to
   FM, Beal prints 109.9; the scan could not be rendered here and was not read again.
+- **Four errors of the first version of this module**, found when it was built a second time:
+  (6.10) kept ω_xω_yξ and left out the products of rates in α, which nearly cancel it; the
+  couple of (9.2) had no ω × (Jω), which left 5 kN m at the free tail of a vehicle that spins
+  and cones; the rotary inertia of an empty tank was 0/0, and with it every bending moment
+  between the first two knots; a filter that a later phase brought in began from zero.
 - **Zipfel** keeps one centre of mass and one inertia and takes moments about it. With
   drain and slosh that point is not fixed in the body, so FB takes O. Same physics.
 

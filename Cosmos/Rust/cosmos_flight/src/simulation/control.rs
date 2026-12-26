@@ -9,7 +9,7 @@ use cosmos_atmosphere::flight_condition::FlightCondition;
 use cosmos_dynamics::attitude_control::{
   attitude_error, feed_forward_angular_acceleration,
   torque_from_angular_acceleration, AttitudeCommand, QuaternionFeedback,
-  SecondOrderFilter, ENGINE_CAPACITY,
+  SecondOrderFilter, SecondOrderFilterState, ENGINE_CAPACITY,
 };
 use cosmos_dynamics::flexible_body::FlexibleState;
 use cosmos_numerical::field::RealField;
@@ -333,7 +333,14 @@ fn demanded_angular_acceleration<T: RealField, const N: usize>(
     for (filter, memory) in inputs.controller.filters[axis].iter()
       .zip(&mut state.filter_memory[axis])
     {
-      let Some(filter) = filter else { continue };
+      let Some(filter) = filter else
+      {
+        // Every filter is at rest with this memory, so one that a later phase
+        // puts here begins without a jump.
+        *memory = SecondOrderFilterState
+          { band_memory: T::zero(), low_memory: demand[axis] };
+        continue
+      };
       if !state.filters_have_started
       {
         *memory = filter.steady_state(demand[axis]);

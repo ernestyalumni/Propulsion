@@ -1,5 +1,6 @@
 //! From the attitude error to the torque that the vehicle feels.
 
+use cosmos_dynamics::attitude_control::SecondOrderFilter;
 use cosmos_dynamics::flexible_body::{FlexibleState, StructuralModel};
 use cosmos_numerical::linear_algebra::fixed_size::{
   cross, hamilton_product, identity_quaternion, quaternion_from_axis_angle,
@@ -117,6 +118,60 @@ fn command_and_torques(
     integrals.inertia[0][0] * 0.25 * error[0], lateral * 0.25 * error[1],
     lateral * 0.25 * error[2]];
   (result, present, commanded, demand)
+}
+
+/// A filter that a later phase brings in begins at rest at the signal it finds.
+/// With a constant error the torque therefore does not change when it comes.
+#[test]
+fn a_filter_begins_without_a_jump_in_a_later_phase()
+{
+  let vehicle = rigid_vehicle();
+  let motion = FlexibleState::<f64, 0>::rigid(
+    [2.0e7, 0.0, 0.0], [0.0; 3], identity_quaternion(), [0.0; 3]);
+  let mut state = VehicleState::new(0.0, motion, vehicle.full_tanks());
+  state.chamber_pressure[..3].copy_from_slice(&[1.0e7; 3]);
+  let mass = mass_properties(&vehicle, 1.0, &state.propellant);
+  let center = center_of_mass(&mass, &motion, &rotation_matrix(
+    &motion.quaternion));
+  let condition = earth().condition_at(
+    &vacuum(), None, &center.position, &center.velocity);
+  let navigation = navigation_state(
+    &vehicle, &state, mass.integrals.mass, &center, &condition,
+    &NavigationErrors::none());
+  let mut settings = no_effectors();
+  settings.uses_engines = true;
+  let command = hold(quaternion_from_axis_angle(&[0.0, 0.6, 0.8], 0.02), 1.0);
+  let mut gimbal_with = |controller: &AttitudeController<f64>| {
+    control(
+      &ControlInputs
+      {
+        vehicle: &vehicle,
+        controller,
+        settings: &settings,
+        feed: FeedSelection::Main,
+        control_period: 0.1,
+        mass: &mass,
+        navigation: &navigation,
+        air_velocity: [0.0; 3],
+        condition: &condition,
+      },
+      &command, &mut state).gimbal[0]
+  };
+  let plain = feedback(0.5);
+  let mut filtered = plain;
+  for axis in 0..3
+  {
+    filtered.filters[axis][1] =
+      Some(SecondOrderFilter::low_pass(6.0, 0.7, 0.1).unwrap());
+  }
+  let before = gimbal_with(&plain);
+  assert!(before.pitch.abs() > 1.0e-3 && before.yaw.abs() > 1.0e-3);
+  for _ in 0..3
+  {
+    let after = gimbal_with(&filtered);
+    assert!((after.pitch - before.pitch).abs() < 1.0e-12);
+    assert!((after.yaw - before.yaw).abs() < 1.0e-12);
+  }
 }
 
 /// Belly first at 80 m/s and 3 km. Two flaps near the tail give pitch together
