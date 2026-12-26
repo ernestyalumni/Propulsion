@@ -255,6 +255,16 @@ fn steps_and_azimuth_follow_from_the_configuration()
   let expected = std::f64::consts::PI
     - (30.5_f64.to_radians().cos() / latitude.cos()).asin();
   assert_near(mission.azimuth.inertial_azimuth, expected, 1.0e-9, "azimuth");
+  // Seen from the ground, which moves east at Omega times its distance from
+  // the axis; the speed at the periapsis from the energy of the orbit.
+  let planet = Planet::<f64>::earth();
+  let [low, high] = [200.0e3, 270.0e3].map(|h| planet.equatorial_radius + h);
+  let speed = (planet.gravitational_parameter
+    * (2.0 / low - 2.0 / (low + high))).sqrt();
+  let ground = planet.rotation_rate * site[0].hypot(site[1]);
+  let relative = (speed * expected.sin() - ground).atan2(speed * expected.cos());
+  assert_near(mission.azimuth.relative_azimuth, relative, 1.0e-9,
+    "relative azimuth");
   // 9.79 m/s^2 is what a gravimeter reads at 26 degrees: the formula of
   // Somigliana with the constants of WGS 84 gives 9.7903 at this latitude.
   let sine = calm().site.latitude.sin().powi(2);
@@ -532,6 +542,16 @@ fn the_nominal_flight_reaches_its_orbit()
     events.feed_switch, events.booster_cutoff, events.separation,
     events.ship_cutoff, events.insertion].map(Option::unwrap);
   assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
+  // The booster keeps what it needs: the propellant that ran down first is at
+  // its reserve, less what the engines draw while they stop and through
+  // staging, under 10 t.
+  let left = &flown.flight.stack.propellant;
+  let spare = |k: usize| left[k] - vehicles().stack.tanks[k].least_mass();
+  let first = (left[stack_tanks::BOOSTER_OXYGEN]
+    - vehicles().booster_reserve[0]).min(
+    spare(stack_tanks::BOOSTER_METHANE) + left[stack_tanks::BOOSTER_TUBE]
+      - vehicles().booster_reserve[1]);
+  assert!(first < 0.0 && first > -10.0e3, "{first}");
   let insertion = flown.flight.insertion.unwrap();
   // Margin: 1 percent of the ship's 1600 t is 16 t.
   assert!(insertion.usable_propellant > 16.0e3);

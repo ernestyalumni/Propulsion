@@ -11,7 +11,7 @@
     {
       "slug": "Humble-SpacePropulsionAnalysisDesign",
       "artifact": "parsed/reconciled-pages/0091.md",
-      "equations": [],
+      "printed_pages": "71",
       "supports": "bending and control go with dynamic pressure times angle of attack, which is held below a constant; the rule loses its meaning at large angles"
     },
     {
