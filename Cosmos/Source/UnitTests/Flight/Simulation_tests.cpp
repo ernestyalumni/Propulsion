@@ -727,6 +727,64 @@ TEST(FlightSimulation, TwoBendingModesMergeUnderTheCriticalThrust)
   EXPECT_NEAR(below, 109.689192, 3.0e-4);
 }
 
+/// The one shape is a turn eps of the whole vehicle about z at O. Then nothing
+/// bends, and an engine at x_e that pushes along the turned axis with F
+/// accelerates every particle by F (1, eps) / m. Lagrange's equation of the
+/// shape, sum m_p x_p a_y = Q, asks for Q = F x_c eps. The force itself works
+/// F eps x_e; that this is taken back, and F x_c eps comes from the inertia,
+/// are the two terms with the shortening of the axis.
+TEST(FlightSimulation, ATurnOfTheWholeVehicleIsNoDeformation)
+{
+  class Turn: public VehicleShapes<double, 1>
+  {
+    public:
+      bool section(
+        const double station,
+        BeamSection<double, 1>& result) const override
+      {
+        result = BeamSection<double, 1>::undeformed(station);
+        result.lateral_y[0] = station;
+        result.slope_y[0] = 1.0;
+        return true;
+      }
+  };
+  const Turn shapes {};
+  FlightVehicleParts<double, 1> parts {};
+  parts.structure = tube<12>(shapes, LENGTH, 5.0e4, 1.8);
+  parts.tanks = weightless_tanks();
+  parts.engines = {installation({{3.0, 0.0, 0.0}})};
+  parts.engines[0].engine = frugal_engine(2.0e6);
+  parts.engines[0].actuator = std::nullopt;
+  // Its mass matrix has no inverse: the turn can be had in two ways.
+  EXPECT_THROW(make_flight_vehicle(parts, shapes), std::invalid_argument);
+  const auto vehicle = arrange_flight_vehicle(parts, shapes);
+  double propellant[TANK_CAPACITY] {};
+  vehicle->full_tanks(propellant);
+  auto state = VehicleState<double, 1>::make(
+    0.0,
+    FlexibleState<double, 1>::rigid(
+      {{3.0e7, 0.0, 0.0}}, {}, identity_quaternion<double>(), {}),
+    propellant);
+  const double turn {1.0e-3};
+  state.motion.generalized_displacement[0] = turn;
+  state.chamber_pressure[0] =
+    vehicle->engines[0].engine.design_chamber_pressure;
+  const auto environment = deep_space();
+  const auto dispersions = vacuum();
+  MassProperties<double, 1> properties;
+  mass_properties(*vehicle, 1.0, propellant, properties);
+  const StepConditions<double, 1> conditions {
+    vehicle.get(), &environment, &dispersions, &properties,
+    InternalFlow<double>::zero(), {}, nullptr};
+  EffectorNode<double> node;
+  effectors_now(*vehicle, state, node);
+  VehicleLoads<double, 1> loads;
+  NoLoadItems items {};
+  vehicle_loads(conditions, node, state.motion, nullptr, items, loads);
+  EXPECT_NEAR(
+    loads.total.generalized[0] / (2.0e6 * 0.5 * LENGTH * turn), 1.0, 1.0e-6);
+}
+
 /// The bending moment at a station, straight from the definition: d'Alembert's
 /// forces of every particle ahead and the loads ahead, about the station.
 TEST(FlightSimulation, BendingMomentIsThatOfTheParticlesAhead)

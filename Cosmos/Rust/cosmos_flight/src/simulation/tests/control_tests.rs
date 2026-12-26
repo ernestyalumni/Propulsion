@@ -64,7 +64,10 @@ fn command_and_torques(
   let navigation = navigation_state(
     vehicle, &state, mass.integrals.mass, &center, &condition,
     &NavigationErrors::none());
-  let small = [1.0, 0.5 * error[0], 0.5 * error[1], 0.5 * error[2]];
+  // The feedback is linear in the vector part, for an error of any size.
+  let half = error.map(|x| 0.5 * x);
+  let whole = 1.0 - half.iter().map(|x| x * x).sum::<f64>();
+  let small = [whole.sqrt(), half[0], half[1], half[2]];
   let command = hold(hamilton_product(&motion.quaternion, &small),
     if settings.uses_engines { 1.0 } else { 0.0 });
   let result = control(
@@ -114,9 +117,16 @@ fn command_and_torques(
   let distance = integrals.first_moment[0] / integrals.mass;
   let lateral =
     integrals.inertia[1][1] - integrals.mass * distance * distance;
-  let demand = [
-    integrals.inertia[0][0] * 0.25 * error[0], lateral * 0.25 * error[1],
-    lateral * 0.25 * error[2]];
+  // w^2 error - 2 zeta w omega, w = 0.5 and zeta = 0.8, on every axis, and
+  // omega x J omega.
+  let omega = motion.angular_velocity;
+  let axial = integrals.inertia[0][0];
+  let turning = cross(
+    &omega, &[axial * omega[0], lateral * omega[1], lateral * omega[2]]);
+  let demand = core::array::from_fn(|a| {
+    let inertia = if a == 0 { axial } else { lateral };
+    inertia * (0.25 * error[a] - 0.8 * omega[a]) + turning[a]
+  });
   (result, present, commanded, demand)
 }
 
@@ -182,33 +192,38 @@ fn flaps_make_the_demanded_torque()
 {
   let vehicle = rigid_vehicle();
   let spin = 7.292115e-5 * (6_378_137.0 + 3000.0);
-  let motion = FlexibleState::rigid(
+  let motion = |omega| FlexibleState::rigid(
     [6_378_137.0 + 3000.0, 0.0, 0.0], [-80.0, spin, 0.0],
     quaternion_from_axis_angle(
-      &[0.0, 1.0, 0.0], -core::f64::consts::FRAC_PI_2), [0.0; 3]);
+      &[0.0, 1.0, 0.0], -core::f64::consts::FRAC_PI_2), omega);
   let mut settings = no_effectors();
   settings.uses_surfaces = true;
   settings.compensates_aerodynamic_torque = true;
   settings.neutral_deflection[..2].copy_from_slice(&[0.5; 2]);
-  // What the flaps can hold: a demand that cancels most of the present torque.
-  let (_, present, _, _) =
-    command_and_torques(&vehicle, &settings, motion, [0.0; 3]);
-  let (_, _, _, unit) =
-    command_and_torques(&vehicle, &settings, motion, [1.0; 3]);
-  for change in [[0.0, 2.0e4], [0.0, -2.0e4], [6.0e3, 0.0], [-6.0e3, 1.0e4]]
+  for (change, omega) in [
+    ([0.0, 2.0e4], [0.0; 3]), ([0.0, -2.0e4], [0.0; 3]),
+    ([6.0e3, 0.0], [0.0; 3]), ([-6.0e3, 1.0e4], [0.0; 3]),
+    ([0.0, 2.0e4], [0.0, 0.25, 0.0]), ([6.0e3, 0.0], [0.1, -0.2, 0.0])]
   {
+    // What the flaps can hold: a demand that cancels most of the present
+    // torque.
+    let (_, present, _, none) =
+      command_and_torques(&vehicle, &settings, motion(omega), [0.0; 3]);
+    let (_, _, _, unit) =
+      command_and_torques(&vehicle, &settings, motion(omega), [1.0; 3]);
     let error = [
-      (present[0] + change[0]) / unit[0], (present[1] + change[1]) / unit[1],
-      0.0];
+      (present[0] + change[0] - none[0]) / (unit[0] - none[0]),
+      (present[1] + change[1] - none[1]) / (unit[1] - none[1]), 0.0];
     let (command, _, commanded, demand) =
-      command_and_torques(&vehicle, &settings, motion, error);
+      command_and_torques(&vehicle, &settings, motion(omega), error);
     assert!(command.deflection[..2].iter().all(|x| x.abs() < 1.3));
     for axis in 0..2
     {
       let missed = commanded[axis] - demand[axis];
-      let asked = (change[0].abs() + change[1].abs()).max(1.0);
+      let asked = change[0].abs() + change[1].abs();
       assert!(
-        missed.abs() < 0.08 * asked, "{change:?} {commanded:?} {demand:?}");
+        missed.abs() < 0.12 * asked,
+        "{change:?} {omega:?} {commanded:?} {demand:?}");
     }
   }
 }
@@ -236,8 +251,14 @@ fn engines_and_jets_make_the_demanded_torque()
       "{commanded:?} {demand:?}");
   }
 
-  settings.uses_engines = false;
+  // Next to engines that can do it all the jets have nothing to do.
   settings.uses_jets = true;
+  let (command, _, commanded, demand) =
+    command_and_torques(&vehicle, &settings, motion, error);
+  assert_eq!(command.jet_couple[1..], [0.0; 2]);
+  assert!((commanded[1] - demand[1]).abs() < 0.02 * demand[1].abs());
+
+  settings.uses_engines = false;
   let (command, _, commanded, demand) =
     command_and_torques(&vehicle, &settings, motion, [0.03, 5.0e-3, -0.02]);
   assert_eq!(command.jet_couple[2], -2.0e4);
