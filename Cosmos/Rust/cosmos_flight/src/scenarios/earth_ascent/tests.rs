@@ -585,10 +585,18 @@ fn integral<const K: usize>(
   sum
 }
 
+fn mean_exit_station<const N: usize>(vehicle: &FlightVehicle<f64, N>) -> f64
+{
+  vehicle.engines.iter().map(|engine| {
+    vehicle.engine_sections[engine.section].section.station
+      - engine.exit_distance
+  }).sum::<f64>() / vehicle.engines.len() as f64
+}
+
 /// What forces of engines, air and gravity do is what the energy and the
-/// angular momentum gain. As the tanks drain, the centre of mass moves through
-/// a body that turns, and the mass that is left has another velocity than all
-/// of it had: `dv = dc/dt x_B'`, Eq. (9.2). It is 0.3 m/s of the stack's 1700.
+/// angular momentum gain, but for what the draining liquid does: its reaction
+/// in a body that turns, and the centre of mass that moves through the body,
+/// Eqs. (9.2) to (9.4). Together 0.4 m/s of the stack's 1700.
 #[test]
 #[ignore = "flies a whole mission: run in release"]
 fn propellant_energy_and_angular_momentum_are_accounted_for()
@@ -622,15 +630,30 @@ fn propellant_energy_and_angular_momentum_are_accounted_for()
     });
     let axis = |s: &AscentSample<f64>| scale(
       &s.thrust_acceleration, 1.0 / norm(&s.thrust_acceleration));
+    // Station of the exits, m: the mean over the engines of the vehicle.
+    let exit = if which == Leg::Stack
+    {
+      mean_exit_station(&vehicles().stack)
+    }
+    else
+    {
+      mean_exit_station(&vehicles().ship)
+    };
     let (mut drain_work, mut drain_turn) = (0.0, [0.0; 3]);
     for pair in samples.windows(2)
     {
-      let rate = (pair[1].center_offset[0] - pair[0].center_offset[0])
-        / (pair[1].time - pair[0].time);
-      let kick = scale(&subtract(&axis(&pair[1]), &axis(&pair[0])), rate);
-      drain_work += dot(&kick, &pair[0].velocity);
-      drain_turn =
-        add_scaled(&drain_turn, 1.0, &cross(&pair[0].position, &kick));
+      let [a, b] = [&pair[0], &pair[1]];
+      let step = b.time - a.time;
+      let moved = b.center_offset[0] - a.center_offset[0];
+      let flow = 2.0 * a.mass_flow / a.mass * (a.center_offset[0] - exit);
+      let kick =
+        scale(&subtract(&axis(b), &axis(a)), flow - moved / step);
+      drain_work += dot(&kick, &a.velocity)
+        - moved * dot(&gravitational_acceleration(&planet, &a.position),
+          &axis(a));
+      drain_turn = add_scaled(
+        &add_scaled(&drain_turn, 1.0, &cross(&a.position, &kick)),
+        moved, &cross(&axis(a), &a.velocity));
     }
     let momentum = |s: &AscentSample<f64>| cross(&s.position, &s.velocity);
     let change = subtract(&momentum(&last), &momentum(&first));
@@ -660,7 +683,7 @@ fn propellant_energy_and_angular_momentum_are_accounted_for()
 
 /// The ideal velocity of the propellant, by the rocket equation, is what the
 /// vehicle gained and lost along its velocity: Humble Eqs. (2.54) to (2.60),
-/// note, Eq. (9.3).
+/// note, Eq. (9.5).
 #[test]
 #[ignore = "flies a whole mission: run in release"]
 fn the_velocity_budget_closes()

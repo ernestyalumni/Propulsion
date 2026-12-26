@@ -1,0 +1,24 @@
+{
+  "module": "cosmos_flight::scenarios::earth_ascent",
+  "derivation": "documents/derivations/EarthAscentFlight.md",
+  "sources": [
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0085.md",
+      "equations": ["2.53", "2.54", "2.55"],
+      "supports": "the ideal velocity of the propellant is the velocity gained and the losses to gravity, drag and steering: the budget that the test of the whole flight closes"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0091.md",
+      "equations": [],
+      "supports": "bending and control go with dynamic pressure times angle of attack, which is held below a constant; the rule loses its meaning at large angles"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": ["4-5", "4-7", "4-13", "4-14"],
+      "supports": "the rocket equation, with which the ideal velocity of the ship is compared, and the planar equations of the ascent"
+    }
+  ]
+}

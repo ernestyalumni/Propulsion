@@ -3,7 +3,7 @@
 //! between the flights of a campaign, and what a campaign says.
 //!
 //! Derivation: `documents/derivations/EarthAscentFlight.md`, sections 3, 9 and
-//! 11. C++ twin: `Flight/Scenarios/Mission.h`.
+//! 11. There is no C++ version yet: `Cosmos/handover/earth_ascent.md`.
 
 use cosmos_atmosphere::planet::{
   east_north_up, gravitational_potential, position_from_geodetic,

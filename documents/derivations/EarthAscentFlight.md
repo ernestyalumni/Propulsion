@@ -176,11 +176,10 @@ dynamic pressure chooses:
     max q → burnout   when q ≤ q_2 < q_1 (falling)                              (6.1)
 
 The gains jump, the memory of the filters goes on. q_1 = 20 kPa and q_2 = 8 kPa
-are choices. Tried with q_1 of 13 and 16 kPa before the pitch table existed: the
-hand-over then fell into the turn and raised the peak attitude error from 2.2 to
-3.8 degrees. At 20 kPa it happens in quiet flight at 39.6 s and leaves no peak.
-So a schedule of three designs is enough for this trajectory; nothing says that
-for another one.
+are choices. The nominal flight does not mind: q_1 of 13, 16, 20 and 25 kPa (at 32
+to 45 s) give peak bending of 23.5, 23.3, 23.3 and 23.3 MN m and the same peak
+attitude error of 2.2 degrees. So a schedule of three designs is enough for this
+trajectory; nothing says that for another one.
 
 **6.2 Separation.** The three centre engines run at half throttle for 2 s, the
 ship's engines start 1 s before the end. The ship leaves with the linear and
@@ -261,26 +260,47 @@ whole flight.
 
 **9.1 Propellant.** ∫ṁ dt = m(0) − m(t).
 
-**9.2 Energy and angular momentum.** With the potential U including J2,
+**9.2 Energy and angular momentum.** With the potential U including J2, matter
+that stays together obeys
 
     d/dt(v²/2 − U) = f·v,   d/dt(r × v) = r × (f + g)                           (9.1)
 
-if v is the velocity of the same matter. It is not: propellant leaves, and the
-centre of mass of the rest moves through the body at ċ. In a body that turns, the
-matter that stays has another velocity than the whole had, and v changes by an
-amount that no force causes:
+A vehicle that drains does not stay together. Three things are added, all in the
+simulation and none in the recorded f, which is engines and air only:
 
-    dv/dt |drain = ċ dx_B/dt                                                    (9.2)
+- the reaction of the liquid that flows inside, SF section 4.4 and FB (22):
+  −2ω × q with q = ds/dt + ṁ x_e x_B, s = m c x_B the first moment, x_e the
+  station of the exits. With ds/dt = (m ċ − ṁ c) x_B it is, per mass,
+  −2ω × x_B (ċ − (ṁ/m)(c − x_e));
+- the matter that is left has another velocity than the whole had. At fixed
+  motion of O, v = v_O + ω × c x_B changes by ω × x_B ċ;
+- the centre of mass moves through the body, so ṙ = v + ċ x_B.
 
-SF leaves out the reaction of the liquid that flows inside (its section 16), so
-this term is a property of the model, not an error of the integration. Without it
-the balance of the stack misses 1.2e-4 of the energy and 3.0e-4 of the angular
-momentum; section 13 has what is left with it.
+With ω × x_B = dx_B/dt the first two make the acceleration
+
+    k dx_B/dt,   k = 2(ṁ/m)(c − x_e) − ċ                                        (9.2)
+
+and the balances become
+
+    d/dt(v²/2 − U) = f·v + k v·dx_B/dt − ċ g·x_B                                 (9.3)
+    d/dt(r × v) = r × (f + g + k dx_B/dt) + ċ x_B × v                            (9.4)
+
+The test takes dx_B/dt from the direction of the thrust in two samples; k is
+smooth, so the swing of the gimbals averages out. Of the change over the leg,
+missing without and with the terms:
+
+| | energy | angular momentum |
+|---|---|---|
+| stack | 1.2e-4 → 4e-6 | 3.0e-4 → 4e-6 |
+| ship | 9e-7 → 5e-7 | 6e-6 → 4e-7 |
+
+This checks the drain terms of the simulation on a whole flight, by a way that
+does not use them.
 
 **9.3 Velocity budget.** Along the ground-relative velocity, with ŝ = v_g/|v_g|,
 aerodynamic force A and g_e = g − Ω × (Ω × r),
 
-    ∫F/m dt = Δ|v_g| + ∫−g_e·ŝ dt + ∫−A·ŝ/m dt + ∫(F − **F**·ŝ)/m dt             (9.3)
+    ∫F/m dt = Δ|v_g| + ∫−g_e·ŝ dt + ∫−A·ŝ/m dt + ∫(F − **F**·ŝ)/m dt             (9.5)
      ideal      gained     gravity       drag          steering
 
 It is Humble (2.54), (2.55) in three dimensions. (Coriolis acceleration is
@@ -335,8 +355,14 @@ of Flights 14 to 16, the altitudes are a choice near them.
 | shield azimuth on the pad | 90° | ASSUMPTION |
 | nose radius; emissivity | 0.5 m; 0.8 | ESTIMATES, for the heat flux only |
 
-*Kick.* Usable propellant left in calm air, gravity turn itself: 23.4 t at 7°,
-29.5 t at 10°; 12° leaves about 27 t and bends the hull more than twice as much.
+*Kick.* Calm air, the gravity turn itself:
+
+| kick | usable propellant left | peak bending | greatest q |
+|---|---|---|---|
+| 7° | 22.0 t | 23.2 MN m | 32.0 kPa |
+| 8° | 26.2 t | 23.8 MN m | 32.2 kPa |
+| **10°** | 29.8 t | 24.4 MN m | 32.5 kPa |
+| 12° | 28.3 t | 24.8 MN m | 32.9 kPa |
 
 *Against the webcasts of Flights 13 to 16* (a check, not a target):
 
@@ -379,8 +405,8 @@ Results of the runs are in `Cosmos/handover/earth_ascent.md`.
 | a dead ship engine does not start | (6.3) |
 | *whole flights, ignored by default:* orbit, order of events, peaks | sections 2, 11 |
 | apoapsis error against (7.6) | (7.6) |
-| propellant, energy, angular momentum | (9.1), (9.2) |
-| velocity budget; rocket equation of the ship | (9.3) |
+| propellant, energy, angular momentum | (9.2) to (9.4) |
+| velocity budget; rocket equation of the ship | (9.5) |
 | order of the method from one state; half the step over the whole flight | section 8 |
 | one revolution in `cosmos_astrodynamics` | (10.1) |
 | 20 dispersed flights; 95 % wind from three sides; engines lost | section 11 |

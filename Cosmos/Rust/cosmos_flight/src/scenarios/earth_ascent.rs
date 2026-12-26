@@ -15,7 +15,7 @@
 //! ```
 //!
 //! Derivation: `documents/derivations/EarthAscentFlight.md`; equation numbers
-//! are its own. C++ twin: `Cosmos/Source/Flight/Scenarios/EarthAscent.h`.
+//! are its own. There is no C++ version yet: `Cosmos/handover/earth_ascent.md`.
 
 use cosmos_aerodynamics::stagnation_heating::{
   StagnationPoint, AIR_HEATING_COEFFICIENT,
