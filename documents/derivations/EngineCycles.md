@@ -706,8 +706,8 @@ refuses. T is the scalar type.
 - `shaft_limit`: `ClosedShaft::new(κ, b)`; `surplus(A, π)`, `pressure_ratio_at_limit()`,
   `largest_loading()`, `pressure_ratio(A)`, none above the limit.
 - `highest_chamber_pressure(engine, highest discharge pressure or none)`: enter at 3 MPa (or lower, if
-  the goal is), and at a half, a quarter and so on of that if there is no solution or a pump is
-  already above the bound; a bound below all of these is `InvalidInput`; s grows by 0.6 s,
+  the goal is), and at a half, a quarter and an eighth of that if there is no solution or a pump
+  is already above the bound; a bound below all of these is `InvalidInput`; s grows by 0.6 s,
   at most 0.25 per turbine; each point is predicted on the line through the last two. Where a point is
   refused, a corner is looked for within the step. If it is a maximum the path ends there; if not, the step
   is halved, down to 1/64 of a full one, and stays short; with the shortest step the path ends in the

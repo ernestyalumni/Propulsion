@@ -18,7 +18,7 @@ use super::engine::{
   Cycle, Engine, EngineSpecification, EngineState, MainNozzle};
 use super::highest_pressure::{highest_chamber_pressure, Bound};
 use super::network::{network, ComponentName, StationName};
-use super::propellant_feed::PropellantFeed;
+use super::propellant_feed::{PropellantFeed, PumpDuty};
 use super::shaft_limit::ClosedShaft;
 use super::test_support::{
   engine, expander, full_flow, gas_generator, pumped_cycles, Materials};
@@ -189,6 +189,21 @@ fn a_gas_generator_loses_what_its_exhaust_does_not_give()
     let mean =
       (1.0 - share) * chamber + share * exhaust.vacuum_exhaust_velocity;
     near(performance.vacuum_thrust / performance.mass_flow, mean, 1.0e-13);
+    // the exhaust nozzle has an efficiency of its own
+    let Cycle::GasGenerator {
+      gas_temperature, turbine_pressure_ratio, generator_pressure_ratio,
+      exhaust_area_ratio, exhaust_efficiency } = engine.specification().cycle
+    else
+    {
+      unreachable!()
+    };
+    let perfect = self::engine(materials.methane_engine(Cycle::GasGenerator {
+      gas_temperature, turbine_pressure_ratio, generator_pressure_ratio,
+      exhaust_area_ratio, exhaust_efficiency: 1.0 }));
+    let ideal = perfect.performance(&state).unwrap().turbine_exhaust.unwrap();
+    near(
+      exhaust.vacuum_exhaust_velocity / ideal.vacuum_exhaust_velocity,
+      exhaust_efficiency, 1.0e-14);
 
     // The share by hand: incompressible pumps, constant heat capacity.
     let turbine = state.fuel_rich.unwrap();
@@ -214,6 +229,44 @@ fn a_gas_generator_loses_what_its_exhaust_does_not_give()
     assert!(loss > 0.0 && loss < 0.04);
     assert!(state.chamber.mixture_ratio > 3.6);
     last = share;
+  }
+}
+
+#[test]
+fn each_machine_has_its_own_efficiency()
+{
+  // Ideal work over real work of every pump, and real over ideal of every
+  // turbine, at a state where all five differ.
+  let materials = Materials::new();
+  for mut given in specifications(&materials)
+  {
+    given.efficiencies = Efficiencies {
+      oxidizer_pump: 0.81,
+      fuel_pump: 0.72,
+      kick_pump: 0.63,
+      oxidizer_rich_turbine: 0.84,
+      fuel_rich_turbine: 0.75,
+    };
+    let state = design_balance(&engine(given), 6.0e6).unwrap();
+    let share = |pump: &PumpDuty<f64>|
+      pump.isentropic_work / pump.specific_work;
+    near(share(&state.oxidizer_pump), 0.81, 1.0e-14);
+    near(share(&state.fuel_pump), 0.72, 1.0e-14);
+    if let Some(kick) = &state.kick_pump
+    {
+      near(share(kick), 0.63, 1.0e-14);
+    }
+    let perfect = Efficiencies::ideal();
+    let mut same = given;
+    same.efficiencies.oxidizer_rich_turbine = perfect.oxidizer_rich_turbine;
+    same.efficiencies.fuel_rich_turbine = perfect.fuel_rich_turbine;
+    let ideal = engine(same).evaluate(&state.point).unwrap();
+    for (turbine, ideal) in state.turbines().zip(ideal.turbines())
+    {
+      let expected =
+        if turbine.drive == Drive::OxidizerRich { 0.84 } else { 0.75 };
+      near(turbine.specific_work() / ideal.specific_work(), expected, 1.0e-9);
+    }
   }
 }
 

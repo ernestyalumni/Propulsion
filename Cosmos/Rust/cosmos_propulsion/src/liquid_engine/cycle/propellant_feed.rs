@@ -304,6 +304,21 @@ mod tests
   }
 
   #[test]
+  fn the_continuation_starts_with_the_volume_at_the_end_of_the_data()
+  {
+    // dh = v dp on an isentrope, and the equation has its own density there
+    let fluid = oxygen::<f64>().unwrap();
+    let state = fluid.state(100.0, 80.0e6).unwrap();
+    let along = |p: f64|
+      fluid.isentropic_enthalpy(state.specific_entropy, p);
+    let rise = continued_enthalpy(along, 80.0e6, 80.02e6).unwrap()
+      - along(80.0e6).unwrap();
+    // half of the step over the bulk modulus, near 1.5 GPa, is 7e-6
+    let volume = rise / 2.0e4;
+    assert!((volume * state.density - 1.0).abs() < 2.0e-5, "{volume}");
+  }
+
+  #[test]
   fn a_continued_oxygen_pump_agrees_with_the_equation_past_its_range()
   {
     // CoolProp 8.1.0, HEOS::Oxygen with its limits switched off, liquid from

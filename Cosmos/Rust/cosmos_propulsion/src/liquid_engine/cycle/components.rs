@@ -211,3 +211,18 @@ impl<T: RealField> JacketHeat<T>
     Ok(())
   }
 }
+
+#[cfg(test)]
+mod tests
+{
+  use super::*;
+
+  #[test]
+  fn a_loss_is_a_share_of_the_pressure_behind_the_part_and_a_constant()
+  {
+    let loss = PressureLoss { fraction: 0.25_f64, constant: 3.0e5 };
+    assert_eq!(loss.inlet_pressure(4.0e6), 5.3e6);
+    // the search for a corner goes the other way
+    assert!((loss.outlet_pressure(5.3e6) / 4.0e6 - 1.0).abs() < 1.0e-15);
+  }
+}
