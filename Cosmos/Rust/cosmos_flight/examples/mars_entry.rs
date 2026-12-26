@@ -116,6 +116,10 @@ fn main()
       sample.command.throttle[0], sample.state.gimbal[0].pitch.to_degrees(), sample.state.gimbal[0].yaw.to_degrees(), sample.bending_moment);
   }
   let record = &flight.memory.record;
+  for (name, e) in [("flaps", record.flaps_take_over), ("fall", record.fall_begins), ("ignition", record.ignition), ("turned", record.turned), ("switch", record.engine_switch)]
+  {
+    println!("EVENT {name}: t {:.1} h {:.0} V {:.1} M {:.2} m {:.0} ahead {:.0} right {:.0}", e.time, e.altitude, e.airspeed, e.mach, e.mass, e.site_ahead, e.site_right);
+  }
   println!("{record:#?}");
   println!("{:#?}", flight.summary);
   println!("{:#?}", plan.touchdown(&mission.vehicle, &flight));

@@ -16,7 +16,7 @@ use cosmos_atmosphere::mars::{
   MarsDensityBase, MarsError, MarsSeason};
 use cosmos_atmosphere::planet::{
   geodetic_position, gravitational_potential,
-  position_from_geodetic, GeodeticPosition, Planet};
+  position_from_geodetic, surface_frame_velocity, GeodeticPosition, Planet};
 use cosmos_atmosphere::planetary_atmosphere::PlanetaryAtmosphere;
 use cosmos_atmosphere::wind::WindError;
 use cosmos_dynamics::attitude_control::{
@@ -36,7 +36,7 @@ use crate::guidance::descent::entry_corridor::{
   heat_flux_coefficient, stagnation_point_heat_flux, EntryLimits,
   CARBON_DIOXIDE_HEAT_TRANSFER_COEFFICIENT};
 use crate::guidance::descent::entry_guidance::{
-  entry_guidance, EntryGuidance, EntryMemory};
+  cross_range, entry_guidance, EntryGuidance, EntryMemory};
 use crate::guidance::descent::entry_prediction::{
   predict_entry, EntryBounds, EntryEnd, EntryProtection, EntryVehicle};
 use crate::guidance::descent::landing_burn::LandingBurn;
@@ -299,6 +299,9 @@ pub struct EntryInterface<T>
   pub range: T,
   /// m, by which the site lies to the right of the first ground track.
   pub cross_range: T,
+  /// m along the ground before the site, where the entry guidance is to end:
+  /// the ground that the fall and the landing burn cover.
+  pub final_range: T,
 }
 
 /// Standard deviations of what differs from flight to flight. Section 9 of
@@ -382,6 +385,7 @@ impl<T: RealField> MarsEntryConfiguration<T>
         flight_path_angle: f(INTERFACE_FLIGHT_PATH_ANGLE),
         range: f(INTERFACE_RANGE),
         cross_range: f(INTERFACE_CROSS_RANGE),
+        final_range: f(FINAL_RANGE),
       },
       uncertainties: MarsEntryUncertainties
       {
@@ -533,6 +537,10 @@ pub struct MarsEntryEvent<T>
   pub mach: T,
   /// kg.
   pub mass: T,
+  /// m along the ground to the site: ahead in the direction of flight, and to
+  /// the right of it.
+  pub site_ahead: T,
+  pub site_right: T,
 }
 
 impl<T: RealField> MarsEntryEvent<T>
@@ -543,12 +551,24 @@ impl<T: RealField> MarsEntryEvent<T>
     Self
     {
       happened: false, time: zero, altitude: zero, airspeed: zero, mach: zero,
-      mass: zero,
+      mass: zero, site_ahead: zero, site_right: zero,
     }
   }
 
-  fn at(navigation: &NavigationState<T>) -> Self
+  fn at(
+    planet: &Planet<T>,
+    site: &LandingSite<T>,
+    navigation: &NavigationState<T>) -> Self
   {
+    let there = site_motion(planet, site, navigation.time).position;
+    let here = &navigation.position;
+    let ground_velocity = subtract(
+      &navigation.velocity, &surface_frame_velocity(planet, here));
+    let away = norm(&there) * norm(&cross(here, &there))
+      .arctangent_2(dot(here, &there));
+    let right = cross_range(here, &ground_velocity, &there);
+    let ahead = (away * away - right * right).maximum(T::zero()).square_root();
+    let toward = dot(&ground_velocity, &subtract(&there, here));
     Self
     {
       happened: true,
@@ -558,6 +578,8 @@ impl<T: RealField> MarsEntryEvent<T>
       airspeed: norm(&navigation.air_relative_velocity),
       mach: navigation.mach,
       mass: navigation.mass,
+      site_ahead: if toward < T::zero() { -ahead } else { ahead },
+      site_right: right,
     }
   }
 }
@@ -1122,7 +1144,7 @@ impl<T: RealField> MarsEntryPlan<T>
       FixedTable::new(&speeds, &[f(1.0e3), f(5.0e3), f(2.5e4), f(6.0e4)])
         .map_err(DescentError::Table)?,
       f(LEAST_BANK_ANGLE), f(GREATEST_BANK_ANGLE), bounds, limits,
-      f(LIMIT_TIME), f(FINAL_RANGE), f(GUIDANCE_UPDATE_PERIOD))?;
+      f(LIMIT_TIME), interface.final_range, f(GUIDANCE_UPDATE_PERIOD))?;
 
     let mut first_engines = [false; ENGINE_CAPACITY];
     let mut second_engines = [false; ENGINE_CAPACITY];
@@ -1442,6 +1464,11 @@ impl<T: RealField> MarsEntryPlan<T>
     T::from_f64(2.0) * cosine.absolute_value().minimum(T::one()).arccosine()
   }
 
+  fn event(&self, navigation: &NavigationState<T>) -> MarsEntryEvent<T>
+  {
+    MarsEntryEvent::at(&self.environment.planet, &self.site, navigation)
+  }
+
   /// What every law notes in every control period.
   fn note(
     &self,
@@ -1550,12 +1577,12 @@ impl<T: RealField> MarsEntryPlan<T>
       let record = &mut memory.record;
       if !record.flaps_take_over.happened
       {
-        record.flaps_take_over = MarsEntryEvent::at(navigation);
+        record.flaps_take_over = self.event(navigation);
         record.attitude_error_after_coast = distance;
       }
       if falls && !record.fall_begins.happened
       {
-        record.fall_begins = MarsEntryEvent::at(navigation);
+        record.fall_begins = self.event(navigation);
       }
       raise(&mut record.attitude_error, distance, navigation.time);
       // The shortest way round to the bank angle that is asked for, at a rate
@@ -1672,7 +1699,7 @@ impl<T: RealField> MarsEntryPlan<T>
     let period = self.landing_settings.control_period;
     if !record.ignition.happened
     {
-      record.ignition = MarsEntryEvent::at(navigation);
+      record.ignition = self.event(navigation);
       record.ignition_height = relative.height;
       let descent = -dot(&relative.velocity, &relative.up);
       record.ignition_descent_angle =
@@ -1681,11 +1708,11 @@ impl<T: RealField> MarsEntryPlan<T>
     }
     if landing.turned && !record.turned.happened
     {
-      record.turned = MarsEntryEvent::at(navigation);
+      record.turned = self.event(navigation);
     }
     if landing.second_engines && !record.engine_switch.happened
     {
-      record.engine_switch = MarsEntryEvent::at(navigation);
+      record.engine_switch = self.event(navigation);
     }
     if command.above_greatest_thrust
     {
@@ -1752,8 +1779,7 @@ impl<T: RealField> MarsEntryPlan<T>
     let position = subtract(&center.position, &site.position);
     let velocity = subtract(
       &center.velocity,
-      &cosmos_atmosphere::planet::surface_frame_velocity(
-        planet, &center.position));
+      &surface_frame_velocity(planet, &center.position));
     let height = dot(&from_aim, &aimed.up);
     let descent_speed = -dot(&velocity, &site.up);
     let nose = matrix_vector_product(
