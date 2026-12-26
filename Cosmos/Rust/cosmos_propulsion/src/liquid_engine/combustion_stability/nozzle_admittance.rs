@@ -2,11 +2,11 @@
 //! §3).
 //!
 //! The specific admittance Y = rho a u'/p' at the nozzle entrance says how much
-//! of a wave the nozzle takes. Linearized isentropic flow of plane waves through
-//! the converging part, a cone with a rounded throat, gives a Riccati equation
-//! for Y, integrated from the throat to the entrance. For plane waves only: see
-//! §3.2 of the note for what is known about transverse modes.
-//! C++ twin: `CombustionStability/NozzleAdmittance.h`.
+//! of a wave the nozzle takes. Linearized isentropic flow of plane waves
+//! through the converging part, a cone with a rounded throat, gives a Riccati
+//! equation for Y, integrated from the throat to the entrance. For plane waves
+//! only: see §3.2 of the note for what is known about transverse modes. C++
+//! twin: `CombustionStability/NozzleAdmittance.h`.
 
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::ode::runge_kutta::classical_4::runge_kutta_4_step;
@@ -34,9 +34,9 @@ pub const STEPS_PER_RADIAN: f64 = 400.0;
 /// exist in a nozzle.
 pub const MAXIMUM_PHASE: f64 = 1000.0;
 
-/// The largest attenuation with which the chamber is said to have a longitudinal
-/// mode: a wave then returns from the nozzle with the share e^{-2} of its
-/// amplitude. A convention.
+/// The largest attenuation with which the chamber is said to have a
+/// longitudinal mode: a wave then returns from the nozzle with the share e^{-2}
+/// of its amplitude. A convention.
 pub const MAXIMUM_ATTENUATION: f64 = 1.0;
 
 const MAXIMUM_ROOT_ITERATIONS: usize = 100;
@@ -100,8 +100,8 @@ struct Station<T>
 impl<T: RealField> ConvergentNozzle<T>
 {
   /// Isentropic exponent; radii of chamber and throat, m; half-angle of the
-  /// cone, rad, in (0, pi/2); radius of the wall curvature at the throat, m. Arc
-  /// and cone must fit between the two radii.
+  /// cone, rad, in (0, pi/2); radius of the wall curvature at the throat, m.
+  /// Arc and cone must fit between the two radii.
   pub fn new(
     gamma: T,
     entrance_radius: T,
@@ -249,8 +249,8 @@ impl<T: RealField> ConvergentNozzle<T>
     let at_throat = ComplexNumber::new(
       (gamma - one) * throat_gradient, wavenumber)
       / ComplexNumber::new(two * throat_gradient, wavenumber);
-    // The state: nu/P with nu = u'/u, and 1 - M, which keeps its digits near the
-    // throat.
+    // The state: nu/P with nu = u'/u, and 1 - M, which keeps its digits near
+    // the throat.
     let mut state =
       [at_throat.real, at_throat.imaginary, mach_slope * start * arc_length];
     // The sign of Im log((1 + Y)/(1 - Y)) without the division.
@@ -330,9 +330,10 @@ impl<T: RealField> ConvergentNozzle<T>
   }
 
   /// The longitudinal mode with `half_waves` >= 1 of a chamber with a cylinder
-  /// of this length, m, and this nozzle: its frequency, the length of the closed
-  /// cylinder that sounds the same, and the damping by the nozzle (note, §3.4).
-  /// An error if so little of the wave returns that there is no such mode.
+  /// of this length, m, and this nozzle: its frequency, the length of the
+  /// closed cylinder that sounds the same, and the damping by the nozzle (note,
+  /// §3.4). An error if so little of the wave returns that there is no such
+  /// mode.
   pub fn longitudinal_end(
     &self,
     cylinder_length: T,
