@@ -1001,8 +1001,8 @@ mod tests
   #[test]
   fn below_the_gate_the_second_engines_may_use_all_they_have()
   {
-    // They need 13.45 m/s^2 and 13.20 m/s^2; at the reference throttle they give
-    // 12.8, at the greatest 16. The gate is at 149.8 m.
+    // They need 13.45 m/s^2 and 13.20 m/s^2; at the reference throttle they
+    // give 12.8, at the greatest 16. The gate is at 149.8 m.
     let turned = LandingMemory { turned: true, ..LandingMemory::new() };
     for (height, speed, expected) in [(140.0, 32.0, true), (155.0, 32.5, false)]
     {

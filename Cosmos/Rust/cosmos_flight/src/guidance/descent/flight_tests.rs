@@ -338,9 +338,9 @@ fn the_reach_tells_which_sites_the_burn_can_serve()
 #[test]
 fn a_ship_lands_softly_wherever_the_site_is()
 {
-  // To the ground of Mars at supersonic speed, with sites on the point where the
-  // burn comes down by itself and up to 20 km from it, ahead along the path,
-  // behind and across. The rate of the law is that of the body or less.
+  // To the ground of Mars at supersonic speed, with sites on the point where
+  // the burn comes down by itself and up to 20 km from it, ahead along the
+  // path, behind and across. The rate of the law is that of the body or less.
   for (height, speed, degrees, tilt_rate) in [
     (4500.0, 640.0, 20.0_f64, 0.2), (2300.0, 500.0, 15.0, 0.2),
     (3500.0, 500.0, 25.0, 0.2), (6000.0, 520.0, 70.0, 0.2),

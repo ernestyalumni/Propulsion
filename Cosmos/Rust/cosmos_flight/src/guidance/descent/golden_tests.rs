@@ -6,17 +6,17 @@
 //!
 //! Both languages perform the same operations in the same order. On the machine
 //! that made the tables (macOS, Apple silicon), without fused multiplications,
-//! four of the eight agree to the bit, and the worst difference in the others is
-//! 1.4e-16 (landing_site), 3e-17 (belly_flop), 2e-14 (entry) and 1.5e-13
+//! four of the eight agree to the bit, and the worst difference in the others
+//! is 1.4e-16 (landing_site), 3e-17 (belly_flop), 2.2e-14 (entry) and 1.6e-13
 //! (prediction, 200 steps), from the last digit of library functions.
 //!
 //! To see what another compiler or library may do, the tables were emitted once
 //! more with fused multiplications (-ffp-contract=fast), as a GPU has them. The
 //! worst differences were then 4e-16 (landing_site), 7e-14 (corridor), 5e-13
 //! (burn), 2.4e-12 (belly_flop), 7e-12 (reach), 6e-13 (prediction) and 5e-13
-//! (entry). For landing they were 7.4e-9: a height of 0.1 m is the difference of
-//! two positions of some thousand kilometres. The tolerances leave a factor of
-//! four or more.
+//! (entry). For landing they were 7.4e-9: a height of 0.1 m is the difference
+//! of two positions of some thousand kilometres. The tolerances leave a factor
+//! of four or more.
 
 use super::belly_flop::{
   belly_flop_guidance, straight_fall_miss, terminal_speed, tilt_displacement,

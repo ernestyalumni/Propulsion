@@ -179,7 +179,14 @@ pub fn divert_reach<T: RealField>(
   let room_along = |vector: &Vector3<T>, longest: T| {
     let along = dot(vector, direction);
     let room = longest * longest - norm_squared(vector);
-    if room > zero { (along * along + room).square_root() - along } else { zero }
+    if room > zero
+    {
+      (along * along + room).square_root() - along
+    }
+    else
+    {
+      zero
+    }
   };
   let natural = scale(&velocity, T::from_f64(NATURAL_RANGE) * time);
   let later =
@@ -389,9 +396,9 @@ mod tests
     assert!(closest > 0.6, "{closest}");
   }
 
-  /// A state of the burn of a vehicle of 100 t in vacuum with 9.81 m/s^2: from a
-  /// height in m, a speed of descent in m/s and a horizontal velocity, with the
-  /// site somewhere.
+  /// A state of the burn of a vehicle of 100 t in vacuum with 9.81 m/s^2: from
+  /// a height in m, a speed of descent in m/s and a horizontal velocity, with
+  /// the site somewhere.
   fn state(height: f64, descent_speed: f64, velocity: [f64; 2], site: [f64; 2])
     -> (RelativeState<f64>, NavigationState<f64>)
   {
@@ -495,7 +502,7 @@ mod tests
   fn braking_beyond_the_tilt_of_the_moment_leaves_no_reach()
   {
     // 18 s to go. A vehicle that turns by 0.01 rad/s may tilt by 0.23 rad now,
-    // and 60 m/s over the ground need 4 m/s^2 of 15.8 m/s^2, 0.26 rad.
+    // and 60 m/s over the ground need 4 m/s^2 beside 15.25 upward, 0.26 rad.
     let (relative, navigation) = state(900.0, 99.0, [60.0, 0.0], [0.0; 2]);
     for (tilt_rate, lands) in [(0.01, false), (0.3, true)]
     {
