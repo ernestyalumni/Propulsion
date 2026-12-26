@@ -157,7 +157,7 @@ pub enum SloshRegime
   /// [`BULKHEAD_CLEARANCE_LIMIT`] radii above it.
   BulkheadNearSurface,
   /// The axial acceleration does not press the liquid onto the lower end:
-  /// coast, or reversed acceleration. Also reported for NaN.
+  /// coast, or reversed acceleration. Also reported for one that is not finite.
   Unsettled,
   /// The Bond number is below [`BOND_NUMBER_LIMIT`].
   CapillaryInfluenced,
@@ -338,7 +338,7 @@ impl<T: RealField, const MODES: usize> LateralSlosh<T, MODES>
   /// of the lateral one.
   pub fn regime(&self, axial_acceleration: T, lateral_acceleration: T) -> SloshRegime
   {
-    // The comparison is written so that a mass that is not a number fails it.
+    // The comparisons are written so that a value that is not a number fails.
     if self.surface.location == SurfaceLocation::Empty
       || self.surface.location == SurfaceLocation::Full
       || !(self.liquid_mass > T::zero())
@@ -349,7 +349,7 @@ impl<T: RealField, const MODES: usize> LateralSlosh<T, MODES>
     {
       return SloshRegime::BulkheadNearSurface;
     }
-    if !(axial_acceleration > T::zero())
+    if !(axial_acceleration > T::zero()) || !axial_acceleration.is_finite()
     {
       return SloshRegime::Unsettled;
     }
@@ -366,10 +366,10 @@ impl<T: RealField, const MODES: usize> LateralSlosh<T, MODES>
   }
 
   /// Damping by viscosity at a positive axial acceleration in m/s^2, mode by
-  /// mode. Only the first mode has been measured; for the others the value is
-  /// laminar theory and is reported as untested. In a 9 m tank of liquid
-  /// oxygen at 1 g the first is an extrapolation too, by a factor of five in
-  /// the viscous group.
+  /// mode. At zero or below the ratio is infinite or not a number. Only the
+  /// first mode has been measured; for the others the value is laminar theory
+  /// and is reported as untested. In a 9 m tank of liquid oxygen at 1 g the
+  /// first is an extrapolation too, by a factor of five in the viscous group.
   pub fn viscous_damping(&self, axial_acceleration: T) -> [DampingEstimate<T>; MODES]
   {
     let group = self.viscous_group_coefficient / damping::fourth_root(axial_acceleration);

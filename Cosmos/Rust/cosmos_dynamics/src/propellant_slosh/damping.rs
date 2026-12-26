@@ -137,8 +137,10 @@ pub fn vertical_flow_decay<T: RealField>(radius: T, depth: T, submergence: T) ->
 /// Eq. (4.16) in deep liquid. All lengths in metres.
 ///
 /// The damping grows with the square root of `wave_height`, the amplitude at
-/// the wall. A ring closer to the surface or to the bottom than its own width
-/// or the wave height gets no credit: the damping ratio is zero there.
+/// the wall. Its sign does not matter: the wave is as high on one side of the
+/// tank as it is low on the other. A ring closer to the surface or to the
+/// bottom than its own width or the wave height gets no credit: the damping
+/// ratio is zero there, and also for a wave height that is not a number.
 /// Measurements scatter by 30 % about the formula, and newer tests with rigid
 /// rings lie below it (note, D6).
 pub fn ring_damping<T: RealField>(
@@ -150,8 +152,10 @@ pub fn ring_damping<T: RealField>(
 ) -> DampingEstimate<T>
 {
   let (zero, one, two) = (T::zero(), T::one(), T::from_f64(2.0));
-  let clearance = width.maximum(wave_height);
-  if !(submergence >= clearance) || !(depth - submergence >= clearance)
+  let amplitude = wave_height.absolute_value();
+  let height_above_bottom = depth - submergence;
+  if !(submergence >= width) || !(height_above_bottom >= width)
+    || !(submergence >= amplitude) || !(height_above_bottom >= amplitude)
   {
     return DampingEstimate { damping_ratio: zero, within_tested_range: false };
   }
@@ -159,7 +163,7 @@ pub fn ring_damping<T: RealField>(
   let root_squared = root * root;
   let relative_width = width / radius;
   let area_fraction = relative_width * (two - relative_width);
-  let relative_wave_height = wave_height / radius;
+  let relative_wave_height = amplitude / radius;
   let decay = vertical_flow_decay(radius, depth, submergence);
   let period_parameter = two * T::pi() * relative_wave_height * decay / area_fraction;
 

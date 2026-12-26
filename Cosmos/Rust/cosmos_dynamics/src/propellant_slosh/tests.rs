@@ -754,6 +754,60 @@ fn volume_level_and_centre_of_gravity_match_a_quadrature_of_the_shape()
 }
 
 #[test]
+fn a_level_outside_the_tank_counts_as_the_nearest_end()
+{
+  for (lower, barrel, upper) in [(0.0, 2.0, 0.0), (0.7, 2.0, 0.4), (-0.6, 2.0, 0.4)]
+  {
+    let tank = TankGeometry::new(1.3, lower, barrel, upper).unwrap();
+    assert_eq!(tank.volume_below(0.0), 0.0);
+    assert_eq!(tank.volume_below(-0.5), 0.0);
+    assert_eq!(tank.volume_below(tank.height()), tank.capacity());
+    assert_eq!(tank.volume_below(tank.height() + 0.5), tank.capacity());
+  }
+}
+
+#[test]
+fn the_surface_is_a_ring_up_to_the_apex_of_a_bulkhead()
+{
+  let tank = TankGeometry::new(1.3, -0.6, 2.0, 0.4).unwrap();
+  for (level, location) in [
+    (0.3, SurfaceLocation::Annulus),
+    (0.55, SurfaceLocation::Annulus),
+    (0.5999, SurfaceLocation::Annulus),
+    (0.6001, SurfaceLocation::Barrel),
+  ]
+  {
+    let surface = tank.free_surface(tank.volume_below(level));
+    assert_eq!(surface.location, location, "level {level}");
+    assert_close(surface.station, level, 1.0e-14, "level beside a bulkhead");
+    assert_eq!(surface.radius, 1.3);
+  }
+}
+
+#[test]
+fn a_full_tank_balances_where_its_shape_does()
+{
+  // A hemisphere, whose centre is 3/8 of the radius from the rim, below a
+  // barrel of two radii.
+  let tank = TankGeometry::new(1.0, 1.0, 2.0, 0.0).unwrap();
+  let (dome, barrel) = (2.0 / 3.0 * PI, 2.0 * PI);
+  let centre = (dome * 5.0 / 8.0 + barrel * 2.0) / (dome + barrel);
+  let full = LateralSlosh::<f64, 1>::evaluate(&tank, &plain_liquid(tank.capacity()));
+  assert_eq!(full.surface.location, SurfaceLocation::Full);
+  assert_close(full.rigid_mass_station, centre, 1.0e-15, "hemisphere and barrel");
+  // Any other tank against the last drop of its void.
+  for (lower, barrel, upper) in [(0.0, 1.5, 0.6), (-0.6, 1.5, 0.9), (0.3, 0.4, 0.0)]
+  {
+    let tank = TankGeometry::new(1.0, lower, barrel, upper).unwrap();
+    let full = tank.free_surface(tank.capacity());
+    let nearly = tank.free_surface(tank.capacity() * (1.0 - 1.0e-9));
+    assert_eq!(full.location, SurfaceLocation::Full);
+    assert!(nearly.location != SurfaceLocation::Full);
+    assert_close(full.centroid_station, nearly.centroid_station, 1.0e-8, "full tank");
+  }
+}
+
+#[test]
 fn an_almost_empty_dome_keeps_its_digits()
 {
   // V = pi R^2 b eta^2 (3 - eta) / 3 at depths down to a nanometre in a 9 m
@@ -856,7 +910,9 @@ fn slosh_masses_over_lambda_sum_to_the_moment_of_the_surface_in_domes_too()
 fn domed_tanks_agree_with_the_direct_solution_within_the_stated_error()
 {
   // Ritz solution of the boundary-value problem with harmonic polynomials,
-  // mpmath 1.3.0, 60 digits, order 30 to 40. R = rho = 1. Columns: lower dome,
+  // mpmath 1.3.0, 60 digits, order 30 to 40, checked with spectral elements
+  // (NumPy 2.5.5, SciPy 1.18.1; converged to 1e-7), which corrected the last
+  // digit or two of 1.2490, 4.0658 and 3.9593. R = rho = 1. Columns: lower dome,
   // barrel, upper dome, level; lambda_1, m_1 / m, x_1; allowed error of
   // lambda_1 (relative), of m_1 / m and of x_1 (absolute). Note, section 11.4.
   let cases = [
@@ -868,12 +924,12 @@ fn domed_tanks_agree_with_the_direct_solution_within_the_stated_error()
     (1.0, 4.0, 0.0, 0.5, 1.2077, 0.8137, f64::NAN, 0.067, 0.063, 0.0),
     // Just inside the reported range over an inverted dome.
     (-0.5, 4.0, 1.0, 0.7501, 1.0591, 0.6242, f64::NAN, 0.123, 0.080, 0.0),
-    (-1.0, 5.0, 1.0, 1.2501, 1.2491, 0.5253, f64::NAN, 0.167, 0.092, 0.0),
+    (-1.0, 5.0, 1.0, 1.2501, 1.2490, 0.5253, f64::NAN, 0.167, 0.092, 0.0),
     (-0.7071067811865476, 4.0, 1.0, 1.2071067811865476, 1.5294, 0.5126, f64::NAN, 0.054, 0.029, 0.0),
     // Upper dome: r_s = 0.6 R in a full-size tank, and spheres.
-    (0.7071067811865476, 3.0, 0.7071067811865476, 4.272792206135786, 4.0680, 0.0315, f64::NAN, 0.009, 0.002, 0.0),
+    (0.7071067811865476, 3.0, 0.7071067811865476, 4.272792206135786, 4.0658, 0.0315, f64::NAN, 0.009, 0.002, 0.0),
     (1.0, 0.0, 1.0, 1.6, 2.686391, 0.22222, 0.62775, 0.002, 0.006, 0.11),
-    (1.0, 0.0, 1.0, 1.8, 3.9598, 0.0936, f64::NAN, 0.020, 0.007, 0.0),
+    (1.0, 0.0, 1.0, 1.8, 3.9593, 0.0936, f64::NAN, 0.020, 0.007, 0.0),
   ];
   for (lower, barrel, upper, level, lambda, share, station, by_lambda, by_share, by_station) in cases
   {
@@ -889,6 +945,64 @@ fn domed_tanks_agree_with_the_direct_solution_within_the_stated_error()
       assert_close(mode.station, station, by_station, &context);
     }
   }
+}
+
+#[test]
+fn a_wave_in_a_dome_is_measured_by_the_radius_of_the_surface()
+{
+  let tank = TankGeometry::new(RADIUS, 3.0, 12.0, 3.0).unwrap();
+  let axial = 2.0;
+  for (level, relative_radius_squared) in [(1.0, 5.0 / 9.0), (17.2, 104.0 / 225.0)]
+  {
+    let liquid = LiquidState::with_level(&tank, OXYGEN.0, OXYGEN.1, OXYGEN.2, level).unwrap();
+    let slosh = LateralSlosh::<f64, 3>::evaluate(&tank, &liquid);
+    let radius = RADIUS * f64::sqrt(relative_radius_squared);
+    assert_close(slosh.surface.radius, radius, 1.0e-13, "ellipse");
+    let depth_over_radius = slosh.equivalent_depth / radius;
+    let damping = slosh.viscous_damping(axial);
+    // (nu^2 / (r^3 a))^(1/4), eq. (51).
+    let group = (OXYGEN.1 * OXYGEN.1 / (radius.powi(3) * axial)).powf(0.25);
+    for (n, mode) in slosh.modes.iter().enumerate()
+    {
+      // A steady lateral acceleration A moves every mass by -A / (a lambda_n)
+      // and tilts the surface by A / a. Mode n has the share 2 / (xi_n^2 - 1)
+      // of the height at the wall, eq. (33).
+      let root = LATERAL_MODE_ROOTS[n];
+      let height = mode.wave_height_per_displacement / mode.frequency_squared_per_acceleration;
+      assert_close(
+        height, 2.0 * radius / (root * root - 1.0), 1.0e-13, "share of a steady tilt");
+      let factor = if n == 0
+      {
+        measured_fundamental_damping_factor(depth_over_radius)
+      }
+      else
+      {
+        laminar_damping_factor(root, depth_over_radius)
+      };
+      assert_close(damping[n].damping_ratio, group * factor, 1.0e-13 * group, "viscous damping");
+    }
+    let bond = OXYGEN.0 * slosh.minimum_axial_acceleration * radius * radius / OXYGEN.2;
+    assert_close(bond, 100.0, 1.0e-11, "Bond number at the limit");
+  }
+}
+
+#[test]
+fn liquid_in_a_dome_below_counts_with_its_volume()
+{
+  // Eq. (45): a column as wide as the barrel that holds the same volume. A dome
+  // of 3 m counts as 2 m of it, so a level of 6 m makes a column of 5 m.
+  let tank = TankGeometry::new(RADIUS, 3.0, 12.0, 0.0).unwrap();
+  let liquid = LiquidState::with_level(&tank, OXYGEN.0, OXYGEN.1, OXYGEN.2, 6.0).unwrap();
+  let slosh = LateralSlosh::<f64, 1>::evaluate(&tank, &liquid);
+  assert_eq!(slosh.liquid_mass, liquid.mass);
+  assert_close(slosh.equivalent_depth, 5.0, 1.0e-14, "column");
+  let ring = RingBaffle::new(&tank, 4.0, 0.3).unwrap();
+  let expected = ring_damping(RADIUS, 5.0, 2.0, 0.3, 0.5);
+  let actual = slosh.ring_baffle_damping(&[ring], 0.5);
+  assert!(expected.damping_ratio > 0.0);
+  assert_close(actual.damping_ratio, expected.damping_ratio, 1.0e-16, "ring 2 m deep");
+  let [lower, upper] = slosh.rigid_mass_particle_stations();
+  assert!(lower < slosh.rigid_mass_station && slosh.rigid_mass_station < upper);
 }
 
 #[test]
@@ -1089,6 +1203,13 @@ fn rings_count_only_where_the_theory_applies()
   let both = slosh.ring_baffle_damping(&[ring(11.0), ring(10.0)], height);
   assert_close(
     both.damping_ratio, covered.damping_ratio + second.damping_ratio, 1.0e-16, "sum of rings");
+  // One ring outside the range is enough to leave it, in either order.
+  for rings in [[ring(11.7), ring(11.0)], [ring(11.0), ring(11.7)]]
+  {
+    let mixed = slosh.ring_baffle_damping(&rings, height);
+    assert_eq!(mixed.damping_ratio, covered.damping_ratio);
+    assert!(!mixed.within_tested_range);
+  }
   // No rings: zero, and nothing is extrapolated.
   let none = slosh.ring_baffle_damping(&[], height);
   assert_eq!(none, DampingEstimate { damping_ratio: 0.0, within_tested_range: true });
@@ -1101,6 +1222,74 @@ fn rings_count_only_where_the_theory_applies()
   // the tested area.
   assert!(!ring_damping(RADIUS, 9.0, 1.0, 0.3, 0.01).within_tested_range);
   assert!(!ring_damping(RADIUS, 9.0, 1.0, 0.7, 0.9).within_tested_range);
+}
+
+#[test]
+fn a_ring_needs_its_width_and_the_wave_height_on_both_sides()
+{
+  for below_the_surface in [true, false]
+  {
+    // `gap` is the distance to the surface, or to the bottom.
+    let counts = |gap: f64, width: f64, height: f64| {
+      let submergence = if below_the_surface { gap } else { 2.0 - gap };
+      ring_damping(1.0, 2.0, submergence, width, height).damping_ratio > 0.0
+    };
+    assert!(counts(0.201, 0.2, 0.1) && !counts(0.199, 0.2, 0.1), "width");
+    assert!(counts(0.201, 0.1, 0.2) && !counts(0.199, 0.1, 0.2), "wave height");
+  }
+}
+
+/// Viscous group 4.0e-4 to 2.1e-2, period parameter 2 to 20, a quarter of the
+/// section: note, section 16.
+#[test]
+fn the_tested_ranges_end_where_the_data_end()
+{
+  // With R = a = 1 the viscous group is the square root of the viscosity.
+  let tank = TankGeometry::upright_cylinder(1.0, 4.0).unwrap();
+  let tested = |group: f64| {
+    let liquid = LiquidState::with_level(&tank, 1.0, group * group, 0.0, 3.0).unwrap();
+    LateralSlosh::<f64, 1>::evaluate(&tank, &liquid).viscous_damping(1.0)[0].within_tested_range
+  };
+  assert!(!tested(3.9e-4) && tested(4.1e-4) && tested(2.0e-2) && !tested(2.2e-2));
+
+  // K = 2 pi z f / (C_1 R), with f = sinh(xi (h - d)) / sinh(xi h).
+  let (depth, submergence) = (3.0, 0.3);
+  let root = LATERAL_MODE_ROOTS[0];
+  let flow = (root * (depth - submergence)).sinh() / (root * depth).sinh();
+  let width = 0.025;
+  let area = width * (2.0 - width);
+  let at_period = |period: f64| {
+    let height = period * area / (2.0 * PI * flow);
+    assert!(height < submergence);
+    ring_damping(1.0, depth, submergence, width, height).within_tested_range
+  };
+  assert!(!at_period(1.99) && at_period(2.01) && at_period(19.9) && !at_period(20.1));
+
+  // C_1 = (w / R)(2 - w / R) = 1/4 at w / R = 1 - sqrt(3) / 2.
+  let widest = 1.0 - 0.75f64.sqrt();
+  let at_width =
+    |width: f64| ring_damping(1.0, depth, submergence, width, 0.25).within_tested_range;
+  assert!(at_width(0.999 * widest) && !at_width(1.001 * widest));
+}
+
+/// The wave height of a running simulation is `sum w_n delta_n`: it changes
+/// sign twice per cycle, and it is not a number once a run has diverged.
+#[test]
+fn ring_damping_is_even_in_the_wave_height_and_always_a_number()
+{
+  let damping = |height: f64| ring_damping(RADIUS, 9.0, 1.0, 0.3, height);
+  assert!(damping(0.5).damping_ratio > 0.0);
+  for height in [0.0, 0.01, 0.5, 0.999, 1.001, 7.0]
+  {
+    assert_eq!(damping(-height), damping(height), "wave height {height}");
+  }
+  for height in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY]
+  {
+    assert_eq!(
+      damping(height),
+      DampingEstimate { damping_ratio: 0.0, within_tested_range: false },
+      "wave height {height}");
+  }
 }
 
 #[test]
@@ -1190,7 +1379,7 @@ fn no_spring_is_returned_when_the_liquid_is_not_settled()
   let liquid = LiquidState::with_level(&tank, OXYGEN.0, OXYGEN.1, OXYGEN.2, 12.0).unwrap();
   let slosh = LateralSlosh::<f64, 2>::evaluate(&tank, &liquid);
   // Coast, reversed acceleration, a number that is none.
-  for axial in [0.0, -0.0, -1.0e-9, -9.8, f64::NEG_INFINITY, f64::NAN]
+  for axial in [0.0, -0.0, -1.0e-9, -9.8, f64::NEG_INFINITY, f64::INFINITY, f64::NAN]
   {
     assert_eq!(slosh.springs(axial, 0.0), Err(SloshRegime::Unsettled), "a = {axial}");
   }
@@ -1242,6 +1431,25 @@ fn no_spring_is_returned_without_a_free_surface_or_near_a_bulkhead()
   assert_eq!(regime(2.0 + 1.001 * clearance), SloshRegime::Linear);
 }
 
+/// The limits of the note, section 13, in a 9 m tank and in numbers.
+#[test]
+fn the_model_ends_at_a_quarter_radius_of_clearance_and_a_slope_of_one_in_four()
+{
+  let tank = TankGeometry::new(RADIUS, -2.0, 15.0, 0.0).unwrap();
+  let at_clearance = |clearance: f64| {
+    let liquid = LiquidState::with_level(&tank, 422.0, 0.0, 0.0, 2.0 + clearance).unwrap();
+    LateralSlosh::<f64, 2>::evaluate(&tank, &liquid)
+  };
+  assert_eq!(at_clearance(1.12).regime(10.0, 0.0), SloshRegime::BulkheadNearSurface);
+  assert_eq!(at_clearance(1.13).regime(10.0, 0.0), SloshRegime::Linear);
+  let slosh = at_clearance(6.0);
+  for sign in [-1.0, 1.0]
+  {
+    assert_eq!(slosh.regime(10.0, 2.49 * sign), SloshRegime::Linear);
+    assert_eq!(slosh.regime(10.0, 2.51 * sign), SloshRegime::LargeSurfaceTilt);
+  }
+}
+
 #[test]
 fn a_mass_that_is_not_a_number_never_gives_a_spring()
 {
@@ -1252,6 +1460,9 @@ fn a_mass_that_is_not_a_number_never_gives_a_spring()
   let still = LiquidState { surface_tension: 0.0, ..liquid };
   let slosh = LateralSlosh::<f64, 1>::evaluate(&tank, &still);
   assert!(slosh.springs(9.8, 0.0).is_err());
+  let unknown_tension = LiquidState { surface_tension: f64::NAN, ..plain_liquid(500.0) };
+  let slosh = LateralSlosh::<f64, 1>::evaluate(&tank, &unknown_tension);
+  assert_eq!(slosh.regime(9.8, 0.0), SloshRegime::CapillaryInfluenced);
 }
 
 // ---------------------------------------------------------------------------
@@ -1440,6 +1651,12 @@ fn input_outside_its_domain_is_rejected()
   assert_eq!(liquid(f64::NAN, 0.0, 0.0, 1.0), Err(NonPositiveDensity));
   assert_eq!(liquid(1.0, -1.0, 0.0, 1.0), Err(NegativeKinematicViscosity));
   assert_eq!(liquid(1.0, 0.0, -1.0, 1.0), Err(NegativeSurfaceTension));
+  for value in [f64::NAN, f64::INFINITY]
+  {
+    assert_eq!(liquid(value, 0.0, 0.0, 1.0), Err(NonPositiveDensity));
+    assert_eq!(liquid(1.0, value, 0.0, 1.0), Err(NegativeKinematicViscosity));
+    assert_eq!(liquid(1.0, 0.0, value, 1.0), Err(NegativeSurfaceTension));
+  }
   for mass in [-1.0, 2.01 * PI, f64::NAN]
   {
     assert_eq!(liquid(1.0, 0.0, 0.0, mass), Err(MassOutsideTank));
@@ -1461,6 +1678,11 @@ fn input_outside_its_domain_is_rejected()
   {
     assert_eq!(ring(station, 0.1), Err(BaffleOutsideBarrel));
   }
+  // A dome is not the barrel, but a rim is.
+  let domed = TankGeometry::new(1.0, 0.5, 2.0, 0.5).unwrap();
+  let ring = |station| RingBaffle::<f64>::new(&domed, station, 0.1).map(|_| ());
+  assert_eq!([ring(0.5), ring(2.5)], [Ok(()); 2]);
+  assert_eq!([ring(0.49), ring(2.51)], [Err(BaffleOutsideBarrel); 2]);
 }
 
 #[test]
