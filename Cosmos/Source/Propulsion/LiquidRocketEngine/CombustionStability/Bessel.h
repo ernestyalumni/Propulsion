@@ -14,7 +14,7 @@
 #ifndef PROPULSION_LIQUID_ROCKET_ENGINE_COMBUSTION_STABILITY_BESSEL_H
 #define PROPULSION_LIQUID_ROCKET_ENGINE_COMBUSTION_STABILITY_BESSEL_H
 
-#include "Propulsion/LiquidRocketEngine/ThrustChamber/Bisection.h"
+#include "Numerical/RootFinding/BracketedRoot.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Validation.h"
 
 #include <cmath>
@@ -42,6 +42,9 @@ inline constexpr double maximum_bessel_argument {1.0e6};
 
 namespace Detail
 {
+
+/// Brent's method needs a dozen; more would be a defect.
+inline constexpr int bessel_root_iterations {100};
 
 /// N = m + ceil(1.5 |x|) + 30, so that the first neglected term J_{N - m}(x) is
 /// below 1e-19.
@@ -142,14 +145,12 @@ Field stationary_point(
     {
       if (roots_to_pass == 0)
       {
-        return ThrustChamber::bisect(
+        return Numerical::RootFinding::brent_root(
+          [order](const Field x) { return bessel_j_derivative(order, x); },
           lower,
           upper,
-          [order, positive](const Field x)
-          {
-            return (bessel_j_derivative(order, x) > static_cast<Field>(0)) ==
-              positive;
-          });
+          static_cast<Field>(0),
+          Detail::bessel_root_iterations);
       }
       --roots_to_pass;
     }

@@ -492,6 +492,21 @@ mod tests
   }
 
   #[test]
+  fn equal_line_inertias_leave_a_slow_motion_of_the_flows()
+  {
+    // Flows disturbed so that what burns stays the same return like e^{-t/T},
+    // whatever the gains and the lags are.
+    let inertia_time = 8.0e-3_f64;
+    let model = ChugModel::new(
+      1.0e-3, 2.5, 0.05,
+      PropellantLoop::new(0.9, inertia_time, 0.4e-3).unwrap(),
+      PropellantLoop::new(1.4, inertia_time, 0.9e-3).unwrap()).unwrap();
+    let root = model.dominant_root().unwrap();
+    assert!((root.real * inertia_time + 1.0).abs() < 1.0e-10, "{root:?}");
+    assert_eq!(root.imaginary, 0.0);
+  }
+
+  #[test]
   fn a_total_gain_of_one_or_less_is_stable_for_every_lag()
   {
     for lag in [1.0e-5, 1.0e-3, 0.03]

@@ -1073,12 +1073,12 @@ refused are kept, and both languages must refuse the same ones.
 
 | Table | Rows | Inputs → results | Largest difference |
 |---|---|---|---|
-| `modes` | 60 | R, L, a, q, m, n → α, f, σ, w, ⟨J²⟩, a value of the shape | 1.2·10⁻¹³ |
+| `modes` | 60 | R, L, a, q, m, n → α, f, σ, w, ⟨J²⟩, a value of the shape | 1.0·10⁻¹³ |
 | `nozzle` | 80 | γ, R, R_t, β, R_c, ω, a → M, ℓ_n, Y, φ, 𝔯 | 6.8·10⁻¹³ |
 | `longitudinal` | 60 | nozzle, L_cyl, a, ℓ_b, q → ω, L_a, 𝔯, G, D | 1.4·10⁻¹⁴ |
 | `absorber` | 40 | A, ℓ_e, V, gas, r, ω → ω_r, bandwidth, z of the cavity and of a slot, resistances | 5·10⁻¹⁶ |
 | `screech` | 80 | cavity, mode, flow, Y, 𝒏, τ, absorber → G, D, κ, ω₀, count, dominant root | 1.5·10⁻¹⁵ |
-| `chug` | 80 | θ, r, e, both loops → K_o, K_f, count, dominant root, τ_c, ω_c | 1.8·10⁻¹⁵ |
+| `chug` | 80 | θ, r, e, both loops → K_o, K_f, count, dominant root, τ_c, ω_c | 3.3·10⁻¹⁵ |
 | `delay` | 80 | two polynomials and delays, a line → ℛ, two counts, dominant root | 5·10⁻¹⁶ |
 
 ## 14. Web sources

@@ -16,9 +16,9 @@
 #ifndef PROPULSION_LIQUID_ROCKET_ENGINE_COMBUSTION_STABILITY_CHUG_H
 #define PROPULSION_LIQUID_ROCKET_ENGINE_COMBUSTION_STABILITY_CHUG_H
 
+#include "Numerical/RootFinding/BracketedRoot.h"
 #include "Propulsion/LiquidRocketEngine/CombustionStability/DelayCharacteristic.h"
 #include "Propulsion/LiquidRocketEngine/CombustionStability/DelayIntegration.h"
-#include "Propulsion/LiquidRocketEngine/ThrustChamber/Bisection.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Orifice.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Validation.h"
 
@@ -37,6 +37,14 @@ namespace LiquidRocketEngine
 {
 namespace CombustionStability
 {
+
+namespace Detail
+{
+
+/// Brent's method needs a dozen; more would be a defect.
+inline constexpr int chug_root_iterations {200};
+
+} // namespace Detail
 
 using ThrustChamber::InjectedFluid;
 
@@ -251,13 +259,15 @@ class ChugModel
       };
       const Field highest {
         std::sqrt((gain - one) * (gain + one)) / residence_time_};
-      const auto is_below = [&](const Field omega)
+      const auto excess = [&](const Field omega)
       {
-        return std::hypot(one, omega * residence_time_) <
+        return std::hypot(one, omega * residence_time_) -
           std::abs(feed(omega));
       };
-      const Field omega {is_below(highest) ? highest :
-        ThrustChamber::bisect(zero, highest, is_below)};
+      // Without inertia the bound is the root itself, up to rounding.
+      const Field omega {excess(highest) <= zero ? highest :
+        Numerical::RootFinding::brent_root(
+          excess, zero, highest, zero, Detail::chug_root_iterations)};
       return NeutralLag<Field> {
         (pi + std::arg(feed(omega)) - std::atan(omega * residence_time_)) /
           omega,
@@ -374,13 +384,15 @@ Field neutral_stiffness_ratio(const Field lag_ratio)
   require_positive(lag_ratio, "the lag over the residence time");
   const Field pi {std::numbers::pi_v<Field>};
   const Field two {static_cast<Field>(2)};
-  const Field turning {ThrustChamber::bisect(
-    pi / (two * lag_ratio),
-    pi / lag_ratio,
+  const Field turning {Numerical::RootFinding::brent_root(
     [&](const Field value)
     {
-      return pi - std::atan(value) > lag_ratio * value;
-    })};
+      return value * lag_ratio + std::atan(value) - pi;
+    },
+    pi / (two * lag_ratio),
+    pi / lag_ratio,
+    static_cast<Field>(0),
+    Detail::chug_root_iterations)};
   return static_cast<Field>(1) /
     (two * std::hypot(static_cast<Field>(1), turning));
 }

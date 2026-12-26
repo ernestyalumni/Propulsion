@@ -16,7 +16,7 @@
 #ifndef PROPULSION_LIQUID_ROCKET_ENGINE_COMBUSTION_STABILITY_NOZZLE_ADMITTANCE_H
 #define PROPULSION_LIQUID_ROCKET_ENGINE_COMBUSTION_STABILITY_NOZZLE_ADMITTANCE_H
 
-#include "Propulsion/LiquidRocketEngine/ThrustChamber/Bisection.h"
+#include "Numerical/RootFinding/BracketedRoot.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/ChamberGeometry.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/FiniteContraction.h"
 #include "Propulsion/LiquidRocketEngine/ThrustChamber/Validation.h"
@@ -34,6 +34,14 @@ namespace LiquidRocketEngine
 {
 namespace CombustionStability
 {
+
+namespace Detail
+{
+
+/// Brent's method needs a dozen; more would be a defect.
+inline constexpr int nozzle_root_iterations {100};
+
+} // namespace Detail
 
 using ThrustChamber::ChamberGeometry;
 using ThrustChamber::require;
@@ -271,9 +279,9 @@ class ConvergentNozzle
         return principal + std::numbers::pi_v<Field> * std::round(
           (neighbour - principal) / std::numbers::pi_v<Field>);
       };
-      const auto before_the_mode = [&](const Field omega, const Field echo)
+      const auto phase_error = [&](const Field omega, const Field echo)
       {
-        return omega * cylinder_length / speed_of_sound + echo < turn;
+        return omega * cylinder_length / speed_of_sound + echo - turn;
       };
       const Field step {static_cast<Field>(frequency_step) * speed_of_sound /
         (cylinder_length + length_)};
@@ -291,7 +299,7 @@ class ConvergentNozzle
           "the nozzle returns too little of the wave for a longitudinal mode");
         const Field next {static_cast<Field>(i) * step};
         const Field echo {phase(next, echo_below)};
-        if (before_the_mode(next, echo))
+        if (phase_error(next, echo) < static_cast<Field>(0))
         {
           below = next;
           echo_below = echo;
@@ -301,13 +309,15 @@ class ConvergentNozzle
           above = next;
         }
       }
-      const Field frequency {ThrustChamber::bisect(
-        below,
-        above,
+      const Field frequency {Numerical::RootFinding::brent_root(
         [&](const Field omega)
         {
-          return before_the_mode(omega, phase(omega, echo_below));
-        })};
+          return phase_error(omega, phase(omega, echo_below));
+        },
+        below,
+        above,
+        static_cast<Field>(0),
+        Detail::nozzle_root_iterations)};
       const Field attenuation {
         end_condition(frequency, speed_of_sound).attenuation()};
       require(

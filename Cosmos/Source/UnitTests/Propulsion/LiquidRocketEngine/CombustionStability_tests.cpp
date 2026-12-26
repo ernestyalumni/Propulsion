@@ -1953,6 +1953,23 @@ TEST(CombustionStabilityTests, TheChamberRingsOnItsNeutralCurve)
     std::abs(split(lag).dominant_root() - i_unit * omega), 0.0, 1.0e-12);
 }
 
+TEST(CombustionStabilityTests, EqualLineInertiasLeaveASlowMotionOfTheFlows)
+{
+  // With one inertia time T for both lines the flows can be disturbed so that
+  // what burns stays the same. They return like e^(-t/T) and the pressure does
+  // not move, whatever the gains and the lags are.
+  const double inertia_time {8.0e-3};
+  const ChugModel<double> model {
+    1.0e-3, 2.5, 0.05,
+    PropellantLoop<double>{0.9, inertia_time, 0.4e-3},
+    PropellantLoop<double>{1.4, inertia_time, 0.9e-3}};
+  const DelayCharacteristic<double> function {model.characteristic()};
+  EXPECT_NEAR(
+    std::abs(function.value(-1.0 / inertia_time)), 0.0, 1.0e-14);
+  EXPECT_NEAR(
+    std::abs(model.dominant_root() * inertia_time + 1.0), 0.0, 1.0e-10);
+}
+
 TEST(CombustionStabilityTests, TheRuleOfThumbIsAStatementAboutTime)
 {
   // From the condition |1 + i W| = K and its angle, solved here by a scan of
