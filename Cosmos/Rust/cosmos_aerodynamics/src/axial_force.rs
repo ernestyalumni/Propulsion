@@ -42,6 +42,11 @@ const FACE_SHARE_END_MACH: f64 = 1.5;
 /// attack falls below the reciprocal of this number. Same cylinder.
 pub const FACE_INCIDENCE_FACTOR: f64 = 1.15;
 
+/// Below this axial Mach number the formula for a cone is evaluated at this
+/// one, eq. (18). The ogives of NASA TM X-3128 have nearly the same pressure
+/// drag at Mach 1.2 as at 1.5 and 2, while the formula would go on rising.
+pub const CONE_PRESSURE_START_MACH: f64 = 1.5;
+
 /// Pressure coefficient on the windward side of a slope in the axial stream,
 /// eq. (18): that of a cone of the same slope (NASA TN D-6996, eq. 10, p. 9),
 /// held to the stagnation pressure, and fading below Mach 1.2.
@@ -54,20 +59,20 @@ pub fn windward_slope_pressure_coefficient<T: RealField>(
 ) -> T
 {
   let one = T::one();
-  let full_mach = T::from_f64(WAVE_DRAG_END_MACH);
-  let share =
-    smooth_step(axial_mach, T::from_f64(WAVE_DRAG_START_MACH), full_mach);
+  let share = smooth_step(
+    axial_mach, T::from_f64(WAVE_DRAG_START_MACH),
+    T::from_f64(WAVE_DRAG_END_MACH));
   if share == T::zero()
   {
     return T::zero();
   }
-  let mach = axial_mach.maximum(full_mach);
+  let mach = axial_mach.maximum(T::from_f64(CONE_PRESSURE_START_MACH));
   let similarity = (mach * mach - one).square_root() * sine;
   let cone = T::from_f64(4.0) * sine * sine
     * (T::from_f64(2.5) + T::from_f64(8.0) * similarity)
     / (one + T::from_f64(16.0) * similarity);
   share * cone.minimum(
-    stagnation_pressure_coefficient(mach, heat_capacity_ratio))
+    stagnation_pressure_coefficient(axial_mach, heat_capacity_ratio))
 }
 
 /// Mean skin-friction coefficient on the wetted area, eq. (19).

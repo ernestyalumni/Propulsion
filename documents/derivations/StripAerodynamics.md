@@ -283,16 +283,20 @@ A strip has three parts:
 
 - (17) **F_x = q_aC_p 2πr_mr′L + q_nP̄(M) r_mr′L − sign(u) q_aC_F 2πr_mL.**
 
-**Windward slope** (u r′ < 0), with s = |r′|/τ and β² = max(M_a, 1.2)² − 1:
+**Windward slope** (u r′ < 0), with s = |r′|/τ and β² = max(M_a, 1.5)² − 1:
 
-- (18) C_p = step(M_a; 0.8, 1.2) · min[4s²(2.5 + 8βs)/(1 + 16βs), C_s(max(M_a, 1.2))].
+- (18) C_p = step(M_a; 0.8, 1.2) · min[4s²(2.5 + 8βs)/(1 + 16βs), C_s(M_a)].
 
 The bracket is the pressure on a cone of the local slope (TN D-6996, eq. 10), held
 to the stagnation pressure. Against exact conical flow (Taylor and Maccoll, solved
 with SciPy 1.18.1 for γ = 1.4) it is off by −6 to +3 % for half-angles of 5–20° and
 Mach 1.5–5, and by −16 % at 30° and Mach 1.5. Below Mach 1 a closed forebody has almost no pressure
 drag; cones of 15° and 20° climb to their supersonic value between Mach 0.9 and
-1.25 (Piland & Putland, NACA RM L54A27, Fig. 6, p. 13, NTRS 19930089303).
+1.25 (Piland & Putland, NACA RM L54A27, Fig. 6, p. 13, NTRS 19930089303). From
+there to Mach 2 the pressure drag of the ogives of TM X-3128 is nearly constant,
+while the formula would keep rising toward Mach 1; hence the 1.5 in β. On a blunt
+tip the formula is too high: a hemisphere gets C_A = 1.09 at Mach 2, against
+½C_s = 0.83 in Newtonian flow.
 
 **Leeward slope** (u r′ > 0): the flow has separated, C_p = C_b(M_a) of (20).
 
@@ -614,7 +618,11 @@ The first body gave TR R-474 its coefficients for M_n between 0.4 and 1.6 (D3). 
 second is independent. Its largest error, at Mach 1.5 near 90°, is of the size of the
 disagreement between the tunnels.
 
-- Axial force of the first body: rms 0.03–0.07 in C_A.
+- Axial force of the first body from 0 to 57°: rms 0.03–0.06 in C_A.
+- Axial force at α = 0 without the base (TM X-3128, Figs. 20–22, grit ring around an
+  ogive of 3 d, so that the boundary layer is turbulent as in the model): 0.120, 0.123
+  and 0.245 at Mach 0.6, 0.9 and 1.2, the model 0.110, 0.127 and 0.242. Without grit
+  (Figs. 3–7) ogives of 2.5 to 5 d have 0.02 to 0.08 less than the model.
 - Centre of pressure of the first body: within 0.9 d at Mach 0.6; at Mach 2 within
   0.15 d above 20°, 0.5 d at 10° and 1 d at 6°. The model is too far aft at small
   angles, where the flow has not yet separated along the whole body as (15) assumes.

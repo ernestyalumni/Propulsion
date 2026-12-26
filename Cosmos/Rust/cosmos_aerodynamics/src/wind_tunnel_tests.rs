@@ -70,6 +70,22 @@ const TM_X_3128_CENTRE: [(f64, Series); 2] = [
     (48.5, 5.6), (57.0, 5.6)]),
 ];
 
+/// The same cylinder behind tangent ogives of 2.5, 3, 3.5 and 5 diameters (N7,
+/// N1, N2, N3): axial force without the base at zero angle of attack. Figs.
+/// 3(c) to 7(c), pp. 16, 19, 22, 25 and 28.
+const TM_X_3128_NOSES: [(f64, [f64; 4]); 5] = [
+  (0.6, [0.08, 0.08, 0.08, 0.09]),
+  (0.9, [0.11, 0.11, 0.09, 0.085]),
+  (1.2, [0.225, 0.205, 0.16, 0.105]),
+  (1.5, [0.22, 0.18, 0.147, 0.125]),
+  (2.0, [0.212, 0.171, 0.142, 0.12]),
+];
+
+/// The ogive of 3 diameters with a ring of grit that makes its boundary layer
+/// turbulent. Figs. 20(c) to 22(c), pp. 65, 68 and 71.
+const TM_X_3128_TRIPPED: [(f64, f64); 3] =
+  [(0.6, 0.12), (0.9, 0.123), (1.2, 0.245)];
+
 /// Jernell, NASA TM X-1658, 1968: a tangent ogive of 5 diameters on a cylinder
 /// of 6. Normal force, Figs. 5(a) and 5(d), pp. 17 and 20.
 const TM_X_1658_OGIVE: [(f64, Series); 2] = [
@@ -218,8 +234,8 @@ fn ogive_cylinder_to_57_degrees_and_mach_2()
   // mean, rms and worst in percent of the largest normal force; rms of the
   // axial-force coefficient
   let stated = [
-    (-2.1, 5.1, 11.1, 0.040), (-2.3, 7.7, 15.3, 0.030), (-2.3, 3.2, 5.6, 0.069),
-    (-2.0, 2.5, 5.2, 0.068), (-1.3, 1.8, 2.9, 0.049)];
+    (-2.1, 5.1, 11.1, 0.040), (-2.3, 7.7, 15.3, 0.030), (-2.3, 3.2, 5.6, 0.063),
+    (-2.0, 2.5, 5.2, 0.063), (-1.3, 1.8, 2.9, 0.046)];
   for ((mach, normal, axial), expected) in TM_X_3128.iter().zip(stated)
   {
     let reynolds = if *mach < 1.0 { 6.5e5 } else { 3.8e5 };
@@ -233,7 +249,7 @@ fn ogive_cylinder_to_57_degrees_and_mach_2()
     let (_, rms, worst) = errors(axial.iter().map(|(alpha, value)|
       model.coefficients(*mach, *alpha, reynolds, false).1 - value));
     println!("  C_A {rms:.3} {worst:.3}");
-    assert!((rms - expected.3).abs() < 0.005, "Mach {mach}: {rms} in C_A");
+    assert!((rms - expected.3).abs() < 0.002, "Mach {mach}: {rms} in C_A");
   }
   for (mach, series) in TM_X_3128_CENTRE
   {
@@ -247,6 +263,32 @@ fn ogive_cylinder_to_57_degrees_and_mach_2()
       let bound = if mach < 1.0 { 0.95 } else if *alpha < 20.0 { 1.05 }
         else { 0.2 };
       assert!(error.abs() < bound, "Mach {mach}, {alpha}: {error} d");
+    }
+  }
+}
+
+/// Pressure on the nose and friction, with nothing else on the balance.
+#[test]
+fn axial_force_of_ogives_at_zero_angle_of_attack()
+{
+  let reynolds = |mach: f64| if mach < 1.0 { 6.5e5 } else { 3.8e5 };
+  for (mach, value) in TM_X_3128_TRIPPED
+  {
+    let model = Model::new(3.0, 7.0);
+    let error = model.coefficients(mach, 0.0, reynolds(mach), false).1 - value;
+    println!("tripped, Mach {mach}: {error:.3}");
+    assert!(error.abs() < 0.012, "Mach {mach}: {error}");
+  }
+  // without grit part of the boundary layer is laminar, and the model is above
+  for (mach, values) in TM_X_3128_NOSES
+  {
+    for (nose, value) in [2.5, 3.0, 3.5, 5.0].into_iter().zip(values)
+    {
+      let model = Model::new(nose, 7.0);
+      let error =
+        model.coefficients(mach, 0.0, reynolds(mach), false).1 - value;
+      println!("nose of {nose} d, Mach {mach}: {error:.3}");
+      assert!(error > 0.01 && error < 0.08, "{nose} d, Mach {mach}: {error}");
     }
   }
 }
