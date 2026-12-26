@@ -30,7 +30,7 @@ enum class StructuralModesError
   /// Outside [0, 1/2].
   PoissonRatioOutOfRange,
   /// A height, density, modulus or stiffness that is not positive, given to
-  /// LiquidColumn::in_shell.
+  /// LiquidColumn::in_shell, or a core that leaves too little room.
   NonPositiveLiquidProperty,
   /// A beam needs two stations.
   TooFewStations,

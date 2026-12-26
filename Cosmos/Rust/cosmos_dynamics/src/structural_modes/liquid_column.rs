@@ -26,8 +26,9 @@ pub struct LiquidColumn<T: RealField>
   /// `K_e` of equation (25), Pa: compressibility of the liquid and give of the
   /// hoops together.
   pub effective_bulk_modulus: T,
-  /// Poisson's ratio of the wall, by which its stretching squeezes the liquid.
-  /// Zero for a tank whose wall is not the wall of the vehicle.
+  /// Poisson's ratio of the wall, by which its stretching squeezes the liquid,
+  /// times the area inside the wall over `area`: 1 without a core, equation
+  /// (25a). Zero for a tank whose wall is not the wall of the vehicle.
   pub wall_poisson_ratio: T,
   /// `k_b` of equation (29), N/m: force on the bottom over the mean
   /// displacement of the liquid on it.
@@ -50,22 +51,48 @@ impl<T: RealField> LiquidColumn<T>
     bulk_modulus: T,
     bottom_stiffness: T) -> Result<Self, StructuralModesError>
   {
+    Self::around_core(
+      shell, T::zero(), bottom_station, height, density, bulk_modulus,
+      bottom_stiffness)
+  }
+
+  /// Liquid between `shell` and a rigid core of the cross-section `core_area`
+  /// (m^2), for example a feed line with liquid on both sides of its wall. The
+  /// rest as in [`LiquidColumn::in_shell`].
+  ///
+  /// The hull opens by the same area whatever stands in it, so the narrower
+  /// column gives way more, equation (25a). A core that leaves the liquid less
+  /// than `2 nu` of the section is refused.
+  pub fn around_core(
+    shell: &ThinCircularShell<T>,
+    core_area: T,
+    bottom_station: T,
+    height: T,
+    density: T,
+    bulk_modulus: T,
+    bottom_stiffness: T) -> Result<Self, StructuralModesError>
+  {
     shell.validate()?;
     let one = T::one();
     let nu = shell.poisson_ratio;
     let hoop_compliance = T::from_f64(2.0) * shell.radius * (one - nu * nu)
       / (shell.youngs_modulus * shell.thickness);
+    let section = T::pi() * shell.radius * shell.radius;
+    let area = section - core_area;
+    let ratio = section / area;
     let column = Self
     {
       bottom_station,
       height,
-      area: T::pi() * shell.radius * shell.radius,
+      area,
       density,
-      effective_bulk_modulus: one / (one / bulk_modulus + hoop_compliance),
-      wall_poisson_ratio: nu,
+      effective_bulk_modulus:
+        one / (one / bulk_modulus + ratio * hoop_compliance),
+      wall_poisson_ratio: ratio * nu,
       bottom_stiffness,
     };
-    if !(bulk_modulus > T::zero()) || !bulk_modulus.is_finite()
+    if !(core_area >= T::zero())
+      || !(bulk_modulus > T::zero()) || !bulk_modulus.is_finite()
       || !column.is_valid()
     {
       return Err(StructuralModesError::NonPositiveLiquidProperty);

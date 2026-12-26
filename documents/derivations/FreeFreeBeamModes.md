@@ -270,7 +270,8 @@ coupling runs through the bottom and through the hoop strain of the wall.
 - **A5.** The pressure is uniform over a section and its hoop loads act without the
   inertia of the wall's radial motion. The wall is a membrane.
 - **A6.** The column is a cylinder of area A = πR² from its bottom x_b to its free
-  surface x_b + h. A dome's volume is counted in an equivalent height.
+  surface x_b + h, or what a rigid core leaves of it, (25a). A dome's volume is
+  counted in an equivalent height.
 
 The stretching of the wall by ε_θ opens the section by 2ε_θ, so p = −K_l(w′ + 2ε_θ).
 The wall carries N_θ = C(ε_θ + νu′) = pR, hence ε_θ = pR(1 − ν²)/(Et) − νu′. Eliminating
@@ -286,6 +287,16 @@ Both follow from one energy, which makes the coupled problem symmetric:
 
 - (27) U = ½∫EA u′²dx + Σ_c{½∫A K_e(w′ − 2νu′)²dx + ½k_b[w(x_b) − u(x_b)]²},
 - (28) T = ½∫m_w u̇²dx + ½ΣM_p u̇² + Σ_c ½∫ρA ẇ²dx.
+
+**Round a core.** A feed line through the tank leaves the liquid an area A < πR². With liquid on
+both sides of its wall the line hardly gives, and the hull still opens by 2πR²ε_θ. That is the
+part 2αε_θ of the liquid's own area, α = πR²/A, so with p = −K_l(w′ + 2αε_θ) the same steps give
+
+- (25a) p = −K_e(w′ − 2ανu′), 1/K_e = 1/K_l + 2αR(1 − ν²)/(Et).
+
+The pull on the wall in (26) is still that of the hoops, 2πR²νp = 2(αν)Ap. So (26) to (32) hold with
+αν in place of ν, and that product is what the field `wall_poisson_ratio` takes. The formula (25) in
+an annulus misses the part 1 − 1/α of the give of the hoops.
 
 Check: ∂/∂u′ of the density in (27) is EA u′ − 2νAK_e(w′ − 2νu′), which is (26). The natural
 conditions are p = 0 at the free surface, pA = k_b[u(x_b) − w(x_b)] at the bottom, and a
@@ -319,7 +330,8 @@ A column on a rigid bottom in a wall that is fixed axially (u = 0): k = (2n − 
 If instead the wall has no mass and nothing holds its upper end, then F = 0, u′ = −2νP/EA by
 (26), and w′ = −P[1/(AK_e) + 4ν²/EA]. With (25) the bracket is [1/K_l + 2R/(Et)]/A: Poisson's
 ratio drops out, and (31) holds with this modulus in place of K_e. This is the pressure wave of
-a pipe with expansion joints, (25) that of a pipe held along its axis.
+a pipe with expansion joints, (25) that of a pipe held along its axis. Round a core the bracket is
+[1/K_l + 2αR/(Et)]/A.
 
 In general, for z = (u, F, w, P) with P = pA and harmonic motion,
 
@@ -619,7 +631,8 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 - Table: fewer than two stations; stations not ascending, more than two at one place, a jump at an
   end; stiffnesses and mass per length not positive; inertias negative; a point mass or a column
   of liquid outside the beam; anything not finite.
-- Shell and liquid: a property that is not positive; a Poisson's ratio outside [0, ½]; a wall
+- Shell and liquid: a property that is not positive; a Poisson's ratio outside [0, ½]; a core that
+  leaves the liquid less than 2ν of the section, for which αν passes ½; a wall
   thicker than a tenth of the radius. At that limit (1) is a quarter of a percent below the exact
   annulus, whose second moment is πR³t(1 + t²/4R²). A thickness in millimetres is refused by it.
 - Mesh and modes: an element length that is not positive; more than 500 elements; a result that
@@ -644,7 +657,7 @@ frequency within 0.07 %, and kl ≤ ½ within 0.005 %. For mode i, kℓ ≈ (i +
 | T7 | Rotary inertia alone: 18.275705881 and 42.592497149 for J/m = (ℓ/10)² | flexible-body note |
 | T8 | A very heavy mass at one end turns the free beam into a cantilever | (14) |
 | T9 | Shaft and bar: nπ, or odd multiples of π/2 with one end held (a pin holds the bar and not the shaft); a shaft with end inertias against its transcendental equation | section 4 |
-| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν; tank between dry walls and two tanks against (32) | (31), (32) |
+| T10 | Liquid column on a rigid bottom: (31), frequencies and carried masses; the same in a wall without mass, whose modulus is free of ν, also round a core; tank between dry walls and two tanks against (32) | (25a), (31), (32) |
 | T11 | Axial modes are orthogonal to each other and to u = w = 1 | (36) |
 | T12 | K_N equals the sum over masses in (41), integrated independently, also for a drained vehicle whose table has other stations; a rigid rotation gives the first moment of the mass | (41) |
 | T13 | Buckling: (45), (46), (47), (48); a clamped beam pushed at a point below its top buckles like the part below; a stubby column shears off at its foot | 7.4, (22a) |
@@ -692,7 +705,7 @@ its outer nozzles; the skirt edge of the ship is at x = 69.85 m.
 | Propellant | 3650 t and 1600 t, 3.6 parts oxygen to one of methane | official [S, F] |
 | Oxygen at 70 K, methane at 95 K, 6 bar | 1237.8 and 446.1 kg/m³, ρc² = 1.412 and 1.008 GPa | CoolProp 8.1.0; the temperatures are assumed |
 | Booster oxygen, round a methane tube of 3 m | x = 0.25 to 41.06 m | estimated from the volumes |
-| Booster methane, in the tube and above | 0.25 to 42.85 and 42.85 to 66.08 m | same |
+| Booster methane, in the tube and above | 0.25 to 42.85 and 42.85 to 66.08 m | same; the liquid in the tube on hoops as soft as the hull's: assumed |
 | Ship oxygen, methane | 74.25 to 90.15 and 90.55 to 102.81 m | same; a bottom lies 1.5 m, the mean depth of a 2:1 dome, below the edge of the dome |
 | Tank bottoms | (30) with t_b = t | assumed; axial motion only |
 | Thrust at lift-off | 80.81 MN | official [S] |
@@ -731,9 +744,11 @@ and the truss is the number to look for.
 
 Either term alone is a worse description than neither.
 
-*Other modes.* The first axial mode, mostly the oxygen of the booster on its own compressibility
-and that of the hoops, is at 1.85 Hz, and between 1.48 and 1.90 Hz for bottoms from a tenth to ten
-times as stiff as (30). The first torsional mode is at 7.6 Hz.
+*Other modes.* The first axial mode is at 1.79 Hz, and between 1.46 and 1.84 Hz for bottoms from a
+tenth to ten times as stiff as (30). It is the oxygen of booster and ship, 54 % and 29 % of the modal
+mass, on its own compressibility and that of the hoops. With (25) instead of (25a) for the oxygen
+round the tube it would come out at 1.85 Hz. The second axial mode is at 2.6 Hz with the assumed soft
+tube and at 3.3 Hz with a rigid one, so it is not known. The first torsional mode is at 7.6 Hz.
 
 ## 14. Not modelled
 
@@ -742,8 +757,8 @@ times as stiff as (30). The first torsional mode is at 7.6 Hz.
   against R.
 - The liquid's effect (9) on shear flexibility and its apparent inertia: up to 0.7 % in the
   first bending frequency of a 120 m vehicle, 3 % at kR = 0.5.
-- Bending of the shell at joints of domes and walls, stiffness of the gas in the ullage, and
-  the axial liquid motion in feed lines (pogo).
+- Bending of the shell at joints of domes and walls, stiffness of the gas in the ullage, the give of
+  a feed line's wall between two liquids, and the axial liquid motion in feed lines (pogo).
 - The change of the axial modes while a tank drains. In bending K stays; in axial motion the
   stiffness of the column depends on its height, so a basis for a full tank fits an empty
   one badly. Compute axial modes for each level that matters.

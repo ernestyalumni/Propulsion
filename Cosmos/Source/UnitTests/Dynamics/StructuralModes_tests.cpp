@@ -1423,13 +1423,16 @@ TEST(StructuralModesTests, WallAndLiquidMoveAsTheirFrequencyAsks)
       continue;
     }
     ++vehicles;
-    const auto model = BeamModel<double>::in_flight(beam.length() / 60.0);
+    const auto model = BeamModel<double>::in_flight(beam.length() / 24.0);
     const AxialModes<double> modes {beam, model, 2};
     const LiquidColumn<double> liquid {beam.liquid_columns()[0]};
     const double x {beam.aft_station() + 0.43 * beam.length()};
     for (std::size_t i {0}; i < 2; ++i)
     {
       const double lambda {square(modes.angular_frequencies()[i])};
+      // Only a start for the search, which needs it above the exact value and
+      // within 2 % of it.
+      const auto coarse = BeamModel<double>::in_flight(beam.length() / 12.0);
       const auto change = [&](
         const double mass, const double density, const double spring)
       {
@@ -1443,7 +1446,7 @@ TEST(StructuralModesTests, WallAndLiquidMoveAsTheirFrequencyAsks)
           columns[0].density *= 1.0 + sign * density;
           columns[0].bottom_stiffness *= 1.0 + sign * spring;
           const Beam changed {beam.stations(), points, columns};
-          const AxialModes<double> estimate {changed, model, i + 1};
+          const AxialModes<double> estimate {changed, coarse, i + 1};
           return exact_axial_lambda(
             changed, model, square(estimate.angular_frequencies()[i]));
         };
@@ -1687,15 +1690,12 @@ TEST(StructuralModesTests, LiquidAroundACoreOpensMoreThanItsOwnShare)
   // the liquid has only the area A of the annulus to fill it from. Hooke's law
   // again, with the strain 2 alpha eps of the liquid, alpha = pi R^2 / A.
   const ThinCircularShell<double> shell {4.5, 0.004, 2.0e11, 0.3, 7900.0};
-  const auto whole = LiquidColumn<double>::in_shell(
-    shell, 0.0, 20.0, 1238.0, 1.4e9, 1.0e9);
+  const auto annulus = LiquidColumn<double>::around_core(
+    shell, pi * square(1.5), 0.0, 20.0, 1238.0, 1.4e9, 1.0e9);
   const double area {pi * (square(4.5) - square(1.5))};
-  const double alpha {whole.area / area};
-  LiquidColumn<double> annulus {whole};
-  annulus.area = area;
-  annulus.wall_poisson_ratio *= alpha;
-  annulus.effective_bulk_modulus = 1.0 / (1.0 / 1.4e9 +
-    alpha * (1.0 / whole.effective_bulk_modulus - 1.0 / 1.4e9));
+  const double alpha {square(4.5) / (square(4.5) - square(1.5))};
+  EXPECT_NEAR(annulus.area, area, 1.0e-12);
+  EXPECT_NEAR(annulus.mass(), 1238.0 * area * 20.0, 1.0e-6);
   const double plane {2.0e11 * 0.004 / (1.0 - 0.09)};
   const double wall_strain {1.0e-4};
   const double liquid_strain {-3.0e-4};
@@ -2074,6 +2074,17 @@ TEST(StructuralModesTests, WhatIsNotAVehicleIsRefused)
   expect_refused(
     [&] { LiquidColumn<double>::in_shell(shell, 0.0, 1.0, -1.0, 1.0, 1.0); },
     Error::NonPositiveLiquidProperty);
+  // With nu = 0.3 a core may take up 1 - 2 nu of the section.
+  const double inside {pi * square(4.5)};
+  for (const double part : {-0.1, 0.401, 1.0, 1.1, nan})
+  {
+    expect_refused(
+      [&] { LiquidColumn<double>::around_core(
+        shell, part * inside, 0.0, 1.0, 1.0, 1.0, 1.0); },
+      Error::NonPositiveLiquidProperty);
+  }
+  EXPECT_NO_THROW(LiquidColumn<double>::around_core(
+    shell, 0.399 * inside, 0.0, 1.0, 1.0, 1.0, 1.0));
 }
 
 TEST(StructuralModesTests, WhatTheMeshCannotGiveIsRefused)
@@ -2215,17 +2226,11 @@ static Beam starship_like_stack(const bool counts_the_whole_opening)
   const auto column = [&](const double from, const double mass,
     const double density, const double modulus, const double core_area)
   {
-    auto result = LiquidColumn<double>::in_shell(
-      tank, from, 1.0, density, modulus, bottom);
-    const double share {result.area / (result.area - core_area)};
-    result.area -= core_area;
-    result.height = mass / (density * result.area);
-    if (counts_the_whole_opening)
-    {
-      result.effective_bulk_modulus = 1.0 / (1.0 / modulus + share *
-        (1.0 / result.effective_bulk_modulus - 1.0 / modulus));
-      result.wall_poisson_ratio *= share;
-    }
+    const double area {pi * square(4.5) - core_area};
+    auto result = LiquidColumn<double>::around_core(
+      tank, counts_the_whole_opening ? core_area : 0.0, from,
+      mass / (density * area), density, modulus, bottom);
+    result.area = area;
     return result;
   };
   const double tube {pi * square(1.5)};

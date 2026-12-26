@@ -37,8 +37,9 @@ struct LiquidColumn
   /// K_e of equation (25), Pa: compressibility of the liquid and give of the
   /// hoops together.
   Field effective_bulk_modulus;
-  /// Poisson's ratio of the wall, by which its stretching squeezes the liquid.
-  /// Zero for a tank whose wall is not the wall of the vehicle.
+  /// Poisson's ratio of the wall, by which its stretching squeezes the liquid,
+  /// times the area inside the wall over `area`: 1 without a core, equation
+  /// (25a). Zero for a tank whose wall is not the wall of the vehicle.
   Field wall_poisson_ratio;
   /// k_b of equation (29), N/m: force on the bottom over the mean displacement
   /// of the liquid on it.
@@ -59,21 +60,53 @@ struct LiquidColumn
     const Field bulk_modulus,
     const Field bottom_stiffness)
   {
+    return around_core(
+      shell,
+      static_cast<Field>(0),
+      bottom_station,
+      height,
+      density,
+      bulk_modulus,
+      bottom_stiffness);
+  }
+
+  /// Liquid between the shell and a rigid core, for example a feed line with
+  /// liquid on both sides of its wall.
+  ///
+  /// The hull opens by the same area whatever stands in it, so the narrower
+  /// column gives way more, equation (25a). A core that leaves the liquid less
+  /// than 2 nu of the section is refused.
+  /// \param core_area Cross-section of the core, m^2.
+  /// \throws StructuralModesException.
+  static LiquidColumn around_core(
+    const ThinCircularShell<Field>& shell,
+    const Field core_area,
+    const Field bottom_station,
+    const Field height,
+    const Field density,
+    const Field bulk_modulus,
+    const Field bottom_stiffness)
+  {
     shell.validate();
+    const Field zero {static_cast<Field>(0)};
     const Field one {static_cast<Field>(1)};
     const Field nu {shell.poisson_ratio};
     const Field hoop_compliance {
       static_cast<Field>(2) * shell.radius * (one - nu * nu) /
         (shell.youngs_modulus * shell.thickness)};
+    const Field section {
+      std::numbers::pi_v<Field> * shell.radius * shell.radius};
+    const Field area {section - core_area};
+    const Field ratio {section / area};
     const LiquidColumn column {
       bottom_station,
       height,
-      std::numbers::pi_v<Field> * shell.radius * shell.radius,
+      area,
       density,
-      one / (one / bulk_modulus + hoop_compliance),
-      nu,
+      one / (one / bulk_modulus + ratio * hoop_compliance),
+      ratio * nu,
       bottom_stiffness};
-    if (!(bulk_modulus > static_cast<Field>(0)) ||
+    if (!(core_area >= zero) || !(bulk_modulus > zero) ||
       !std::isfinite(bulk_modulus) || !column.is_valid())
     {
       throw StructuralModesException {
