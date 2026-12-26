@@ -2059,6 +2059,35 @@ fn a_mesh_or_a_mode_that_cannot_be_trusted_is_refused()
 }
 
 #[test]
+fn a_slice_of_liquid_that_is_not_there_is_refused_by_every_basis()
+{
+  use StructuralModesError::{LiquidColumnOutOfRange, StationOutsideLiquid};
+
+  let vehicle = small_vehicle();
+  let model = BeamModel::in_flight(0.2);
+  // The second column stands from 0.13 to 0.33, whatever the shapes are.
+  for shape in [
+    AssumedShape::Axial(0), AssumedShape::BendingY(0), AssumedShape::Torsion(0),
+    AssumedShape::Unassigned]
+  {
+    let basis = ModalBasis::new(&vehicle, &model, [shape]).unwrap();
+    assert_eq!(
+      basis.liquid_section(2, 0.2).err(), Some(LiquidColumnOutOfRange));
+    for station in [0.129, 0.331, f64::NAN]
+    {
+      assert_eq!(
+        basis.liquid_section(1, station).err(), Some(StationOutsideLiquid));
+    }
+    // An inviscid liquid does not turn with its tank.
+    let section = basis.liquid_section(1, 0.2).unwrap();
+    assert_eq!(section.torsion[0], 0.0);
+    let wall = basis.structure_section(0.2).unwrap();
+    assert_eq!(section.lateral_y, wall.lateral_y);
+    assert_eq!(section.slope_y, wall.slope_y);
+  }
+}
+
+#[test]
 fn a_load_that_does_not_fit_the_beam_is_refused()
 {
   use StructuralModesError::*;

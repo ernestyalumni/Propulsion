@@ -7,6 +7,7 @@ use cosmos_numerical::linear_algebra::dense_matrix::DenseMatrix;
 
 use super::bending_modes::{BeamModel, EndCondition};
 use super::elastic_modes::{lowest_elastic_modes, RigidMotion};
+use super::liquid_column::LiquidColumn;
 use super::mesh::Mesh;
 use super::vehicle_beam::{SectionProperties, VehicleBeam};
 use super::StructuralModesError;
@@ -132,15 +133,13 @@ fn interpolate<T: RealField>(shape: &[T], place: &[usize; 3], xi: T) -> T
 
 /// The elements that a column of liquid fills.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct FilledElements<T: RealField>
+struct FilledElements
 {
   first: usize,
   /// One past the last.
   end: usize,
   /// Place of the liquid's lowest value.
   first_value: usize,
-  bottom_station: T,
-  surface_station: T,
 }
 
 /// The lowest elastic axial modes: the wall and every column of liquid move
@@ -152,7 +151,9 @@ struct FilledElements<T: RealField>
 pub struct AxialModes<T: RealField>
 {
   mesh: Mesh<T>,
-  columns: Vec<FilledElements<T>>,
+  liquid_columns: Vec<LiquidColumn<T>>,
+  /// Of every column, or none if no mode was wanted.
+  filled_elements: Vec<FilledElements>,
   angular_frequencies: Vec<T>,
   shapes: Vec<Vec<T>>,
 }
@@ -181,7 +182,8 @@ impl<T: RealField> AxialModes<T>
       return Ok(Self
       {
         mesh,
-        columns: Vec::new(),
+        liquid_columns: beam.liquid_columns().to_vec(),
+        filled_elements: Vec::new(),
         angular_frequencies: Vec::new(),
         shapes: Vec::new(),
       });
@@ -202,8 +204,6 @@ impl<T: RealField> AxialModes<T>
         first,
         end,
         first_value: size,
-        bottom_station: column.bottom_station,
-        surface_station: column.surface_station(),
       });
       size += 2 * (end - first) + 1;
     }
@@ -251,7 +251,8 @@ impl<T: RealField> AxialModes<T>
     Ok(Self
     {
       mesh,
-      columns,
+      liquid_columns: beam.liquid_columns().to_vec(),
+      filled_elements: columns,
       angular_frequencies: modes.angular_frequencies,
       shapes: modes.shapes,
     })
@@ -280,17 +281,28 @@ impl<T: RealField> AxialModes<T>
   {
     let shape = self.shapes.get(mode)
       .ok_or(StructuralModesError::ModeOutOfRange)?;
-    let filled = self.columns.get(column)
-      .ok_or(StructuralModesError::LiquidColumnOutOfRange)?;
-    if !(station >= filled.bottom_station && station <= filled.surface_station)
-    {
-      return Err(StructuralModesError::StationOutsideLiquid);
-    }
+    self.check_liquid_station(column, station)?;
+    let filled = &self.filled_elements[column];
     let (element, _) = self.mesh.locate(station)?;
     let element = element.max(filled.first).min(filled.end - 1);
     let xi = self.mesh.elements[element].local(station);
     let place = places(filled.first_value, element - filled.first);
     Ok(interpolate(shape, &place, xi))
+  }
+
+  /// Refuses a column that does not exist and a `station` (m) outside its
+  /// liquid, also when no axial mode was wanted.
+  pub(super) fn check_liquid_station(&self, column: usize, station: T)
+    -> Result<(), StructuralModesError>
+  {
+    let liquid = self.liquid_columns.get(column)
+      .ok_or(StructuralModesError::LiquidColumnOutOfRange)?;
+    if !(station >= liquid.bottom_station
+      && station <= liquid.surface_station())
+    {
+      return Err(StructuralModesError::StationOutsideLiquid);
+    }
+    Ok(())
   }
 }
 

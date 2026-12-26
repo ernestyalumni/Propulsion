@@ -139,6 +139,7 @@ impl<T: RealField, const N: usize> ModalBasis<T, N>
   pub fn liquid_section(&self, column: usize, station: T)
     -> Result<BeamSection<T, N>, StructuralModesError>
   {
+    self.axial.check_liquid_station(column, station)?;
     let mut section = self.lateral_section(station)?;
     for (i, &shape) in self.coordinates.iter().enumerate()
     {
