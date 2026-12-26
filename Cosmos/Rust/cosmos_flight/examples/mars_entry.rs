@@ -1,126 +1,229 @@
-//! Flies Starship from the edge of the air of Mars to the ground and prints
-//! events and peaks.
-use cosmos_flight::scenarios::mars_entry::*;
-use cosmos_flight::simulation::TimeHistory;
-use cosmos_numerical::linear_algebra::fixed_size::norm;
+//! Starship from the edge of the air of Mars to the ground: events and peaks.
+//!
+//! ```text
+//! cargo run --release -p cosmos_flight --example mars_entry
+//!   --history FILE   also write the time history, tab-separated
+//!   --dispersed N    N flights with scattered air, wind, vehicle and interface
+//!   --sites          the same flight to sites of other elevations
+//!   --dust           the same flight on days with other dust
+//! ```
+
+use std::io::Write;
+
 use cosmos_flight::guidance::attitude_reference::bank_angle;
+use cosmos_flight::scenarios::mars_entry::{
+  fly_mars_entry, MarsEntryConfiguration, MarsEntryDraw, MarsEntryFlight,
+  MarsEntryMission, MarsTouchdown};
+use cosmos_flight::simulation::{NoRecorder, TimeHistory};
+use cosmos_flight::starship::vehicle::STAGE_COORDINATES;
+use cosmos_numerical::linear_algebra::fixed_size::norm;
+
+/// m/s^2.
+const EARTH_GRAVITY: f64 = 9.80665;
+
+type Flown = (MarsEntryMission<f64>, MarsEntryFlight<f64>, MarsTouchdown<f64>);
+
+/// Flies one mission without a history.
+fn fly(
+  configuration: &MarsEntryConfiguration<f64>,
+  draw: &MarsEntryDraw<f64>) -> Result<Flown, String>
+{
+  let mission = MarsEntryMission::new(configuration, draw)
+    .map_err(|error| format!("{error:?}"))?;
+  let mut flight = mission.start();
+  fly_mars_entry(
+    &mission.vehicle, &mission.plan, &mut flight, &mut NoRecorder, usize::MAX);
+  let touchdown = mission.plan.touchdown(&mission.vehicle, &flight);
+  Ok((mission, flight, touchdown))
+}
+
+fn print_nominal(mission: &MarsEntryMission<f64>, flight: &MarsEntryFlight<f64>)
+{
+  let plan = &mission.plan;
+  let record = &flight.memory.record;
+  let summary = &flight.summary;
+  let corridor = plan.entry_corridor(-0.05, -0.45, 1.0e-4);
+  println!("status {:?}", flight.status);
+  println!(
+    "corridor by the predictor: {:.2} to {:.2} deg",
+    corridor.shallowest.to_degrees(), corridor.steepest.to_degrees());
+  println!("\n{:<18}{:>8}{:>10}{:>10}{:>7}{:>10}{:>11}{:>11}", "event",
+    "t s", "alt m", "air m/s", "Mach", "mass kg", "ahead m", "right m");
+  for (name, event) in [
+    ("flaps steer", record.flaps_take_over),
+    ("fall begins", record.fall_begins),
+    ("engines light", record.ignition),
+    ("nose has turned", record.turned),
+    ("one engine", record.engine_switch)]
+  {
+    if event.happened
+    {
+      println!(
+        "{name:<18}{:>8.1}{:>10.0}{:>10.1}{:>7.2}{:>10.0}{:>11.0}{:>11.0}",
+        event.time, event.altitude, event.airspeed, event.mach, event.mass,
+        event.site_ahead, event.site_right);
+    }
+  }
+  let end = plan.touchdown(&mission.vehicle, flight);
+  println!("\ntouchdown at {:.1} s, burn of {:.1} s",
+    end.time, end.time - record.ignition.time);
+  println!("  from the site           {:>9.0} m", end.miss);
+  println!("  from the point aimed at {:>9.0} m", end.aim_miss);
+  println!("  downward, sideways      {:>9.2} {:.2} m/s",
+    end.descent_speed, end.sideways_speed);
+  println!("  tilt, angular rate      {:>9.1} deg {:.3} rad/s",
+    end.tilt.to_degrees(), end.angular_rate);
+  println!("  limits of a success met {:>9}", end.is_success(&flight.status));
+  println!("  propellant used, left   {:>9.0} {:.0} kg",
+    summary.propellant_used, end.propellant_left);
+  println!("\npeaks                          value       at s");
+  let line = |name: &str, value: f64, time: f64| {
+    println!("  {name:<26}{value:>10.3}{time:>10.1}");
+  };
+  let peak = summary.dynamic_pressure;
+  line("dynamic pressure, kPa", peak.value / 1.0e3, peak.time);
+  let peak = summary.lateral_specific_force;
+  line("load across, g", peak.value / EARTH_GRAVITY, peak.time);
+  let peak = summary.axial_specific_force;
+  line("load along, g", peak.value / EARTH_GRAVITY, peak.time);
+  line("heat flux, kW/m2", record.heat_flux.value / 1.0e3, record.heat_flux.time);
+  let peak = summary.bending_moment;
+  line("bending moment, MN m", peak.value / 1.0e6, peak.time);
+  line("gimbal angle, deg",
+    record.gimbal_angle.value.to_degrees(), record.gimbal_angle.time);
+  line("gimbal rate, deg/s",
+    record.gimbal_rate.value.to_degrees(), record.gimbal_rate.time);
+  line("slosh amplitude, m",
+    record.slosh_amplitude.value, record.slosh_amplitude.time);
+  println!("  heat load {:.1} MJ/m2, bank reversals {}, limits held {:.0} s",
+    record.heat_load / 1.0e6, record.bank_reversals, record.held_by_limits_time);
+  println!("  slosh held {:.1} s, thrust short {:.1} s, thrust in excess {:.1} s",
+    summary.slosh_held_time, record.above_greatest_thrust_time,
+    record.below_least_thrust_time);
+}
+
+fn write_history(
+  path: &str,
+  history: &TimeHistory<f64, STAGE_COORDINATES>) -> std::io::Result<()>
+{
+  let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
+  writeln!(file, "time_s\taltitude_m\tairspeed_m_s\tmach\tdynamic_pressure_pa\t\
+    angle_of_attack_rad\tsideslip_rad\tbank_rad\tload_factor\tmass_kg\t\
+    thrust_n\tmass_flow_kg_s\tbending_moment_n_m\tflap_1_rad\tflap_2_rad\t\
+    flap_3_rad\tflap_4_rad")?;
+  for sample in &history.samples
+  {
+    let seen = &sample.navigation;
+    let bank = bank_angle(
+      &seen.quaternion, &seen.air_relative_velocity, &seen.position);
+    let flaps = &sample.state.deflection;
+    writeln!(file,
+      "{:.2}\t{:.2}\t{:.3}\t{:.4}\t{:.4}\t{:.5}\t{:.5}\t{:.5}\t{:.5}\t{:.2}\t\
+      {:.1}\t{:.3}\t{:.1}\t{:.4}\t{:.4}\t{:.4}\t{:.4}",
+      seen.time, seen.altitude, norm(&seen.air_relative_velocity), seen.mach,
+      seen.dynamic_pressure, sample.aerodynamic_angles.angle_of_attack,
+      sample.aerodynamic_angles.sideslip, bank,
+      norm(&sample.specific_force) / EARTH_GRAVITY, sample.mass,
+      norm(&sample.thrust), sample.mass_flow, sample.bending_moment,
+      flaps[0], flaps[1], flaps[2], flaps[3])?;
+  }
+  file.flush()
+}
+
+/// Flies all cases, on as many threads as the machine has, and prints a line
+/// for each. Returns the number that met the limits of a success.
+fn print_table(
+  cases: &[(String, MarsEntryConfiguration<f64>, MarsEntryDraw<f64>)]) -> usize
+{
+  println!("{:<14}{:>9}{:>8}{:>8}{:>8}{:>9}{:>8}{:>8}{:>7}{:>7}{:>6}  {}",
+    "case", "light m", "Mach", "burn s", "used t", "miss m", "down", "side",
+    "tilt", "q kPa", "g", "end");
+  let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+  let mut successes = 0;
+  for group in cases.chunks(threads)
+  {
+    let flown: Vec<_> = std::thread::scope(|scope| {
+      let handles: Vec<_> = group.iter()
+        .map(|(_, configuration, draw)| scope.spawn(|| fly(configuration, draw)))
+        .collect();
+      handles.into_iter().map(|handle| handle.join().unwrap()).collect()
+    });
+    for ((name, ..), result) in group.iter().zip(flown)
+    {
+      match result
+      {
+        Err(error) => println!("{name:<14} no plan: {error}"),
+        Ok((_, flight, end)) =>
+        {
+          let record = &flight.memory.record;
+          let good = end.is_success(&flight.status);
+          successes += usize::from(good);
+          println!("{name:<14}{:>9.0}{:>8.2}{:>8.1}{:>8.1}{:>9.0}{:>8.2}{:>8.2}\
+            {:>7.1}{:>7.1}{:>6.2}  {:?}{}",
+            record.ignition_height, record.ignition.mach,
+            end.time - record.ignition.time,
+            flight.summary.propellant_used / 1.0e3, end.miss,
+            end.descent_speed, end.sideways_speed, end.tilt.to_degrees(),
+            flight.summary.dynamic_pressure.value / 1.0e3,
+            flight.summary.lateral_specific_force.value / EARTH_GRAVITY,
+            flight.status, if good { ", success" } else { "" });
+        }
+      }
+    }
+  }
+  successes
+}
 
 fn main()
 {
-  let mut configuration = MarsEntryConfiguration::<f64>::nominal(); if let Ok(v) = std::env::var("FINAL") { configuration.interface.final_range = v.parse::<f64>().unwrap() * 1e3; }
-  let started = std::time::Instant::now();
-  let mission = MarsEntryMission::nominal(&configuration).unwrap();
-  println!("built in {:.2} s", started.elapsed().as_secs_f64());
-  let plan = &mission.plan;
-  println!("steps per period {}", plan.entry_settings.steps_per_period);
-  for mach in [1.2, 1.6, 2.0, 3.0, 4.0, 6.0, 10.0, 40.0]
+  let arguments: Vec<String> = std::env::args().skip(1).collect();
+  let value_of = |name: &str| arguments.iter().position(|a| a == name)
+    .and_then(|i| arguments.get(i + 1));
+  let nominal = MarsEntryConfiguration::<f64>::nominal();
+  if let Some(count) = value_of("--dispersed").and_then(|n| n.parse().ok())
   {
-    let (l, d) = (plan.entry_vehicle.lift_and_drag.lift(mach), plan.entry_vehicle.lift_and_drag.drag(mach));
-    println!("Mach {mach}: 1/beta {d:.5} m2/kg  L/D {:.3}", l / d);
-  }
-  println!("flap authority {:?} rad/s2 per Pa", plan.flap_authority);
-  let corridor = plan.entry_corridor(-0.05, -0.45, 1.0e-4);
-  println!("corridor {:.2} to {:.2} deg", corridor.shallowest.to_degrees(), corridor.steepest.to_degrees());
-  {
-    use cosmos_flight::guidance::descent::entry_prediction::{predict_entry, EntryProtection};
-    let g = &plan.entry_guidance;
-    let protection = EntryProtection { limits: g.limits, floor_altitude: g.bounds.floor_altitude, limit_time: g.limit_time, greatest_lift_fraction: g.least_bank_angle.cos() };
-    for degrees in [-11.8f64, -12.0, -12.2, -12.4, -12.6, -12.8]
-    {
-      let angle = degrees.to_radians();
-      let p = plan.interface_position;
-      let v0 = plan.interface_velocity;
-      let up = p.map(|x| x / norm(&p));
-      let vu: f64 = (0..3).map(|i| v0[i] * up[i]).sum();
-      let level: [f64; 3] = core::array::from_fn(|i| v0[i] - vu * up[i]);
-      let ln = norm(&level);
-      let v: [f64; 3] = core::array::from_fn(|i| 7500.0 * (angle.cos() * level[i] / ln + angle.sin() * up[i]));
-      for x in [-0.857, -0.8, -0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0]
-      {
-        let r = predict_entry(&plan.environment.planet, &plan.expected_atmosphere, &plan.entry_vehicle, &g.bounds, &protection, &p, &v, x);
-        let c: f64 = (0..3).map(|i| p[i] * r.position[i]).sum::<f64>() / (norm(&p) * norm(&r.position));
-        println!("fpa {degrees} x {x:6.3}: {:?} range {:7.0} km  t {:5.0} s  g {:.2} q {:.0} flux {:.0} kW/m2 load {:.0} MJ/m2",
-          r.end, c.acos() * 3389.5, r.duration, r.peak_load_factor, r.peak_dynamic_pressure, r.peak_heat_flux / 1e3, r.heat_load / 1e6);
-      }
-    }
-  }
-  if std::env::args().any(|a| a == "table") { return; }
-  let start = std::env::args().nth(1).and_then(|a| a.parse::<f64>().ok()).unwrap_or(0.0);
-  if std::env::args().any(|a| a == "glide")
-  {
-    use cosmos_flight::guidance::descent::landing_burn::{predict_landing_burn, LandingBurn};
-    use cosmos_flight::guidance::descent::landing_site::relative_state;
-    let mut plan = mission.plan;
-    plan.ignition_margin = -1.0e9;
-    let mut flight = plan.start(&mission.vehicle);
-    let mut history = TimeHistory::new(100);
-    let status = fly_mars_entry(&mission.vehicle, &plan, &mut flight, &mut history, 40000);
-    println!("glide status {status:?}");
-    for sample in &history.samples
-    {
-      let n = &sample.navigation;
-      if n.time < 380.0 { continue; }
-      let relative = relative_state(&plan.environment.planet, &plan.site, n);
-      let w = -(0..3).map(|i| relative.velocity[i] * relative.up[i]).sum::<f64>();
-      print!("t {:6.1} h {:7.0} V {:6.1} w {:6.1} bank {:6.1}:", n.time, relative.height, norm(&n.air_relative_velocity), w,
-        bank_angle(&n.quaternion, &n.air_relative_velocity, &n.position).to_degrees());
-      for count in 1..=3
-      {
-        let mut burns = [false; 40];
-        for b in burns.iter_mut().take(count) { *b = true; }
-        let engines = mission.vehicle.engine_capability(&burns).unwrap();
-        for throttle in [0.7, 0.9]
-        {
-          let burn = LandingBurn { first_engines: engines, second_engines: engines, switch_speed: 0.0, first_throttle: throttle, second_throttle: throttle,
-            turn_throttle: engines.minimum_throttle, ..plan.burn };
-          let p = predict_landing_burn(&burn, &plan.environment.planet, &plan.expected_atmosphere, &plan.site, n);
-          if p.stops { print!(" {count}@{throttle}: {:6.0} m {:4.1} s {:4.1} t {:5.0} m |", p.stop_height, p.duration, p.propellant / 1e3, norm(&p.displacement)); }
-          else { print!(" {count}@{throttle}: no |"); }
-        }
-      }
-      println!();
-    }
+    let cases: Vec<_> = (0..count).map(|number: u32| (
+      format!("flight {number}"), nominal,
+      MarsEntryDraw::sample(nominal.seed, number))).collect();
+    let successes = print_table(&cases);
+    println!("{successes} of {count} met the limits of a success");
     return;
   }
+  if arguments.iter().any(|a| a == "--sites")
+  {
+    let cases: Vec<_> = [-7.0e3, -5.0e3, -3.9e3, -3.0e3, -2.0e3, -1.0e3, 0.0]
+      .iter().map(|&elevation| {
+        let mut case = nominal;
+        case.target.elevation = elevation;
+        (format!("{elevation:.0} m"), case, MarsEntryDraw::none())
+      }).collect();
+    print_table(&cases);
+    return;
+  }
+  if arguments.iter().any(|a| a == "--dust")
+  {
+    let cases: Vec<_> = [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0), (2.0, 2.0),
+      (1.0, 0.0), (2.0, 0.0), (0.0, 1.0)]
+      .iter().map(|&(dust, expected)| {
+        let mut case = nominal;
+        case.dust = dust;
+        case.expected_dust = expected;
+        (format!("{dust} exp. {expected}"), case, MarsEntryDraw::none())
+      }).collect();
+    print_table(&cases);
+    return;
+  }
+
+  let mission = MarsEntryMission::nominal(&nominal)
+    .expect("the nominal configuration is valid");
   let mut flight = mission.start();
-  let mut history = TimeHistory::new(if std::env::args().any(|a| a == "end") { 25 } else if start > 0.0 { 100 } else { 500 });
-  let started = std::time::Instant::now();
-  let status = fly_mars_entry(&mission.vehicle, plan, &mut flight, &mut history, usize::MAX);
-  println!("status {status:?} in {:.2} s wall", started.elapsed().as_secs_f64());
-  for sample in &history.samples
+  let mut history = TimeHistory::new(5);
+  fly_mars_entry(
+    &mission.vehicle, &mission.plan, &mut flight, &mut history, usize::MAX);
+  print_nominal(&mission, &flight);
+  if let Some(path) = value_of("--history")
   {
-    if sample.navigation.time < start { continue; }
-    let n = &sample.navigation;
-    let f = norm(&sample.specific_force) / 9.80665;
-    let tilt_of = |q: &[f64; 4]| {
-      let r = cosmos_numerical::linear_algebra::fixed_size::rotation_matrix(q);
-      let up = n.position.map(|x| x / norm(&n.position));
-      (r[0][0] * up[0] + r[1][0] * up[1] + r[2][0] * up[2]).min(1.0).acos().to_degrees()
-    };
-    if std::env::args().any(|a| a == "end")
-    {
-      println!("t {:7.2} h {:8.1} V {:6.1} tilt {:5.1} asked {:5.1} thr {:.2} {:.2} gim {:5.1} {:5.1} rate {:5.2} {:5.2} {:5.2} defl {:4.0} {:4.0} {:4.0} {:4.0} m {:7.0}",
-        n.time, n.altitude, norm(&n.air_relative_velocity), tilt_of(&n.quaternion), tilt_of(&sample.command.attitude.quaternion),
-        sample.command.throttle[0], sample.command.throttle[1], sample.state.gimbal[0].pitch.to_degrees(), sample.state.gimbal[0].yaw.to_degrees(),
-        n.angular_velocity[0], n.angular_velocity[1], n.angular_velocity[2],
-        sample.state.deflection[0].to_degrees(), sample.state.deflection[1].to_degrees(), sample.state.deflection[2].to_degrees(), sample.state.deflection[3].to_degrees(), sample.mass);
-      continue;
-    }
-    let bank = bank_angle(&n.quaternion, &n.air_relative_velocity, &n.position).to_degrees();
-    let asked = bank_angle(&sample.command.attitude.quaternion, &n.air_relative_velocity, &n.position).to_degrees();
-    println!("t {:7.1} h {:8.0} V {:7.1} M {:5.2} q {:7.1} aoa {:6.1} beta {:6.1} bank {:6.1} asked {:6.1} g {:5.2} m {:8.0} defl {:5.1} {:5.1} {:5.1} {:5.1} thr {:.2} gim {:5.1} {:5.1} bm {:.2e}",
-      n.time, n.altitude, norm(&n.air_relative_velocity), n.mach, n.dynamic_pressure,
-      sample.aerodynamic_angles.angle_of_attack.to_degrees(), sample.aerodynamic_angles.sideslip.to_degrees(), bank, asked, f, sample.mass,
-      sample.state.deflection[0].to_degrees(), sample.state.deflection[1].to_degrees(),
-      sample.state.deflection[2].to_degrees(), sample.state.deflection[3].to_degrees(),
-      sample.command.throttle[0], sample.state.gimbal[0].pitch.to_degrees(), sample.state.gimbal[0].yaw.to_degrees(), sample.bending_moment);
+    write_history(path, &history).expect("the history can be written");
+    println!("\n{} samples written to {path}", history.samples.len());
   }
-  let record = &flight.memory.record;
-  for (name, e) in [("flaps", record.flaps_take_over), ("fall", record.fall_begins), ("ignition", record.ignition), ("turned", record.turned), ("switch", record.engine_switch)]
-  {
-    println!("EVENT {name}: t {:.1} h {:.0} V {:.1} M {:.2} m {:.0} ahead {:.0} right {:.0}", e.time, e.altitude, e.airspeed, e.mach, e.mass, e.site_ahead, e.site_right);
-  }
-  println!("{record:#?}");
-  println!("{:#?}", flight.summary);
-  println!("{:#?}", plan.touchdown(&mission.vehicle, &flight));
 }

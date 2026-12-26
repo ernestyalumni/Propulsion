@@ -82,9 +82,10 @@ pub const INTERFACE_SPEED: f64 = 7500.0;
 /// rad, of the inertial velocity above the horizontal at the interface. A
 /// choice inside the corridor of section 4 of the note.
 pub const INTERFACE_FLIGHT_PATH_ANGLE: f64 = -0.2129;
-/// m along the ground from under the interface to the site. A choice: the
-/// middle of what the bank angle can reach from that angle.
-pub const INTERFACE_RANGE: f64 = 1.5e6;
+/// m along the ground from under the interface to the site. A choice: with
+/// 1400 to 1700 km the entry guidance ended within 2 km of its range, with
+/// 1300 and 1800 km it did not.
+pub const INTERFACE_RANGE: f64 = 1.6e6;
 /// m, by which the site lies to the right of the first ground track.
 pub const INTERFACE_CROSS_RANGE: f64 = 4.0e4;
 
@@ -155,9 +156,14 @@ pub const BANK_SETTLING_TIME: f64 = 2.0;
 pub const FLAP_AUTHORITY_TRAVEL: f64 = 15.0 * core::f64::consts::PI / 180.0;
 /// The Mach number at which the authority is computed.
 const AUTHORITY_MACH: f64 = 20.0;
-/// rad/s and rad/s^2 on the engines.
-pub const LANDING_TURN_RATE: f64 = 0.5;
+/// rad/s^2, the greatest angular acceleration that the attitude loop asks of
+/// the engines. ESTIMATE: what three engines at their least throttle give; one
+/// engine gives two thirds of it. Section 7 of the note.
 pub const LANDING_TURN_ACCELERATION: f64 = 0.3;
+/// rad/s, the rate of a long turn: the acceleration over `2 zeta omega_n` of
+/// `ControlData::ship_at_landing`, which the loop cannot exceed.
+pub const LANDING_TURN_RATE: f64 =
+  LANDING_TURN_ACCELERATION / (2.0 * 0.8 * 1.0);
 
 /// Limits of the entry: Pa, multiples of 9.80665 m/s^2, W/m^2. Section 5 of
 /// the note.
@@ -179,16 +185,16 @@ pub const ENTRY_END_SPEED: f64 = 900.0;
 pub const FLOOR_HEIGHT: f64 = 6.0e3;
 /// m above the areoid, above which a climbing vehicle has left.
 pub const CEILING_ALTITUDE: f64 = 1.3e5;
-/// m, before the site, where the entry is to end: the ground that the burn
-/// covers.
-pub const FINAL_RANGE: f64 = 5.0e4;
+/// m, before the site, where the entry is to end: the ground that the fall and
+/// the burn cover from there in the nominal flight. It is 35 km to 60 km,
+/// depending on where the lift points when the fall begins, and nothing steers
+/// that out: section 8 of the note.
+pub const FINAL_RANGE: f64 = 4.3e4;
 
 /// Reference throttle of the three engines and of the single one. During the
 /// turn the three run at their least throttle.
 pub const FIRST_THROTTLE: f64 = 0.7;
 pub const SECOND_THROTTLE: f64 = 0.55;
-/// s, for the turn from the entry attitude to the thrust.
-pub const TURN_TIME: f64 = 6.0;
 /// m/s, at which one engine takes over from three.
 pub const SWITCH_SPEED: f64 = 30.0;
 /// m/s downward at touchdown. ESTIMATE.
@@ -197,11 +203,23 @@ pub const TOUCHDOWN_SPEED: f64 = 2.0;
 /// itself, up to which the burn is aimed at the site. ESTIMATE: the landing
 /// law reached sites 150 m away in the tests of its note.
 pub const SITE_REACH: f64 = 150.0;
-/// m above the ground at which the predicted burn is to end.
-pub const IGNITION_MARGIN: f64 = 100.0;
+/// m above the ground at which the predicted burn is to end. A choice between
+/// 100 m, which asks for more than full thrust, and 600 m, after which one
+/// engine at its least throttle stops the ship high above the ground.
+pub const IGNITION_MARGIN: f64 = 400.0;
 /// Landing law: greatest tilt, tilt at touchdown, tilt rate, least time to
-/// go, alignment angle.
-pub const LANDING_LAW: [f64; 5] = [1.4, 0.03, 0.2, 1.5, 0.5];
+/// go, alignment angle. The tilt rate is half of `LANDING_TURN_RATE`: the
+/// attitude loop follows a ramp `2 zeta / omega_n` = 1.6 s late, which leaves
+/// 0.16 rad at the ground.
+pub const LANDING_LAW: [f64; 5] = [1.4, 0.03, 0.1, 4.0, 0.5];
+
+/// A flight is a success when it touches down no faster than this downward and
+/// sideways, in m/s, and leaning no more than this, in rad. ESTIMATES: SpaceX
+/// has published no limits. The angle is a little less than the one at which a
+/// ship standing on the edge of its skirt tips over, section 9 of the note.
+pub const SUCCESS_DESCENT_SPEED: f64 = 6.0;
+pub const SUCCESS_SIDEWAYS_SPEED: f64 = 6.0;
+pub const SUCCESS_TILT: f64 = 12.0 * core::f64::consts::PI / 180.0;
 
 /// s, after which a flight is given up.
 pub const LATEST_TIME: f64 = 3000.0;
@@ -211,12 +229,6 @@ pub const LATEST_TIME: f64 = 3000.0;
 const TABLE_MACH: [f64; TABLE_KNOTS] =
   [1.2, 1.6, 2.0, 3.0, 4.0, 6.0, 10.0, 40.0];
 const TABLE_ALTITUDE: f64 = 4.0e4;
-
-/// TEMPORARY
-fn tune(name: &str, or: f64) -> f64
-{
-  std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or)
-}
 
 /// Why a mission could not be prepared.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -725,6 +737,20 @@ pub struct MarsTouchdown<T>
   pub propellant_left: T,
 }
 
+impl<T: RealField> MarsTouchdown<T>
+{
+  /// Whether the flight ended on the ground within `SUCCESS_DESCENT_SPEED`,
+  /// `SUCCESS_SIDEWAYS_SPEED` and `SUCCESS_TILT`. The distance from the site is
+  /// no part of it: it is reported by itself. A number that is not finite fails.
+  pub fn is_success(&self, status: &MarsEntryStatus) -> bool
+  {
+    *status == MarsEntryStatus::Touchdown
+      && self.descent_speed <= T::from_f64(SUCCESS_DESCENT_SPEED)
+      && self.sideways_speed <= T::from_f64(SUCCESS_SIDEWAYS_SPEED)
+      && self.tilt <= T::from_f64(SUCCESS_TILT)
+  }
+}
+
 /// Everything that a flight reads and does not change, but the vehicle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MarsEntryPlan<T: RealField>
@@ -739,6 +765,7 @@ pub struct MarsEntryPlan<T: RealField>
   pub site: LandingSite<T>,
   pub entry_vehicle: EntryVehicle<T, TABLE_KNOTS>,
   pub entry_guidance: EntryGuidance<T, TABLE_KNOTS>,
+  /// Its turn time is a placeholder: every prediction sets its own.
   pub burn: LandingBurn<T>,
   pub landing_guidance: LandingGuidance<T>,
   pub coast_settings: PhaseSettings<T>,
@@ -759,8 +786,6 @@ pub struct MarsEntryPlan<T: RealField>
   pub pitch_authority: T,
   /// m.
   pub ignition_margin: T,
-  /// s, that the turn at the beginning of the burn is taken to last.
-  pub turn_time: T,
   /// m above the level ellipsoid.
   pub ceiling_altitude: T,
   /// m, nose radius, and kg^(1/2)/m, of the heat flux that is recorded.
@@ -1138,9 +1163,9 @@ impl<T: RealField> MarsEntryPlan<T>
     });
 
     // Laws.
-    let speeds = [f(tune("ENTRY_END_SPEED", ENTRY_END_SPEED)), f(2000.0), f(4000.0), f(8000.0)];
+    let speeds = [f(ENTRY_END_SPEED), f(2000.0), f(4000.0), f(8000.0)];
     let bounds = EntryBounds::new(
-      f(tune("ENTRY_END_SPEED", ENTRY_END_SPEED)), site_altitude + f(tune("FLOOR_HEIGHT", FLOOR_HEIGHT)),
+      f(ENTRY_END_SPEED), site_altitude + f(FLOOR_HEIGHT),
       altitude_above_level_ellipsoid(f(CEILING_ALTITUDE)))?;
     let limits = EntryLimits::new(
       f(DYNAMIC_PRESSURE_LIMIT), f(LOAD_FACTOR_LIMIT), f(HEAT_FLUX_LIMIT),
@@ -1151,7 +1176,7 @@ impl<T: RealField> MarsEntryPlan<T>
       FixedTable::new(&speeds, &[f(1.0e3), f(5.0e3), f(2.5e4), f(6.0e4)])
         .map_err(DescentError::Table)?,
       f(LEAST_BANK_ANGLE), f(GREATEST_BANK_ANGLE), bounds, limits,
-      f(tune("LIMIT_TIME", LIMIT_TIME)), interface.final_range, f(tune("GUIDANCE_UPDATE_PERIOD", GUIDANCE_UPDATE_PERIOD)))?;
+      f(LIMIT_TIME), interface.final_range, f(GUIDANCE_UPDATE_PERIOD))?;
 
     let mut first_engines = [false; ENGINE_CAPACITY];
     let mut second_engines = [false; ENGINE_CAPACITY];
@@ -1173,7 +1198,7 @@ impl<T: RealField> MarsEntryPlan<T>
     // With one set of engines there is no switch.
     let switch_speed = if loading.second_engines < loading.first_engines
     {
-      f(tune("SWITCH_SPEED", SWITCH_SPEED))
+      f(SWITCH_SPEED)
     }
     else
     {
@@ -1190,13 +1215,12 @@ impl<T: RealField> MarsEntryPlan<T>
     let first = capability(&first_engines)?;
     let burn = LandingBurn::new(
       first, capability(&second_engines)?,
-      switch_speed, f(tune("FIRST_THROTTLE", FIRST_THROTTLE)), f(tune("SECOND_THROTTLE", SECOND_THROTTLE)), f(tune("TURN_TIME", TURN_TIME)),
+      switch_speed, f(FIRST_THROTTLE), f(SECOND_THROTTLE), one,
       first.minimum_throttle,
       CrossflowDrag::new(broadside, T::pi() * data.ship.radius * data.ship.radius)?,
       zero, f(TOUCHDOWN_SPEED))?;
     let [tilt, touchdown_tilt, tilt_rate, time_to_go, alignment] =
       LANDING_LAW.map(f);
-    let time_to_go = f(tune("TM", time_to_go.to_f64()));
     let landing_guidance = LandingGuidance::new(
       tilt, touchdown_tilt, tilt_rate, time_to_go, alignment)?;
 
@@ -1327,8 +1351,7 @@ impl<T: RealField> MarsEntryPlan<T>
       bank_authority: f(FLAP_AUTHORITY_SHARE)
         * (flap_authority[0] / angle_of_attack.cosine())
           .minimum(flap_authority[2] / angle_of_attack.sine()),
-      ignition_margin: f(tune("IGNITION_MARGIN", IGNITION_MARGIN)),
-      turn_time: f(tune("TURN_TIME", TURN_TIME)),
+      ignition_margin: f(IGNITION_MARGIN),
       ceiling_altitude: altitude_above_level_ellipsoid(f(CEILING_ALTITUDE)),
       heating_radius,
       heating_coefficient,
@@ -1537,7 +1560,7 @@ impl<T: RealField> MarsEntryPlan<T>
     let steers = phase != MarsEntryPhase::Coast;
     let falls = phase == MarsEntryPhase::Fall;
     let (mut wanted_bank, mut wanted_angle) =
-      (zero, T::from_f64(tune("FALL_ANGLE_OF_ATTACK", FALL_ANGLE_OF_ATTACK)));
+      (zero, T::from_f64(FALL_ANGLE_OF_ATTACK));
     if !falls
     {
       let (command, entry) = entry_guidance(
@@ -1630,8 +1653,9 @@ impl<T: RealField> MarsEntryPlan<T>
 
   /// Whether the landing burn must begin: section 7 of the note. While the air
   /// slows the ship more than its engines would, the question is not asked.
-  /// After that the burn is due when the landing law, after a turn in free
-  /// fall, would ask the first engines for more than their reference throttle.
+  /// After that the burn is due when its prediction ends less than the margin
+  /// above the ground. The turn takes the angle between the nose and the
+  /// thrust over the rate at which the attitude loop turns.
   fn watch_for_ignition(
     &self,
     navigation: &NavigationState<T>,
@@ -1650,8 +1674,16 @@ impl<T: RealField> MarsEntryPlan<T>
     let planet = &self.environment.planet;
     let relative = relative_state(planet, &self.site, navigation);
     let descent_speed = -dot(&relative.velocity, &relative.up);
+    let nose = matrix_vector_product(
+      &rotation_matrix(&navigation.quaternion),
+      &[T::one(), T::zero(), T::zero()]);
+    let speed = norm(&relative.velocity);
+    let angle = (-dot(&nose, &relative.velocity) / speed)
+      .maximum(-T::one()).minimum(T::one()).arccosine();
+    let turn_time = (angle / T::from_f64(LANDING_TURN_RATE))
+      .maximum(self.landing_settings.control_period);
     let prediction = predict_landing_burn(
-      burn, planet, &self.expected_atmosphere, &self.site, navigation);
+      &LandingBurn { turn_time, ..*burn }, planet, &self.expected_atmosphere, &self.site, navigation);
     memory.burn_is_due =
       landing_ignition(&prediction, descent_speed, self.ignition_margin);
   }
@@ -1678,7 +1710,7 @@ impl<T: RealField> MarsEntryPlan<T>
         &relative.up);
       let from_site = add(&to_site, &natural);
       memory.record.natural_miss = norm(&from_site);
-      if memory.record.natural_miss > T::from_f64(tune("SITE_REACH", SITE_REACH))
+      if memory.record.natural_miss > T::from_f64(SITE_REACH)
       {
         let site = site_motion(planet, &self.site, navigation.time);
         let fixed = turned_about_spin_axis(
@@ -2011,11 +2043,4 @@ impl<T: RealField> MarsEntryPlan<T>
       steepest: boundary(&|angle| !bearable(angle)),
     }
   }
-}
-
-/// `add` is used by the tests.
-#[allow(dead_code)]
-fn sum<T: RealField>(a: &Vector3<T>, b: &Vector3<T>) -> Vector3<T>
-{
-  add(a, b)
 }
