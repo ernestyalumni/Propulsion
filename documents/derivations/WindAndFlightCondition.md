@@ -325,7 +325,10 @@ and at 80 km it has the other sign. The difference is a measure of how well such
 a wind is known.
 
 This is one output of a model, a mean and not a percentile. It is an example of
-the size of the wind, not a design case.
+the size of the wind, not a design case. A set with bounds, up to 48 km, is the
+design wind of InSight in `MarsAtmosphere.md`, section 6. It returns the same
+`WindProfile`. Its mean at 40 to 48 km is 75 to 82 m/s from the east, at another
+season and latitude: near the 86 to 89 m/s of MG10 and far from the 130 of MG01.
 
 Winds at the surface of Mars: MTED p. 3-10 gives about 2 m/s at night and 6 to
 8 m/s by day at the Viking landers, 20 to 30 m/s from models over steep ground,

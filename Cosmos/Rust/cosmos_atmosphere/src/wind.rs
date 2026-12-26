@@ -592,7 +592,7 @@ pub fn kennedy_launch_wind<T: RealField>(
 /// 90 km above the areoid, at solar longitude 97 degrees in the late afternoon.
 ///
 /// One output of a model, not a percentile: an example of the size of the wind,
-/// not a design case.
+/// not a design case. `mars::insight_design_wind` has bounds.
 pub fn mars_gram_2010_wind<T: RealField>() -> WindProfile<T>
 {
   WindProfile::from_velocities(
