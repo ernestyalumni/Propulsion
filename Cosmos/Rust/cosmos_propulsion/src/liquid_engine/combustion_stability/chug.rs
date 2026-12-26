@@ -2,11 +2,10 @@
 //! lines swing together (note, §7).
 //!
 //! The chamber is one volume of gas at one pressure. Propellant that enters now
-//! burns one combustion lag later. Characteristic equation:
-//! 1 + theta s + K_o e^{-s tau_o}/(1 + T_o s) + K_f e^{-s tau_f}/(1 + T_f s) = 0.
-//! With one lag and no inertia it is that of NASA SP-194 §5.5.1; with one lag
-//! per propellant that of NASA TN D-3080, Eq. 31.
-//! C++ twin: `CombustionStability/Chug.h`.
+//! burns one combustion lag later. Characteristic equation: 1 + theta s + K_o
+//! e^{-s tau_o}/(1 + T_o s) + K_f e^{-s tau_f}/(1 + T_f s) = 0. With one lag
+//! and no inertia it is that of NASA SP-194 §5.5.1; with one lag per propellant
+//! that of NASA TN D-3080, Eq. 31. C++ twin: `CombustionStability/Chug.h`.
 
 use cosmos_numerical::field::RealField;
 use cosmos_numerical::root_finding::bracketed::brent_root;
@@ -197,7 +196,8 @@ impl<T: RealField> ChugModel<T>
   }
 
   /// The number of growing disturbances, two for each oscillation. Zero means
-  /// that the chamber does not chug.
+  /// that the chamber does not chug. On the neutral curve itself the answer is
+  /// [`RootOnLine`](CombustionStabilityError::RootOnLine).
   pub fn unstable_root_count(&self) -> Result<usize, CombustionStabilityError>
   {
     self.characteristic()?.roots_right_of(T::zero())
@@ -259,8 +259,9 @@ impl<T: RealField> ChugModel<T>
   /// The relative disturbances of chamber pressure, oxidizer flow and fuel flow
   /// at the injector, after the pressure of a steady chamber has jumped by
   /// `initial_pressure` at t = 0. Integrated from the balance laws, without the
-  /// characteristic equation. The step, s, must not exceed the lags, the inertia
-  /// times, or theta over one plus the gains; zero lags and times are allowed.
+  /// characteristic equation. The step, s, must not exceed the lags, the
+  /// inertia times, or theta over one plus the gains; zero lags and times are
+  /// allowed.
   pub fn simulate(
     &self,
     initial_pressure: T,
@@ -438,6 +439,26 @@ mod tests
   }
 
   #[test]
+  fn dominant_roots_agree_with_a_discretized_delay_equation()
+  {
+    // Eigenvalues of the generator of the same three delay equations, on 30 and
+    // 60 Chebyshev points of the history, in 1/ms: NumPy 2.5.5. Lags in ms.
+    let table = [
+      (0.8, 0.8, -0.102827253839, 1.437491287503),
+      (3.0, 0.5, 0.019064785419, 0.734935818265),
+      (1.0, 0.0, -0.237772240039, 1.308147620943),
+      (2.0, 0.3, -0.026056631313, 0.947697716006),
+      (8.0, 8.0, 0.097155674383, 0.318337064733)];
+    for (oxidizer_lag, fuel_lag, real, imaginary) in table
+    {
+      let model = general(oxidizer_lag * 1.0e-3, fuel_lag * 1.0e-3);
+      let root = model.dominant_root().unwrap().scaled(1.0e-3);
+      let error = (root - Complex::new(real, imaginary)).modulus();
+      assert!(error < 2.0e-12, "{oxidizer_lag} {fuel_lag} {error}");
+    }
+  }
+
+  #[test]
   fn without_a_lag_there_is_no_chug()
   {
     for gain in [0.1, 3.0, 300.0]
@@ -511,10 +532,10 @@ mod tests
   #[test]
   fn sp_194_example_of_a_chugging_chamber()
   {
-    // NASA SP-194 §5.5.1: r = 5.2, c* = 7920 ft/s, dc*/dr = -185 ft/s, residence
-    // time 0.7 ms, fuel drop 0.8 of the chamber pressure. The report gives a
-    // total gain of 0.894 for an oxidizer drop of 0.5 and 1.372 for 0.3, and in
-    // the second case a neutral lag of 1.78 ms.
+    // NASA SP-194 §5.5.1: r = 5.2, c* = 7920 ft/s, dc*/dr = -185 ft/s,
+    // residence time 0.7 ms, fuel drop 0.8 of the chamber pressure. The report
+    // gives a total gain of 0.894 for an oxidizer drop of 0.5 and 1.372 for
+    // 0.3, and in the second case a neutral lag of 1.78 ms.
     let ratio = 5.2;
     let slope = -185.0 * ratio / 7920.0;
     let model = |oxidizer_stiffness: f64|
@@ -670,8 +691,8 @@ mod tests
       PropellantLoop::from_manifold(&liquid, 0.2, 1.0e-3).unwrap();
     assert!((decoupled.flow_gain() - 2.5).abs() < 1.0e-15);
     assert_eq!(decoupled.inertia_time(), 0.0);
-    // A gas injector is softer than a liquid one at equal drop, and a choked one
-    // does not feel the chamber.
+    // A gas injector is softer than a liquid one at equal drop, and a choked
+    // one does not feel the chamber.
     let gas = InjectedFluid::Gas(
       CombustionProducts::new(700.0, 0.02, 1.3, 8.314462618).unwrap());
     let soft = PropellantLoop::from_manifold(&gas, 0.2, 0.0).unwrap();

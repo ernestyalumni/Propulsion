@@ -19,14 +19,15 @@ vectors in `Cosmos/Rust/golden/combustion_stability_*.tsv`.
 
 SI units, absolute pressures, angles in radians, time dependence e^{st} with
 s = growth rate + i·(angular frequency). Sutton = *Rocket Propulsion Elements*,
-9e. Page numbers are printed folios. Web sources [W1]–[W4] are listed in §14,
-all read 2026-12-25 or 2026-12-26.
+9e. Page numbers are printed folios; those within Sutton's §9.3 are inferred from
+the positions of its figures, to about one page. Web sources [W1]–[W3] are listed
+in §14, all read 2026-12-26.
 
 ## 0. What each source contributes
 
 | Source | What this model takes from it |
 |---|---|
-| **Sutton** | Types of instability and their frequencies, Table 9-2 (p. 349); frequency = a/wavelength, 9-1 (p. 355); mode naming (L, T, R) and the Vulcain frequencies, Table 9-3 (p. 356); Helmholtz resonator 9-2 (p. 362); remedies. It has no growth rate and no stability limit. |
+| **Sutton** | Types of instability and their frequencies, Table 9-2 (p. 349); frequency = a/wavelength, 9-1 (p. 354); mode naming (L, T, R) and the Vulcain frequencies, Table 9-3 (p. 355); Helmholtz resonator 9-2 (pp. 359–360); remedies. It has no growth rate and no stability limit. |
 | **Humble** | Nothing on instability beyond one remark on cavitation (ch. 4). Its injector pressure drops, 20 % and 30 % of chamber pressure (5.20, 5.21, p. 209), are a rule of practice that §7.6 explains. |
 | **Huzel & Huang, Hill & Peterson, Williams** | Not on this machine. The roadmaps record that Huzel 4.8 and 10.2, Hill & Peterson 12.8 and Williams ch. 9 treat the subject. No equation of theirs is used or cited. |
 | **NASA SP-194** [W1] | The sensitive time lag and its interaction index, 4.2.1-1 to 4.2.1-4; the loss terms of longitudinal and transverse modes, 4.2.2-23 and 4.2.2-29; the chug equation with one lag, §5.5.1, and its worked example; measured lags and indices, §§6.2.2 and 6.3.3. |
@@ -40,10 +41,12 @@ the reports serve as a check on the result.
 
 | Where | Statement | What is found here | Section |
 |---|---|---|---|
-| Sutton p. 355 with Table 9-3 | one speed of sound and one diameter would explain all transverse modes | a/(πD) from seven of the eight modes agrees within 1 %, but the first tangential is 4.8 % too high; the chamber is conical | 12 |
-| Sutton p. 361: the nozzle "acts as a main damper for longitudinal" modes | true, but the usual compact-nozzle value is far too small at screech frequency | the real part of the admittance grows ninefold between ωℓ/a = 0 and 1 | 3.2 |
-| [W1] §5.5, [W2] | chamber gas at constant temperature | a stirred chamber has a critical lag 10–18 % shorter | 7.7 |
+| Sutton p. 354 with Table 9-3 | one speed of sound and one diameter would explain all transverse modes | a/(πD) from seven of the eight modes agrees within 1 %, but the first tangential is 4.8 % too high; the chamber is conical | 12 |
+| Sutton p. 359: the nozzle "acts as a main damper for longitudinal" modes | true, but the usual compact-nozzle value is far too small at screech frequency | the real part of the admittance grows from 0.015 to more than 1 between ωℓ_n/a = 0 and 2.4 (contraction 4) | 3.2 |
+| [W1] §3.6: nozzle with a linear velocity | simple, and classical | it holds much less gas than a cone: its reactance is 1.2 to 6 times too small | 3.2 |
+| [W1] §5.5, [W2] | chamber gas at constant temperature | a stirred chamber has a critical lag 7–18 % shorter | 7.7 |
 | Practice: Δp ≥ 15–20 % of p_c prevents chug | holds only while the lag is below 0.6–0.9 of the gas residence time | 50 % is needed for safety at every lag | 7.6 |
+| Practice: more pressure drop is always safer | true with one lag for both propellants | with two lags a *smaller* fuel drop can cure the engine | 7.6 |
 
 ## 1. The system
 
@@ -202,66 +205,52 @@ With ν = u′/ū the linearized equations are
   ∂ν/∂t + ū ∂ν/∂x + (c²/ū)∂P/∂x + [2ν − (γ−1)P] dū/dx = 0,
 
 where c(x) is the local speed of sound. The first is continuity, in which the
-area drops out because ρ̄ūA is constant. The second uses c²·ρ̄′-terms through
-(ρ′/ρ̄) = P and p′ = γp̄P. **A4:** the velocity grows linearly along the nozzle,
-the classical choice for this problem ([W1] §3.6). A cone has a sharp throat, at
-which quasi-one-dimensional flow is singular.
+area drops out because ρ̄ūA is constant. The second uses ρ′/ρ̄ = P, p′ = γp̄P and
+(1/ρ̄)dp̄/dx = −ū dū/dx.
 
-Scale lengths with ℓ_n and speeds with the entrance speed of sound a. With
-ξ = 0 at the entrance and 1 at the throat, Ω = ωℓ_n/a and κ = U_t − M:
+Measure speeds in units of a, the speed of sound at the entrance: U = ū/a, C = c/a.
+Insert e^{iωt}, write Ω̂ = ω/a [1/m], G = dU/dx [1/m] and ′ = d/dx. Continuity
+gives Uν′ = −iΩ̂P − UP′. In the momentum equation this leaves
 
-  U = M + κξ,  U_t² = (2 + (γ−1)M²)/(γ+1),
-  C² − U² = ((γ+1)/2)(U_t − U)(U_t + U),  U_t − U = κ(1 − ξ).
-
-Insert e^{iωt}. Continuity gives Uν′ = −iΩP − UP′. In the momentum equation this
-leaves a linear relation for P′:
-
-  (C²/U − U)P′ = −iΩ(ν − P) − [2ν − (γ−1)P]κ.
+  (C²/U − U)P′ = −iΩ̂(ν − P) − [2ν − (γ−1)P]G.
 
 For ζ = ν/P, with Q = P′/P,
 
-  **dζ/dξ = −iΩ/U − (1 + ζ)Q**,
-  **Q = −U[iΩ(ζ − 1) + (2ζ − γ + 1)κ]/(C² − U²)**.
+  **dζ/dx = −iΩ̂/U − (1 + ζ)Q**,
+  **Q = −U[iΩ̂(ζ − 1) + (2ζ − γ + 1)G]/(C² − U²)**.
 
 *Throat.* C² − U² = 0 there. A finite solution needs the bracket to vanish:
 
-  ζ_t = [iΩ + (γ−1)κ]/[iΩ + 2κ].
+  ζ_t = [iΩ̂ + (γ−1)G_t]/[iΩ̂ + 2G_t].
 
 Nothing comes back from the supersonic side, so this regular solution is the
-right one. Its slope follows from the first-order terms on both sides. With
-y = ξ − 1, C² − U² = −(γ+1)U_tκy and the bracket is (iΩ + 2κ)ζ_t′y, so
+right one. At the entrance **Y = Mζ**.
 
-  ζ_t′ = −(iΩ/U_t)/[1 + (1 + ζ_t)(iΩ + 2κ)/((γ+1)κ)].
+*Shape.* **A4:** the converging part is a cone of half-angle β from the chamber
+radius R to a circular arc of radius R_c, which ends it at the throat radius R_t.
+With z the distance upstream of the throat,
 
-*Integration.* A deviation from the regular solution behaves like
-(1 − ξ)^{−p}, p = (1 + ζ_t)(iΩ + 2κ)/((γ+1)κ), Re p > 0. It dies out in the
-upstream direction, so the integration runs from the throat to the entrance.
-With 1 − ξ = δe^η the equation is smooth: dζ/dη = −(1 − ξ)dζ/dξ, from η = 0 to
-ln(1/δ). Start: ζ = ζ_t − ζ_t′δ, δ = 10⁻⁴. Its error is O(δ²) and shrinks by a
-further factor of about δ on the way. Method: classical Runge–Kutta with
-400·max(1, Ω/M) equal steps, rounded up, because Ω/M is the phase in radians
-that the slowest wave gains per unit of η at the entrance. Ω/M above 10³ is refused: either ω is in
-the wrong unit or the wave is far too short for A3. Then **Y = Mζ(0)**.
+  arc, 0 ≤ z ≤ ℓ_a = R_c sin β:  r = R_t + z²/(R_c + √(R_c² − z²)),
+   dr/dz = z/√(R_c² − z²);
+  cone, ℓ_a ≤ z ≤ ℓ_n:  r = r_a + (z − ℓ_a)tan β,  r_a = R_t + R_c(1 − cos β),
+  ℓ_n = ℓ_a + (R − r_a)/tan β.
 
-*Limits, used as tests.* Ω → 0: ζ_t = (γ−1)/2 and dζ/dξ = 0, so Y → Y₀. The
-imaginary part starts as **Im Y → ωV_n/(aS)**, V_n the volume of the converging
-part: at low frequency the gas in the nozzle is a spring that takes in
-V_n p′/(ρa²). (This is exact for M → 0 only.) Ω → ∞: a wave leaves without echo,
-u′/a = P, Y → 1.
+It needs r_a ≤ R. The cone of `thrust_chamber` has a sharp throat, at which
+quasi-one-dimensional flow is singular, so R_c is a further input. The rounding
+lengthens the cone by R_c tan(β/2).
 
-| M = 0.25, γ = 1.2: ωℓ_n/a₀ | Re Y | Im Y |
+*Why not a linear velocity.* The classical choice ([W1] §3.6) is dū/dx = const,
+which makes the equations simple. Such a nozzle narrows at once behind its
+entrance and holds much less gas than a cone. The difference is not small
+(SciPy 1.18.1, γ = 1.1355, contraction 2.5, β = 30°, R_c = 1.5R_t):
+
+| ωℓ_n/a | cone and arc | linear velocity, same length |
 |---|---|---|
-| 0 | 0.0250 | 0 |
-| 0.25 | 0.0418 | 0.1209 |
-| 0.5 | 0.0879 | 0.2282 |
-| 1 | 0.2277 | 0.3757 |
-| 2 | 0.4961 | 0.4598 |
+| 0.33 | 0.036 + 0.189i | 0.044 + 0.154i |
+| 1.22 | 0.342 + 0.663i | 0.280 + 0.411i |
+| 2.44 | 1.047 + 0.548i | 0.567 + 0.458i |
 
-(a₀ = a√(1 + (γ−1)M²/2), the stagnation speed of sound. Computed with
-SciPy 1.18.1, DOP853 at tolerance 10⁻¹⁰, not with the library.) So the compact
-value understates the damping of a longitudinal mode by up to an order of
-magnitude, and lengthening the converging part is stabilizing, as [W1] §4.2.2.3
-says.
+At a contraction of 29 the reactive part differs by a factor of four to six.
 
 **Transverse modes.** A wave that varies across the nozzle does not obey A3.
 [W1] §3.6.2 reports from two-dimensional calculations that for purely transverse
@@ -270,21 +259,84 @@ them slightly. So the admittance is an input of the stability model. For
 transverse and mixed modes take zero unless a calculation or a measurement
 exists. Do not use 3.1 or 3.2 for them.
 
-### 3.3 The acoustic length
+### 3.3 Integration
 
-For plane waves P = cos kx and u′/a = −i sin kx, so Y = −i tan kL. A reactive
-end Y = iB gives tan kL = −B, hence
+*Mean flow.* With T = 1 + ((γ−1)/2)𝓜² at the local Mach number 𝓜 and T₀ the same
+at the entrance: C² = T₀/T, U = 𝓜C. The area relation gives, for μ = 1 − 𝓜,
 
-  **ωL_cyl/a + arctan(Im Y(ω)) = qπ**.
+  **dμ/dz = [𝓜T/(μ(2 − μ))]·(2/r)dr/dz**,  G = (C/T)dμ/dz,  C² − U² = C²μ(2 − μ).
 
-The chamber sounds like a closed one of length L_a = qπa/ω = L_cyl +
-(a/ω)arctan(Im Y). The left side is −π/2 + arctan < 0 at ωL_cyl/a = (q − ½)π and
-positive at (q + ½)π, which brackets the root for Brent's method. For low
-frequency L_a → L_cyl + V_n/S, that is V_c/S = L\*/ε_c, the length of the
-cylinder that has the volume of the chamber.
+μ rather than 𝓜 is integrated, because near the throat 1 − 𝓜² = μ(2 − μ) then
+loses no digits. At the throat both sides vanish, and
+μ = 𝓜_t′z with **𝓜_t′ = √((γ+1)/(2R_tR_c))**, from the second-order terms of area
+and Mach number. So G_t = √(2T₀/(γ+1))·(2/(γ+1))·𝓜_t′.
 
-The stability model of §4 then uses the length L_a with the real part of Y. How
-good that is follows from §4.5.
+*Direction.* A deviation of ζ from the regular solution behaves near the throat
+like z^{−p}, p = (1 + ζ_t)(iΩ̂ + 2G_t)/((γ+1)G_t), Re p ≥ 1, and one of μ like z^{−1}.
+Both die out in the upstream direction, so the integration runs from the throat
+to the entrance. With the variable η = ln(z/ℓ_a) the equations are smooth:
+dζ/dη = z[iΩ̂/U + (1 + ζ)Q], dμ/dη = z dμ/dz. Start at **z = 10⁻⁵ℓ_a** with ζ_t and
+𝓜_t′z. The error of the start is of the order of 10⁻⁵ and shrinks by another
+factor of 10⁻⁵ or less on the way.
+
+*Steps.* Classical Runge–Kutta, first over the arc, −ln 10⁵ ≤ η ≤ 0, then over the
+cone, 0 ≤ η ≤ ln(ℓ_n/ℓ_a), so that no step crosses the jump of the curvature. The
+solution turns by up to Ω̂ℓ_n/M radians per unit of η at the entrance and by about
+2Ω̂/((γ+1)G_t) near the throat. With **φ_s = Ω̂·max(ℓ_n/M, 1/G_t)** the step in η is
+ln(10⁵)/(400·max(1, φ_s)), or a little less to fit each part. φ_s above 10³ is
+refused: either ω is in the wrong unit or the wave is far too short for A3.
+
+*Phase of the echo.* A wave returns from the nozzle with the factor
+(1 − Y)/(1 + Y) = e^{−2(𝔯 + iφ)}, so
+
+  **𝔯 + iφ = artanh Y = ½ ln[(1 + Y)/(1 − Y)]**.
+
+arg[(1+Y)/(1−Y)] = arg[1 − |Y|² + 2i Im Y] is followed from step to step, starting
+at the throat where it lies in (0, π/2), so that φ may exceed π/2. (At γ = 1.2 and
+a contraction of 4 this happens between ωℓ_n/a = 2.4 and 3.2.) Once almost nothing returns,
+𝔯 ≳ 2, the phase means nothing and may jump by π.
+
+*Limits, used as tests.* Ω̂ → 0: ζ_t = (γ−1)/2 and dζ/dx = 0, so Y → Y₀. Ω̂ → ∞: a wave
+leaves without echo, Y → 1. Low frequency: the nozzle is a spring that takes in
+V_np′/(ρa²), V_n its volume, so **φ ≈ Im Y ≈ ωV_n/(aS)**. That is exact for M → 0; the
+library gives 1 % less at a contraction of 25 and 6 % less at 4. For φ it remains
+within 6 % as long as 𝔯 < 1 at a contraction of 4; at 2.5 it is up to 16 % too high.
+
+| γ | R/R_t | β | R_c/R_t | ωR_t/a | Re Y | Im Y |
+|---|---|---|---|---|---|---|
+| 1.2 | 2 | 30° | 1 | 0.5 | 0.12355890840 | 0.57935847092 |
+| 1.2 | 2 | 30° | 1 | 1.5 | 1.11997908535 | −0.01721388525 |
+| 1.1355 | 1.5811388 | 30° | 1.5 | 0.3 | 0.04941174258 | 0.24486600691 |
+| 1.1355 | 1.5811388 | 30° | 1.5 | 0.7 | 0.21885331824 | 0.55793031712 |
+| 1.25 | 5.4 | 45° | 2 | 0.3 | 0.03712006921 | 0.66858502170 |
+| 1.4 | 1.2 | 20° | 0.5 | 0.8 | 0.22331071882 | 0.44797553174 |
+
+These were computed with SciPy 1.18.1, not with the library: DOP853 at a relative
+tolerance of 10⁻¹⁰ on the two linear equations for ν and P, with 𝓜 from the local
+area by root finding. The library agrees to 3·10⁻⁹. The compact value of the
+first line is 0.015. So it understates the damping of a longitudinal mode by up
+to an order of magnitude and more, and lengthening the converging part is
+stabilizing, as [W1] §4.2.2.3 says.
+
+### 3.4 The acoustic length
+
+For plane waves in a chamber with a rigid face P = cos kx and u′/a = −i sin kx, so
+Y = −i tan kL, with a complex k = ω/a when the wave decays. Hence
+ikL = iqπ − artanh Y, and with §3.3
+
+  **ωL_cyl/a + φ(ω) = qπ**,  decay rate = **𝔯(ω)a/L_cyl**.
+
+For a small Y these are Im Y for φ and Re Y for 𝔯. The chamber sounds like a
+closed one of length **L_a = qπa/ω = L_cyl + aφ/ω**, which is nearly
+V_c/S = L\*/ε_c, the length of the cylinder that has the volume of the chamber.
+
+φ = 0 at ω = 0 and φ > 0 at ω = qπa/L_cyl bracket the root for Brent's method.
+If 𝔯 > 1 there, the wave returns with less than e^{−2} of its amplitude. It is
+then said that no longitudinal mode of this order exists, which is a convention.
+
+The stability model of §4 uses the length L_a, and 𝔯 in place of Re Y. The
+length L_a in the denominator of the decay rate, instead of L_cyl, counts the
+sound energy in the nozzle. How good that is follows from §4.5.
 
 ## 4. Growth rate of a mode
 
@@ -368,7 +420,7 @@ and Im Y shifts the angular frequency by −a·Im Y/(2εL). Special cases:
 ### 4.4 Where a mode is felt
 
 L in ε, σ, c and in 1/L is the acoustic length. For longitudinal modes it is L_a
-of §3.3. Transverse modes die out in the narrowing nozzle, where the local
+of §3.4. Transverse modes die out in the narrowing nozzle, where the local
 frequency aα/r is higher than theirs, so L is the cylinder length. L sets how
 fast such a mode grows. It cancels in D/G, so it does not decide whether.
 
@@ -384,20 +436,25 @@ the algebra above is right. The frequency shift −Im is second order in M: soun
 runs with and against the flow, and [W1] §4.2.2.3 gives the factor 1 − M²
 for a uniform one.
 
-With the nozzle of §3.2, a chamber L_cyl = 1, ℓ_n = 0.2, a = 1, ℓ_b = 0.2, no
-combustion response, first longitudinal mode:
+*With a nozzle.* The same discretized chamber was joined to the nozzle of §3.2,
+whose admittance was evaluated at the complex frequency of the mode, with 20
+points a zone. In units of a, without a combustion response, ℓ_b = 0.1 m, γ = 1.2
+(1.1355 in the last line), β = 30° (45° in the first line):
 
-| M | exact s | §3.3 with Re Y | rigid end, compact Y₀ |
-|---|---|---|---|
-| 0.1 | −0.167 + 2.970i | −0.162 + 2.994i | −0.140 + 3.142i |
-| 0.2 | −0.325 + 2.827i | −0.317 + 2.920i | −0.280 + 3.142i |
-| 0.3 | −0.466 + 2.658i | −0.470 + 2.863i | −0.419 + 3.142i |
+| R, R_t, R_c, L_cyl [m] | M | q | exact s/a [1/m] | §3.4: L_a, 𝔯 | with Re Y for 𝔯 | rigid end, compact Y₀ |
+|---|---|---|---|---|---|---|
+| 0.135, 0.025, 0.05, 0.5 | 0.020 | 1 | −0.0585 + 5.751i | −0.0587 + 5.753i | −0.0595 | −0.0567 + 6.283i |
+| 0.2, 0.1, 0.1, 1.5 | 0.150 | 1 | −0.1270 + 1.919i | −0.1292 + 1.958i | −0.1299 | −0.1310 + 2.094i |
+| 0.2, 0.1, 0.1, 1.5 | 0.150 | 3 | −0.1910 + 5.746i | −0.1980 + 5.866i | −0.2372 | −0.1396 + 6.283i |
+| 0.2, 0.1, 0.1, 0.4 | 0.150 | 1 | −0.6303 + 6.058i | −0.6594 + 6.198i | −0.8195 | −0.5414 + 7.854i |
+| 0.183, 0.116, 0.174, 0.29 | 0.246 | 1 | −1.583 + 7.893i | −1.650 + 8.470i | −2.072 | −1.250 + 10.83i |
 
-In a short chamber, L_cyl = 0.27, ℓ_n = 0.13, the last column loses 40 % of the
-damping and is 11–26 % high in frequency. The method of §3.3 stays within 6 % in
-damping and 4 % in frequency up to M = 0.2, and 5 % and 10 % at M = 0.3. **With
-a combustion response the net growth rate is a difference, and its relative
-error is larger:** up to 8 % at M = 0.2 and 21 % at M = 0.3 for 𝓡 = 1.
+So the method is 5 % high in damping for contractions of 2.5 and more, and high in
+frequency by M² or a little more. (For a contraction of 1.6, M = 0.40, it is 12 %
+and 15 %.) A rigid end with the compact value is 9 % high in frequency for the long chambers
+and 30 to 37 % for the short ones, and its damping is 14 to 27 % low in the last
+three lines. **With a combustion response the net growth rate is a difference, and
+its relative error is larger:** for 𝓡 = 1 it is 0.5 to 9 % in the lines above.
 
 ## 5. The sensitive time lag
 
@@ -428,6 +485,12 @@ which can be integrated in time (§9). It says no more than first-order theory
 does, but it says it for all 𝒏 and τ at once, and its stability can be decided
 without approximation. ω₀ here includes the shift by Im Y.
 
+*The lag as inertia.* A growth rate λ changes the driving term: near s = iω₀ and
+τ = π/ω₀ it is G𝒏(1 + e^{−λτ}) ≈ 2G𝒏 − G𝒏τλ. So the mode behaves as if it were
+heavier by the factor **m = 1 + G𝒏τ**, and its growth rate is (2G𝒏 − D)/m, not
+2G𝒏 − D. In the example of §11 m = 1.19. The equation above contains this; the
+closed form of §4.3 with 𝓡(iω₀) does not.
+
 ### 5.3 The neutral curve
 
 Set s = iω and separate, with φ = ωτ and A = (ω² − ω₀²)/(2ω):
@@ -453,13 +516,15 @@ when the pressure is. The value 1/(2f) is [W1] 6.3.2-3.
   careful model of the response has only the first branch, as do nearly all
   experiments.
 - *Transverse, Y = 0:* 𝒏_min = (γ + 1)/(2γ), 0.917 at γ = 1.2.
-- *Longitudinal, thin zone, compact nozzle:* (3γ − 1)/(4γ), 0.542.
-  Longitudinal modes are the easier ones to excite in this model.
+- *Longitudinal, thin zone, compact nozzle:* (3γ − 1)/(4γ), 0.542. A real nozzle
+  raises this a good deal in a short chamber, §11: whether the longitudinal or
+  the transverse modes are easier to excite depends on the nozzle.
 
 **What the model leaves out** decides real engines. [W1] §6.3.3 reports 𝒏 ≈ 0.5
-for coaxial injectors and up to 1 or more for others. Yet transverse modes are
-the destructive ones (Sutton p. 352). They are driven also by the velocity along
-the drops, which this response does not contain. So a transverse mode that
+for coaxial injectors and, in its worked example, 0.6 to 0.8 for storable
+propellants: below the 0.917 of a transverse mode. Yet transverse modes
+predominate in large chambers (Sutton p. 352). They are driven also by the
+velocity along the drops, which this response does not contain. So a transverse mode that
 passes the test 𝒏 < 𝒏_min is not proven stable; one that fails it is suspect.
 
 ## 6. Absorbers
@@ -484,12 +549,12 @@ the holes are close. [W1] §8.3.2 uses
 
   **z = r − iρ_aa_a cot(ωd/a_a)**,  ω_r = πa_a/(2d),
 
-from the plane wave of §3.3 seen from its open end. Near ω_r it acts as a
+from the plane wave of §3.4 seen from its open end. Near ω_r it acts as a
 Helmholtz resonator: equal resonance and equal slope dz/dω = iρ_ad there need
 **ℓ_e = d/2 and V = 8Ad/π²**.
 
 *Resistance.* At the amplitudes that matter the gas leaves the opening as a jet
-in both directions (Sutton p. 362), and the pressure drop is ½𝒦ρ_a|u|u. Take its
+in both directions (Sutton p. 359), and the pressure drop is ½𝒦ρ_a|u|u. Take its
 first harmonic: u = û sin ϑ, and the mean of |sin ϑ|sin²ϑ·2 is 8/(3π), so
 
   **r = 4𝒦ρ_aû/(3π)**.
@@ -525,21 +590,35 @@ both gases are at the same pressure, the last factor is the ratio of the two γ.
 Two coupled oscillators have two frequencies, which is the mode splitting that
 [W3] §2.2.4.1 shows.
 
-*The best absorber of a given volume.* Leave out D and G. The product
-(s² + ω₀²)(s² + δs + ω_r²) + κ²s² is
+*The best absorber of a given volume.* Let the mode by itself decay at the rate D,
+where D < 0 stands for a mode that its combustion makes grow. The product
+(s² + 2Ds + ω₀²)(s² + δs + ω_r²) + κ²s² is
 
-  s⁴ + δs³ + (ω₀² + ω_r² + κ²)s² + δω₀²s + ω₀²ω_r².
+  s⁴ + (2D + δ)s³ + (ω₀² + ω_r² + 2Dδ + κ²)s² + (2Dω_r² + δω₀²)s + ω₀²ω_r².
 
 Its slowest root decays fastest when both pairs coincide, (s² + 2ηs + ω₀²)² =
-s⁴ + 4ηs³ + (4η² + 2ω₀²)s² + 4ηω₀²s + ω₀⁴. Comparing coefficients,
+s⁴ + 4ηs³ + (4η² + 2ω₀²)s² + 4ηω₀²s + ω₀⁴. Comparing coefficients gives
+ω_r = ω₀, 4η = 2D + δ and 4η² = 2Dδ + κ², hence (δ − 2D)² = 4κ² and
 
-  **ω_r = ω₀,  δ = 2κ,  η = κ/2**.
+  **ω_r = ω₀,  δ = 2(κ + D),  η = D + κ/2**.
 
-The sum of the two decay rates is δ/2 in general. Less resistance lowers it; more
-decouples the cavity and one pair is damped less. So the damping rate that an
-absorber can give a mode is at most half of ω₀ times the square root of the
-weighted volume ratio: 1 % of the chamber volume gives η/ω₀ = 0.06 for the first
-tangential mode. This is an upper bound for a linear absorber at one amplitude.
+So an absorber can *add* at most **κ/2** to the decay rate, and that is half of ω₀
+times the square root of the weighted volume ratio: 1 % of the chamber volume
+gives κ/(2ω₀) = 0.06 for the first tangential mode. This bounds a linear absorber
+at one amplitude. Consequences:
+
+- A mode that grows faster than κ/2 cannot be held, whatever the resistance.
+- A mode that grows needs *less* resistance than a neutral one, 2(κ − growth).
+  With more, the cavity is decoupled and the mode still grows.
+- Above the best resistance the decay rate falls steeply, like a square root, and
+  below it gently: err on the low side. Since r grows with the amplitude (§6.1),
+  an absorber that is best for a small oscillation is over-damped for a large one.
+
+With combustion the driving depends on the growth rate, §5.2. Dividing the
+equation of the mode by m puts κ/√m in place of κ and the growth rate of the mode
+alone, root of the full equation, in place of −D:
+δ = 2(κ/√m − growth). §11 shows how much that matters. A scan over δ with the
+root finder of §8 is the safe way.
 
 ## 7. Chug
 
@@ -558,6 +637,17 @@ lags may differ: a gas is ready at once, a liquid has to vaporize [W2]. With
 c\*′/c\* = e[μ_o(t−τ_o) − μ_f(t−τ_f)] with e = d ln c\*/d ln r at the operating
 point. This is the model of [W1] §5.5.1 and [W2]. It keeps the change of c\* at
 the nozzle and drops that of the stored gas temperature.
+
+*Full-flow engine.* The two streams that enter the chamber are then turbine
+exhausts, each with some of the other propellant. r, y_o, y_f are those of the
+streams, while thermochemistry gives d ln c\*/d ln Φ for the mixture ratio Φ of
+the whole. With X_o, X_f the mass fractions of oxygen in the two streams and
+X = y_oX_o + y_fX_f = Φ/(1 + Φ) that of the whole, dX/d ln r = y_oy_f(X_o − X_f) and
+d ln Φ = dX/(X(1 − X)), so
+
+  **e = (d ln c\*/d ln Φ)·y_oy_f(X_o − X_f)/(X(1 − X))**,
+
+which is d ln c\*/d ln Φ itself when the streams are pure.
 
 ### 7.2 Injector and feed line
 
@@ -634,9 +724,12 @@ therefore a statement about time: it works because the lag is usually less than
   20 % becomes 8 %, and the permitted lag falls threefold, while drops vaporize
   more slowly at lower pressure. Chug appears at low throttle first.
 - A gas injector keeps its stiffness when throttled, and a gas has a shorter lag.
-- With two different lags, more drop is not always better: the propellant with
-  the small lag can work against the other one. [W2] found an engine that was
-  cured by *reducing* the fuel drop. The root count of §8 covers that case.
+- With two different lags, more drop is not always better. Let the fuel burn at
+  once, τ_f = 0, no inertia. Then F = (1 + K_f) + θs + K_oe^{−sτ_o}, which is the
+  problem with one lag for the gain K_o/(1 + K_f): **stable for every oxidizer lag
+  if and only if K_o ≤ 1 + K_f.** The fuel then resists pressure changes at once,
+  and a softer fuel injector, larger K_f, helps. [W2] found an engine that was
+  cured by *reducing* the fuel drop. The root count of §8 covers all cases.
 - Compliance and resonance of the lines are not in this rule.
 
 ### 7.7 What constant temperature costs
@@ -680,14 +773,25 @@ symmetry F(s̄) = F̄(s). So
 
   **number of roots = N/2 + (ϵ − Δ)/π**.
 
-*Following the argument without losing a turn.* On the axis
-|dF/dω| ≤ Λ(ω) = Σ_jΣ_k|p_{jk}|(kω^{k−1} + τ_jω^k), which grows with ω. From ω
-take h₀ = ½|F|/Λ(ω) and then **h = ½|F|/Λ(ω + h₀)**. Since h ≤ h₀, F changes by at
-most ½|F| over the step. The new value lies in a disc of half the radius of its
-distance from the origin, the argument changes by less than 30°, and arctan2 of
-F(new)·F̄(old) is the true change. The count is a proof up to rounding, not a
-sampling. If |F| falls below 64ε·Σ|p_{jk}|ω^k a root lies on the line, and that is
-reported as such.
+*Following the argument without losing a turn.* A step h along the axis changes F
+by at most |F′(iω)|h + ½C(ω+h)h², where
+
+  C(ω) = Σ_jΣ_k|p_{jk}|[k(k−1)ω^{k−2} + 2τ_jkω^{k−1} + τ_j²ω^k] ≥ |F″|
+
+grows with ω. The step that keeps this at ½|F| for a given C is
+
+  h(C) = |F|/(|F′| + √(|F′|² + C|F|)).
+
+Take h₀ = h(C(ω)), at most ℛ − ω, and then **h = h(C(ω + h₀))** ≤ h₀. The new value
+of F lies in a disc of half the radius of its distance from the origin, so the
+argument changes by at most 30°, and arctan2 of F(new)·F̄(old) is the true change.
+The count is a proof up to rounding, not a sampling. (A bound on |F′| alone would
+do, but beside a double root at distance d, |F| ∝ d² while |F′| is bounded by a
+constant, and the count would need of order 1/d steps. With the second derivative
+it needs of order ln(1/d).) If |F| falls below 64ε·Σ|p_{jk}|ω^k a root lies on the
+line, and that is reported as such. After 10⁶ steps the count gives up; that
+happens at some hundred thousand unstable roots. A count that is not within 0.1
+of a whole number is refused too.
 
 *Other lines.* Roots with Re s > σ: substitute s = σ + z. The coefficients become
 those of P_j(σ + z) (Taylor shift by repeated Horner steps) times e^{−στ_j}.
@@ -696,13 +800,23 @@ those of P_j(σ + z) (Taylor shift by repeated Horner steps) times e^{−στ_j}
 
 The real part of the rightmost root is the growth rate. Bracket it: if the count
 right of 0 is positive, between 0 and ℛ; otherwise go left from 0 in steps that
-start at 10⁻³ℛ and double until the count is positive. Bisect. After every step
-start Newton's method, s ← s − F/F′, from the point on the right-hand line where
-|F|/Λ, a lower bound for the distance to a root, was least during the count. A
-result is accepted if it converged, its real part lies in the bracket within
-10⁻⁹ℛ, and the count to the right of it, at a distance of 10⁻⁹ℛ, is zero. Otherwise
-the bisection goes on. The conjugate with ω ≥ 0 is returned. The answer thus
-carries its own certificate that nothing grows faster.
+start at 10⁻³ℛ and double until the count is positive. If all coefficients but the
+leading one are zero, ℛ = 0 and the root is 0. Bisect. In every round start
+Newton's method, s ← s − F/F′, from the point on the right-hand line where the
+first step h(C(ω)) was shortest. It ends when the steps stop shrinking at rounding
+level or after 60 of them, and the best point counts only if |F| there is below
+64ε times the sum of the absolute values of its terms. A result is accepted if its
+real part lies in the bracket within a margin of 10⁻⁹ℛ, and the count to the right
+of it, at a distance of that margin, is zero. Otherwise the bisection goes on. If
+a root lies on the dividing line, the line at 0.6 of the bracket is tried. The
+conjugate with ω ≥ 0 is returned. The answer thus carries its own certificate that
+nothing grows faster.
+
+*Double roots.* Near one, F ∝ d² drowns in rounding at d ≈ √ε, so half the digits
+are lost by nature. When the bracket is as narrow as the margin, or both dividing
+lines report a root, the test is repeated once with the margin √(10³ε)·ℛ, 5·10⁻⁷ℛ
+in double precision. The best absorber of §6.2 has exactly such a root. In single
+precision the first margin is 10³εℛ.
 
 ## 9. The delay equation in time
 
@@ -714,8 +828,10 @@ evaluated at the current stage. States:
 
 - chug: (π, μ_o, μ_f); for T_i = 0 the flow is not a state but −g_iπ. The start is
   a steady chamber with an instantaneous disturbance of π;
-- screech: (P, Ṗ) and with an absorber (P, Ṗ, ∫v, v), v̇ + δv + ω_r²∫v = κ²P̂ …
-  written out in §10.
+- screech: (P, Ṗ, w, ẇ). The absorber has w with ẅ = P − δẇ − ω_r²w, so that
+  κ²s²P/(s² + δs + ω_r²) is κ²ẅ, and
+  P̈ = 2G𝒏[Ṗ(t) − Ṗ(t−τ)] − 2DṖ − ω₀²P − κ²ẅ. The start is P given, all else zero,
+  after a history of rest. Without an absorber κ = δ = ω_r = 0.
 
 **Reading growth from a record.** Samples of one growing or decaying oscillation
 at intervals Δ obey y_{k+1} = 2e^{ςΔ}cos(ωΔ)y_k − e^{2ςΔ}y_{k−1}. The two
@@ -726,19 +842,187 @@ measured pressure as well.
 
 ## 10. Interface
 
-INTERFACE_PLACEHOLDER
+Quantities in SI units, angles and phases in radians, angular frequencies in
+rad/s. **!** marks what can fail: Rust returns `Err(CombustionStabilityError)`,
+C++ throws `std::invalid_argument`. "Positive" includes finite. Each Rust module
+becomes a C++ header of the same name in CamelCase.
+
+`complex_number` — `ComplexNumber { real, imaginary }` with + − · /, `conjugate`,
+`scaled(real)`, `modulus`, `argument` in (−π, π], `exponential`. C++ uses
+`std::complex`.
+
+`bessel`
+- `bessel_j(m, x)`, `bessel_j_derivative(m, x)` (§2.2)
+- `stationary_point(m, nodal_circles)` **!** either above 100 (§2.3)
+
+`acoustic_modes`
+- `AcousticMode { longitudinal q, tangential m, radial n }`, `is_transverse()`
+- `CylindricalCavity(radius, length, speed_of_sound)` **!** not positive;
+  `of_equal_volume(ChamberGeometry, speed_of_sound)`; `cross_section`, `volume`;
+  `mode(AcousticMode)` **!** a number above 100; `modes_up_to(frequency in Hz)`
+  **!** if it would need one, all modes with 0 < f ≤ limit, ascending
+- `CavityMode`: `transverse_root` α, `axial_wavenumber` k_x,
+  `transverse_wavenumber` k_r, `angular_frequency`, `frequency` (Hz),
+  `axial_fraction` σ, `axial_mean_square` ε, `radial_mean_square` ⟨J²⟩,
+  `wall_weight` w, `pressure_shape(r, φ, x)`
+
+`nozzle_admittance`
+- `compact_nozzle_admittance(M, γ)` (§3.1)
+- `ConvergentNozzle(γ, entrance radius, throat radius, cone half-angle, radius of
+  curvature at the throat)` **!** γ ≤ 1, a length not positive, angle outside
+  (0, π/2), r_a > R; `of_chamber(ChamberGeometry, γ, radius of curvature)`;
+  `entrance_mach`, `length`
+- `end_condition(ω ≥ 0, a)` **!** φ_s outside [0, 1000] → `NozzleEnd { admittance Y,
+  reflection_phase φ }`, `attenuation()` 𝔯 (§3.3)
+- `longitudinal_end(L_cyl, a, q ≥ 1)` **!** 𝔯 > 1, q = 0 → `LongitudinalEnd {
+  angular_frequency, acoustic_length L_a, attenuation }` (§3.4)
+
+`screech`
+- `ChamberFlow { mach, heat_capacity_ratio, burning_length }`,
+  `CombustionResponse { interaction_index 𝒏, sensitive_lag τ }`
+- `ModalStability(CavityMode, ChamberFlow, complex nozzle admittance)` **!** M
+  outside (0, 1), γ ≤ 1, ℓ_b outside [0, L], mode (0, 0, 0), D ≤ 0, ω₀ ≤ 0;
+  `longitudinal(L_cyl, a, ℓ_b, ConvergentNozzle, q)` **!** also ℓ_b > L_cyl: cavity of
+  the nozzle's entrance radius and length L_a, Re Y = 𝔯, Im Y = 0
+- `angular_frequency` ω₀ = a√(k_x²+k_r²) − a Im Y/(2εL), `driving_rate` G,
+  `damping_rate` D, `minimum_interaction_index`, `most_sensitive_lag`
+- `neutral_response(ω > 0, branch j)` **!** → `NeutralResponse { response,
+  angular_frequency }` (§5.3)
+- `first_order_change(response)` **!** G𝒏(1 − e^{−iω₀τ}) − D; every method that takes a
+  response refuses 𝒏 < 0 and τ < 0
+- `characteristic(response, optional ModalAbsorber)`: without an absorber
+  P₀ = [ω₀², 2D − b, 1], P₁ = [0, b], b = 2G𝒏, delay τ, ascending powers. With one,
+  P₀ = [ω₀²ω_r², ω₀²δ + (2D−b)ω_r², ω₀² + ω_r² + (2D−b)δ + κ², 2D − b + δ, 1] and
+  P₁ = [0, bω_r², bδ, b]
+- `dominant_root(response, absorber)`;
+  `simulate(response, absorber, P(0), step, steps)` **!** step above τ > 0 or with
+  step·max(ω₀, 2D + b, δ, ω_r, κ) > 1; states (P, Ṗ, w, ẇ) of §9
+
+`absorber`
+- `effective_opening_length(ℓ ≥ 0, d, open area ratio in [0, 1))` **!**,
+  `jet_resistance(𝒦, ρ_a, û)` **!**, `resonant_jet_resistance(𝒦, ρ_a, p̂)` **!**
+- `HelmholtzResonator(A, ℓ_e, V, AbsorberGas { density, speed_of_sound }, r)` **!**;
+  `tuned(A, ℓ_e, ω, gas, r)` with V = a_a²A/(ℓ_eω²); `angular_frequency`,
+  `bandwidth`, `impedance(ω)`
+- `QuarterWaveResonator(A, d, gas, r)` **!**, `tuned(A, ω, gas, r)`, the same
+  methods, `equivalent_helmholtz()`
+- `ModalAbsorber::around_the_face(resonator, count, CavityMode, chamber density)`
+  **!** count·A above S, mode (0, 0, 0): `angular_frequency` ω_r, `bandwidth` δ,
+  `coupling` κ, `first_order_change(ω)` = −(κ²/2)·iω/(ω_r² − ω² + iδω),
+  `best_bandwidth(D)` = 2(κ + D), nothing if D ≤ −κ/2, `greatest_added_damping` κ/2
+
+`chug`
+- `LiquidFeed { mass_flow, face_pressure, injector_pressure_drop,
+  line_pressure_drop, line_inertance }`
+- `PropellantLoop(g ≥ 0, T ≥ 0, τ ≥ 0)` **!**; `liquid(LiquidFeed, τ)` **!**;
+  `from_manifold(InjectedFluid, stiffness, τ)` **!**: g = −flow_sensitivity, T = 0
+- `ChugModel(θ, r, e, oxidizer, fuel)` **!**; `oxidizer_gain`, `fuel_gain`;
+  `characteristic()`: P₀ = (1 + θs)(1 + T_os)(1 + T_fs), K_o(1 + T_fs) with delay
+  τ_o, K_f(1 + T_os) with delay τ_f; `unstable_root_count()`; `dominant_root()`
+- `neutral_common_lag()` **!** K_o or K_f < 0 → nothing if K ≤ 1, else
+  `NeutralLag { combustion_lag, angular_frequency }`, by Brent's method for
+  |1 + iωθ| − |H(iω)| on [0, √(K² − 1)/θ]; the upper end itself if the difference is
+  not positive there. The lags of the two loops are ignored
+- `simulate(π(0), step, steps)` **!** step above θ/(1 + |K_o| + |K_f|), a positive T
+  or a positive lag; states (π, μ_o, μ_f)
+- `neutral_lag_ratio(s)` **!** → τ/θ, nothing for s ≥ ½;
+  `neutral_stiffness_ratio(τ/θ)` **!** (§7.6)
+
+`delay_characteristic`
+- `DelayTerm { delay, coefficients }`; `DelayCharacteristic(undelayed, delayed)` **!**
+  degree of the undelayed polynomial below 1, a delayed degree not below it,
+  negative delay, not finite; zeros at the top are dropped first
+- `value(s)`, `derivative(s)`, `root_radius()`, `roots_right_of(σ)` **!** a root on the
+  line, too many steps; `root_near(s)`; `dominant_root()` **!** (§8)
+
+`delay_integration`
+- `integrate_delay_equation(history, rate, delays, step, steps)` **!**: `history(t)`
+  gives the state for t ≤ 0; `rate(t, state, earlier)` may call `earlier(delay)`
+- `fit_oscillation(samples, interval)` **!** → growth rate + i·angular frequency
 
 ## 11. A Raptor-class chamber, as an example
 
-EXAMPLE_PLACEHOLDER
+`raptor_class_example.rs` runs the modules together. **These are not data of an
+engine.** The mixture ratio 3.6 is published. Chamber pressure 326.5 bar and throat
+area 0.04211 m² are estimates for the class. The rest is assumed: contraction
+2.5, L\* = 1 m, cone 30°, R_c = 1.5R_t, combustion spread evenly over the first 0.1 m,
+injector streams as in case B of `ThrustChamberAndInjector.md` §11.
+
+| Quantity | Value |
+|---|---|
+| a, γ, c\* from `thermochemistry` | 1254.1 m/s, 1.1355, 1852.5 m/s |
+| a with frozen composition | 2.3 % higher |
+| M, 2R, L_cyl | 0.2465, 0.3661 m, 0.3211 m |
+| 1L, 1T, 2T, 1R | 1553, 2008, 3330, 4178 Hz |
+| D of 1T (nozzle 0), of 1L | 1028, 1769 1/s |
+| 𝒏_min of 1T (nozzle 0), of 1L | 0.940, 1.239 |
+| most sensitive lag of 1T | 0.249 ms |
+| L_a of 1L; V_c/S with the rounded throat | 0.404 m; 0.420 m |
+
+- Within pressure-coupled theory the nozzle makes the longitudinal mode the *more*
+  stable one. With the compact nozzle and a rigid end 1L would come out at
+  1953 Hz.
+- [W1] §6.3.3 correlates the sensitive lag of coaxial injectors; its data reach 17
+  MPa. Carried far beyond them, to this chamber, it gives about 0.11 ms and 𝒏 ≈ 0.5.
+  Both say stable, by §5.3 not a proof.
+- *Absorbers.* Let 1T be excited with 1.5𝒏_min at its most sensitive lag: it
+  grows at 434.9 1/s. Thirty cavities of 14.04 cm³ each, 1 % of the chamber in all,
+  with openings of 41.4 mm² and 15 mm effective length and gas of 900 m/s
+  (assumed), can add κ/2 = 838 1/s. With δ = 2(κ − growth) = 2484 rad/s the mode
+  decays at 73 1/s only; with the lag counted as inertia, m = 1.192 and δ = 2202
+  rad/s, at 331 1/s. A scan over δ finds nothing better within 1 %. At δ = 2800 rad/s
+  the mode grows again.
+- *Chug.* d ln c\*/d ln Φ = −0.1644 at Φ = 3.6, oxygen-rich of the best c\*. For
+  streams in the ratio 2, one with Φ = 60, the factor of §7.1 is 0.7876. K_o = 1.485 and
+  K_f = 0.864 exceed 1, so some lag makes the chamber chug: any above 1.26 ms, with
+  θ = 1.336 ms. That is a stiffness of 0.15 and 0.20 on gas. Hot gas jets mix and
+  burn an order of magnitude faster (an estimate): at 0.1 ms every disturbance
+  decays within a third of a millisecond.
 
 ## 12. The books' examples, as extra checks
 
-CHECKS_PLACEHOLDER
+- **[W1] §5.5.1**, r = 5.2, c\* = 7920 ft/s, dc\*/dr = −185 ft/s, θ = 0.7 ms, fuel drop
+  0.8p_c: K = 0.894 at an oxidizer drop of 0.5p_c and 1.372 at 0.3p_c. Both are
+  reproduced to the digits printed, and so is the critical lag 1.78 ms.
+- **Sutton problem 9-1**: D = 0.27 m, L = 0.5 m, 2800 K, 20 kg/kmol, k = 1.2:
+  a = 1181.9 m/s, 1T 2565 Hz, 1R 5339 Hz, 1L 1182 Hz between rigid ends. With its
+  45° nozzle and throat of 50 mm, 1L is 1082 Hz.
+- **Sutton problem 9-5**: cavity 20 mm × 20 mm, slot 1 mm, L + ΔL = 6 mm,
+  a = 1050 m/s: 3411 Hz. The length around the chamber and D cancel.
+- **Sutton Table 9-3** (Vulcain): f/α = a/(πD) from seven transverse modes lies
+  within 1.1 % of 1256 Hz; from the first tangential mode it is 4.8 % higher. The book
+  says that the chamber is conical.
+- **[W2]**: a chugging engine cured by a smaller fuel drop. Reproduced in kind by
+  the closed form of §7.6, not with its numbers.
 
 ## 13. Tests
 
-TESTS_PLACEHOLDER
+Each follows from the mathematics above. SciPy means values computed outside the
+library, with the version named in the test.
+
+| Subject | Tests |
+|---|---|
+| Bessel | SciPy values to 10⁻¹⁵; Bessel's equation and both recurrences; parity; roots to 6·10⁻¹⁵; the sign of J_m alternates from root to root and the spacing exceeds 2.69, so none is missed |
+| Modes | organ pipe and drum; frequencies of mixed modes add in squares; the shape satisfies the wave equation by differences; **finite volumes converge to the roots of J_m′ at second order**; averages by quadrature; the list of modes is complete |
+| Nozzle | compact limit and its quadratic departure; volume at low frequency; echo at high frequency; SciPy to 3·10⁻⁹; scaling; the standing wave −tanh((𝔯 + iφ) …) meets Y; refused inputs |
+| Growth | eigenvalues of the discretized flow equations to 2·10⁻⁴ at M = 0.01, and with the nozzle to the errors of §4.5; reflection coefficients; closed forms of 𝒏_min |
+| Time lag | neutral responses put a root on the axis; below 𝒏_min no lag is unstable; no lag, no response; first order is the limit for small M |
+| Quasi-polynomials | known polynomials; crossings of 1 + s + ke^{−sτ}; Lambert's W (SciPy) to 10⁻¹²; the count right of the dominant root is zero; change of the time unit; double roots to 10⁻⁶; bound on F″; refusals |
+| Time domain | order 4 with and without a step that divides the lag; piecewise polynomial solution to 10⁻¹⁴; **growth from the record equals the real part of the dominant root**, chug to 10⁻⁵, screech to 10⁻⁴D, with an absorber to 10⁻³D; **the neutral curve separates growing from decaying records** |
+| Chug | balance satisfied by the root; three delay equations discretized with Chebyshev points (NumPy) to 2·10⁻¹²; no lag, no chug; crossings at τ_c + 2πj/ω_c; K ≤ 1; the table of §7.6; [W1]; K_o ≤ 1 + K_f; the stirred chamber of §7.7; gains from the operating point |
+| Absorbers | impedance against the motion of the gas in time; exact bandwidth; slot and equivalent cavity; energy lost by the jet; **no other tuning or resistance damps faster**; coupling as volume ratio; discretized delay equation (NumPy) to 10⁻¹¹ |
+
+**Golden tables for the C++ twin.** `combustion_stability_<table>.tsv`; relative
+tolerance 10⁻¹² unless noted, because sine, exponential and power differ between
+libraries in the last digit.
+
+- `modes`: q, m, n, R, L, a → α, f, σ, w, ⟨J²⟩
+- `nozzle`: γ, R, R_t, β, R_c, ω, a → M, Re Y, Im Y, φ, 𝔯; and with L_cyl, q → ω, L_a (10⁻¹⁰)
+- `screech`: q, m, n, R, L, a, M, γ, ℓ_b, Re Y, Im Y, 𝒏, τ, and ω_r, δ, κ or zeros →
+  G, D, ω₀, root count, dominant root (10⁻¹⁰, absolute relative to ω₀)
+- `absorber`: A, ℓ_e, V, ρ_a, a_a, r, ω → ω_r, bandwidth, Re z, Im z, and for the slot
+- `chug`: θ, r, e, g_o, T_o, τ_o, g_f, T_f, τ_f → K_o, K_f, count, dominant root (10⁻¹⁰),
+  τ_c, ω_c
 
 ## 14. Web sources
 
@@ -760,6 +1044,8 @@ TESTS_PLACEHOLDER
   entropy waves, which matter at intermediate frequency.
 - Baffles, and combustion that is not uniform over the face.
 - The admittance of the nozzle for transverse and mixed modes (§3.2): an input.
+- Two-dimensional flow in the nozzle, a rounded corner between cylinder and cone,
+  and a damping by the nozzle beyond first order in M (§4.5).
 - A temperature that varies along the chamber.
 - Lags from drop size and pressure. [W1] §6.2.2 and §6.3.3 have correlations for
   liquid injection up to 17 MPa.

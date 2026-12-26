@@ -2,11 +2,10 @@
 //! §3).
 //!
 //! The specific admittance Y = rho a u'/p' at the nozzle entrance says how much
-//! of a wave the nozzle takes: its real part damps, its imaginary part
-//! lengthens the chamber. Linearized isentropic flow through a nozzle whose
-//! velocity grows linearly gives a Riccati equation, integrated from the throat
-//! to the entrance. For plane waves only: see §3.2 of the note for what is known
-//! about transverse modes.
+//! of a wave the nozzle takes. Linearized isentropic flow of plane waves through
+//! the converging part, a cone with a rounded throat, gives a Riccati equation
+//! for Y, integrated from the throat to the entrance. For plane waves only: see
+//! §3.2 of the note for what is known about transverse modes.
 //! C++ twin: `CombustionStability/NozzleAdmittance.h`.
 
 use cosmos_numerical::field::RealField;
@@ -14,20 +13,31 @@ use cosmos_numerical::ode::runge_kutta::classical_4::runge_kutta_4_step;
 use cosmos_numerical::root_finding::bracketed::brent_root;
 
 use super::complex_number::ComplexNumber;
-use super::{
-  heat_capacity_ratio, positive, subsonic_mach, CombustionStabilityError};
+use super::{heat_capacity_ratio, positive, CombustionStabilityError};
+use crate::liquid_engine::thrust_chamber::chamber_geometry::ChamberGeometry;
+use crate::liquid_engine::thrust_chamber::finite_contraction::{
+  subsonic_mach_at_area_ratio};
 
-/// Distance from the throat, over the nozzle length, at which the integration
-/// starts. The error of the start is of its square (note, §3.2).
-pub const STARTING_DISTANCE: f64 = 1.0e-4;
+/// Distance from the throat, over the length of the throat arc, at which the
+/// integration starts. The error of the start is of its square (note, §3.3).
+pub const STARTING_DISTANCE: f64 = 1.0e-5;
 
-/// Runge-Kutta steps per radian that the slowest wave turns at the entrance.
+/// Runge-Kutta steps from there to the end of the arc, for each radian of
+/// [`MAXIMUM_PHASE`] and at least for one; the cone is integrated with steps of
+/// the same size in the logarithm of the distance.
 pub const STEPS_PER_RADIAN: f64 = 400.0;
 
-/// The largest phase omega l / (a M), rad, for which the admittance is
-/// computed. An estimate that catches a frequency in the wrong unit; a plane
-/// wave this short does not exist in a nozzle.
+/// The largest phase, rad, for which the admittance is computed: the angular
+/// frequency times the time that the gas needs for the length of the nozzle at
+/// its entrance speed, or over the velocity gradient at the throat. An estimate
+/// that catches a frequency in the wrong unit; a plane wave this short does not
+/// exist in a nozzle.
 pub const MAXIMUM_PHASE: f64 = 1000.0;
+
+/// The largest attenuation with which the chamber is said to have a longitudinal
+/// mode: a wave then returns from the nozzle with the share e^{-2} of its
+/// amplitude. A convention.
+pub const MAXIMUM_ATTENUATION: f64 = 1.0;
 
 const MAXIMUM_ROOT_ITERATIONS: usize = 100;
 
@@ -40,114 +50,289 @@ pub fn compact_nozzle_admittance<T: RealField>(
   (heat_capacity_ratio - T::one()) * entrance_mach / T::from_f64(2.0)
 }
 
-/// The converging part of a choked nozzle in which the velocity grows linearly
-/// with distance.
+/// The converging part of a choked nozzle: a cone, and a circular arc that ends
+/// it at the throat.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConvergentNozzle<T: RealField>
 {
-  entrance_mach: T,
   heat_capacity_ratio: T,
-  length: T,
+  entrance_radius: T,
+  throat_radius: T,
+  half_angle: T,
+  throat_curvature_radius: T,
+  entrance_mach: T,
+}
+
+/// What a nozzle does to a plane wave at its entrance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NozzleEnd<T: RealField>
+{
+  /// Y = rho a u'/p'.
+  pub admittance: ComplexNumber<T>,
+  /// phi, rad: the wave returns as if it had travelled farther by phi/2 pi of a
+  /// wavelength each way. Zero for a steady disturbance, and nearly in
+  /// proportion to the frequency while a good part of the wave returns. Where
+  /// next to nothing returns it has no meaning and may jump by pi.
+  pub reflection_phase: T,
+}
+
+impl<T: RealField> NozzleEnd<T>
+{
+  /// artanh of Y, real part: minus the logarithm of the amplitude with which a
+  /// wave returns, over two. Equal to the real part of a small admittance.
+  pub fn attenuation(&self) -> T
+  {
+    let one = ComplexNumber::one();
+    ((one + self.admittance).modulus() / (one - self.admittance).modulus())
+      .natural_logarithm() / T::from_f64(2.0)
+  }
+}
+
+/// The wall at one place of the converging part.
+struct Station<T>
+{
+  /// m.
+  radius: T,
+  /// d radius / d distance from the throat.
+  slope: T,
 }
 
 impl<T: RealField> ConvergentNozzle<T>
 {
-  /// Mach number at the entrance, isentropic exponent, and length from the
-  /// entrance to the throat in m.
+  /// Isentropic exponent; radii of chamber and throat, m; half-angle of the
+  /// cone, rad, in (0, pi/2); radius of the wall curvature at the throat, m. Arc
+  /// and cone must fit between the two radii.
   pub fn new(
-    entrance_mach: T,
     gamma: T,
-    length: T) -> Result<Self, CombustionStabilityError>
+    entrance_radius: T,
+    throat_radius: T,
+    half_angle: T,
+    throat_curvature_radius: T) -> Result<Self, CombustionStabilityError>
   {
-    subsonic_mach(entrance_mach)?;
+    use CombustionStabilityError::*;
     heat_capacity_ratio(gamma)?;
-    positive(length, CombustionStabilityError::NonPositiveLength)?;
-    Ok(Self { entrance_mach, heat_capacity_ratio: gamma, length })
+    positive(entrance_radius, NonPositiveLength)?;
+    positive(throat_radius, NonPositiveLength)?;
+    positive(throat_curvature_radius, NonPositiveLength)?;
+    if !(half_angle > T::zero()
+      && half_angle < T::pi() / T::from_f64(2.0))
+    {
+      return Err(ConeAngleOutOfRange);
+    }
+    let end_of_arc = throat_radius
+      + throat_curvature_radius * (T::one() - half_angle.cosine());
+    if !(end_of_arc <= entrance_radius)
+    {
+      return Err(ContourDoesNotFit);
+    }
+    let ratio = entrance_radius / throat_radius;
+    let entrance_mach = subsonic_mach_at_area_ratio(ratio * ratio, gamma);
+    super::subsonic_mach(entrance_mach)?;
+    Ok(Self
+    {
+      heat_capacity_ratio: gamma,
+      entrance_radius,
+      throat_radius,
+      half_angle,
+      throat_curvature_radius,
+      entrance_mach,
+    })
   }
 
+  /// The nozzle of a chamber whose throat is rounded with this radius, m. The
+  /// rounding moves the throat downstream by the radius times the tangent of
+  /// half the cone angle.
+  pub fn of_chamber(
+    geometry: &ChamberGeometry<T>,
+    gamma: T,
+    throat_curvature_radius: T) -> Result<Self, CombustionStabilityError>
+  {
+    Self::new(
+      gamma,
+      geometry.chamber_radius(),
+      geometry.throat_radius(),
+      geometry.convergent_half_angle(),
+      throat_curvature_radius,
+    )
+  }
+
+  /// Of the mean flow.
   pub fn entrance_mach(&self) -> T { self.entrance_mach }
   pub fn heat_capacity_ratio(&self) -> T { self.heat_capacity_ratio }
   /// m.
-  pub fn length(&self) -> T { self.length }
+  pub fn entrance_radius(&self) -> T { self.entrance_radius }
 
-  /// Velocity at the throat over the speed of sound at the entrance.
-  fn throat_velocity(&self) -> T
+  /// Of the arc along the axis, m.
+  fn arc_length(&self) -> T
   {
-    let one = T::one();
-    let gamma = self.heat_capacity_ratio;
-    ((T::from_f64(2.0)
-      + (gamma - one) * self.entrance_mach * self.entrance_mach)
-      / (gamma + one)).square_root()
+    self.throat_curvature_radius * self.half_angle.sine()
   }
 
-  /// Y at the entrance for plane waves e^{i omega t}. The angular frequency in
+  /// Where arc and cone meet, m.
+  fn arc_end_radius(&self) -> T
+  {
+    self.throat_radius
+      + self.throat_curvature_radius * (T::one() - self.half_angle.cosine())
+  }
+
+  /// From the entrance to the throat, m.
+  pub fn length(&self) -> T
+  {
+    self.arc_length()
+      + (self.entrance_radius - self.arc_end_radius())
+        / self.half_angle.tangent()
+  }
+
+  /// The wall at a distance from the throat, m.
+  fn station(&self, distance: T, on_arc: bool) -> Station<T>
+  {
+    if on_arc
+    {
+      let curvature = self.throat_curvature_radius;
+      let root = ((curvature - distance) * (curvature + distance))
+        .square_root();
+      // R_c - root without cancellation.
+      Station
+      {
+        radius: self.throat_radius
+          + distance * distance / (curvature + root),
+        slope: distance / root,
+      }
+    }
+    else
+    {
+      let slope = self.half_angle.tangent();
+      Station
+      {
+        radius: self.arc_end_radius()
+          + (distance - self.arc_length()) * slope,
+        slope,
+      }
+    }
+  }
+
+  /// The end condition for plane waves e^{i omega t}. The angular frequency in
   /// rad/s may be zero; the speed of sound, m/s, is that at the entrance.
-  pub fn admittance(
+  pub fn end_condition(
     &self,
     angular_frequency: T,
     speed_of_sound: T)
-    -> Result<ComplexNumber<T>, CombustionStabilityError>
+    -> Result<NozzleEnd<T>, CombustionStabilityError>
   {
     positive(
       speed_of_sound, CombustionStabilityError::NonPositiveSpeedOfSound)?;
-    let frequency = angular_frequency * self.length / speed_of_sound;
-    let phase = frequency / self.entrance_mach;
-    if !(phase >= T::zero() && phase <= T::from_f64(MAXIMUM_PHASE))
-    {
-      return Err(CombustionStabilityError::AngularFrequencyOutOfRange);
-    }
+    let zero = T::zero();
     let one = T::one();
     let two = T::from_f64(2.0);
     let gamma = self.heat_capacity_ratio;
-    let throat_velocity = self.throat_velocity();
-    let slope = throat_velocity - self.entrance_mach;
-    let complex = ComplexNumber::new;
-
-    let at_throat = complex((gamma - one) * slope, frequency)
-      / complex(two * slope, frequency);
-    let slope_at_throat = complex(T::zero(), -frequency / throat_velocity)
-      / (ComplexNumber::one()
-        + (ComplexNumber::one() + at_throat)
-          * complex(two * slope, frequency).scaled(
-            one / ((gamma + one) * slope)));
-    let start = T::from_f64(STARTING_DISTANCE);
-    let ratio = at_throat - slope_at_throat.scaled(start);
-
-    let rate = |logarithm: T, state: &[T; 2]| -> [T; 2]
+    let half_excess = (gamma - one) / two;
+    let length = self.length();
+    let arc_length = self.arc_length();
+    // omega / a, 1/m. Velocities are in units of a.
+    let wavenumber = angular_frequency / speed_of_sound;
+    let entrance_mach = self.entrance_mach;
+    let total = one + half_excess * entrance_mach * entrance_mach;
+    // At the throat: dM/dx = sqrt((gamma + 1)/(2 R_t R_c)), and dU/dx.
+    let mach_slope = ((gamma + one)
+      / (two * self.throat_radius * self.throat_curvature_radius))
+      .square_root();
+    let throat_gradient = (total / (one + half_excess)).square_root()
+      * two / (gamma + one) * mach_slope;
+    let phase = wavenumber
+      * (length / entrance_mach).maximum(one / throat_gradient);
+    if !(phase >= zero && phase <= T::from_f64(MAXIMUM_PHASE))
     {
-      let from_throat = start * logarithm.exponential();
-      let ratio = complex(state[0], state[1]);
-      let velocity = throat_velocity - slope * from_throat;
-      let bracket =
-        complex(T::zero(), frequency) * (ratio - ComplexNumber::one())
-        + (ratio.scaled(two) - ComplexNumber::from_real(gamma - one))
-          .scaled(slope);
-      let gap = (gamma + one) / two
-        * slope * from_throat * (throat_velocity + velocity);
-      let pressure_slope = bracket.scaled(-velocity / gap);
-      let toward_throat = complex(T::zero(), -frequency / velocity)
-        - (ComplexNumber::one() + ratio) * pressure_slope;
-      let upstream = toward_throat.scaled(-from_throat);
-      [upstream.real, upstream.imaginary]
-    };
-    let steps = (T::from_f64(STEPS_PER_RADIAN) * phase.maximum(one))
-      .to_f64()
-      .ceil();
-    let end = -start.natural_logarithm();
-    let step = end / T::from_f64(steps);
-    let mut state = [ratio.real, ratio.imaginary];
-    for i in 0..steps as usize
-    {
-      let logarithm = T::from_f64(i as f64) * step;
-      state = runge_kutta_4_step(&rate, logarithm, &state, step);
+      return Err(CombustionStabilityError::AngularFrequencyOutOfRange);
     }
-    Ok(complex(state[0], state[1]).scaled(self.entrance_mach))
+
+    let start = T::from_f64(STARTING_DISTANCE);
+    let at_throat = ComplexNumber::new(
+      (gamma - one) * throat_gradient, wavenumber)
+      / ComplexNumber::new(two * throat_gradient, wavenumber);
+    // The state: nu/P with nu = u'/u, and 1 - M, which keeps its digits near the
+    // throat.
+    let mut state =
+      [at_throat.real, at_throat.imaginary, mach_slope * start * arc_length];
+    // The sign of Im log((1 + Y)/(1 - Y)) without the division.
+    let turning = |state: &[T; 3]|
+    {
+      let admittance =
+        ComplexNumber::new(state[0], state[1]).scaled(one - state[2]);
+      (one + admittance.real) * (one - admittance.real)
+        - admittance.imaginary * admittance.imaginary
+    };
+    let direction = |state: &[T; 3]| ComplexNumber::new(
+      turning(state), two * state[1] * (one - state[2]));
+    let mut before = direction(&state);
+    let mut doubled_phase = before.argument();
+
+    // The independent variable is the logarithm of the distance from the throat
+    // over the length of the arc.
+    let start_logarithm = start.natural_logarithm();
+    let steps = T::from_f64(STEPS_PER_RADIAN) * phase.maximum(one);
+    let entrance = (length / arc_length).natural_logarithm();
+    for (from, to, on_arc) in
+      [(start_logarithm, zero, true), (zero, entrance, false)]
+    {
+      let count = (steps * (to - from) / (zero - start_logarithm))
+        .to_f64().ceil().max(1.0);
+      let step = (to - from) / T::from_f64(count);
+      let rate = |logarithm: T, state: &[T; 3]| -> [T; 3]
+      {
+        let distance = arc_length * logarithm.exponential();
+        let wall = self.station(distance, on_arc);
+        let ratio = ComplexNumber::new(state[0], state[1]);
+        let mach = one - state[2];
+        let temperature = one + half_excess * mach * mach;
+        let sound_squared = total / temperature;
+        let sound = sound_squared.square_root();
+        let velocity = mach * sound;
+        // 1 - M^2.
+        let gap = state[2] * (two - state[2]);
+        let mach_loss =
+          mach * temperature / gap * two * wall.slope / wall.radius;
+        let gradient = sound / temperature * mach_loss;
+        let bracket = ComplexNumber::new(zero, wavenumber)
+          * (ratio - ComplexNumber::one())
+          + (ratio.scaled(two) - ComplexNumber::from_real(gamma - one))
+            .scaled(gradient);
+        let pressure_slope =
+          bracket.scaled(zero - velocity / (sound_squared * gap));
+        let upstream = (ComplexNumber::new(zero, wavenumber / velocity)
+          + (ComplexNumber::one() + ratio) * pressure_slope)
+          .scaled(distance);
+        [upstream.real, upstream.imaginary, distance * mach_loss]
+      };
+      for i in 0..count as usize
+      {
+        let logarithm = from + T::from_f64(i as f64) * step;
+        state = runge_kutta_4_step(&rate, logarithm, &state, step);
+        let after = direction(&state);
+        doubled_phase =
+          doubled_phase + (after * before.conjugate()).argument();
+        before = after;
+      }
+    }
+    let end = NozzleEnd
+    {
+      admittance:
+        ComplexNumber::new(state[0], state[1]).scaled(one - state[2]),
+      reflection_phase: doubled_phase / two,
+    };
+    if end.admittance.is_finite() && end.reflection_phase.is_finite()
+    {
+      Ok(end)
+    }
+    else
+    {
+      Err(CombustionStabilityError::NonFiniteAdmittance)
+    }
   }
 
   /// The longitudinal mode with `half_waves` >= 1 of a chamber with a cylinder
   /// of this length, m, and this nozzle: its frequency, the length of the closed
-  /// cylinder that sounds the same, and the resistive part of the admittance
-  /// there (note, §3.3).
+  /// cylinder that sounds the same, and the damping by the nozzle (note, §3.4).
+  /// An error if so little of the wave returns that there is no such mode.
   pub fn longitudinal_end(
     &self,
     cylinder_length: T,
@@ -162,37 +347,32 @@ impl<T: RealField> ConvergentNozzle<T>
     {
       return Err(CombustionStabilityError::NotALongitudinalMode);
     }
-    let half = T::from_f64(0.5);
-    let unit = T::pi() * speed_of_sound / cylinder_length;
-    let harmonic = T::from_f64(half_waves as f64);
-    let highest = (harmonic + half) * unit;
-    self.admittance(highest, speed_of_sound)?;
-    // The admittance exists on the whole bracket, since it does at its top.
+    let turns = T::from_f64(half_waves as f64) * T::pi();
+    let highest = turns * speed_of_sound / cylinder_length;
+    // The end condition exists on the whole bracket if it does at its top.
+    self.end_condition(highest, speed_of_sound)?;
     let phase_error = |angular_frequency: T|
     {
-      match self.admittance(angular_frequency, speed_of_sound)
+      match self.end_condition(angular_frequency, speed_of_sound)
       {
-        Ok(admittance) =>
-          angular_frequency * cylinder_length / speed_of_sound
-            + admittance.imaginary.arctangent()
-            - harmonic * T::pi(),
+        Ok(end) => angular_frequency * cylinder_length / speed_of_sound
+          + end.reflection_phase - turns,
         Err(_) => T::from_f64(f64::NAN),
       }
     };
     let angular_frequency = brent_root(
-      phase_error,
-      (harmonic - half) * unit,
-      highest,
-      T::zero(),
-      MAXIMUM_ROOT_ITERATIONS,
-    ).map_err(|_| CombustionStabilityError::AngularFrequencyOutOfRange)?;
-    let admittance = self.admittance(angular_frequency, speed_of_sound)?;
+      phase_error, T::zero(), highest, T::zero(), MAXIMUM_ROOT_ITERATIONS)
+      .map_err(|_| CombustionStabilityError::AngularFrequencyOutOfRange)?;
+    let end = self.end_condition(angular_frequency, speed_of_sound)?;
+    if !(end.attenuation() <= T::from_f64(MAXIMUM_ATTENUATION))
+    {
+      return Err(CombustionStabilityError::NoStandingWave);
+    }
     Ok(LongitudinalEnd
     {
       angular_frequency,
-      acoustic_length:
-        harmonic * T::pi() * speed_of_sound / angular_frequency,
-      resistive_admittance: admittance.real,
+      acoustic_length: turns * speed_of_sound / angular_frequency,
+      attenuation: end.attenuation(),
     })
   }
 }
@@ -205,8 +385,9 @@ pub struct LongitudinalEnd<T: RealField>
   pub angular_frequency: T,
   /// Length of the closed cylinder with the same frequency, m.
   pub acoustic_length: T,
-  /// Real part of the specific admittance at that frequency.
-  pub resistive_admittance: T,
+  /// [`NozzleEnd::attenuation`] at that frequency: it takes the place of the
+  /// real part of the admittance in the damping rate.
+  pub attenuation: T,
 }
 
 #[cfg(test)]
@@ -214,145 +395,200 @@ mod tests
 {
   use super::*;
   use core::f64::consts::PI;
-  use cosmos_numerical::quadrature::gauss_legendre::integrate;
-  use crate::solid_rocket_motor::compressible_flow::area_ratio_at_mach;
 
-  /// Nozzle volume over entrance area and length, by quadrature of the area.
-  fn relative_volume(mach: f64, gamma: f64) -> f64
+  type Complex = ComplexNumber<f64>;
+
+  /// Contraction 4 to 1, 30 degrees, throat rounded with its own radius.
+  fn nozzle() -> ConvergentNozzle<f64>
   {
-    let nozzle = ConvergentNozzle::new(mach, gamma, 1.0).unwrap();
-    let throat = nozzle.throat_velocity();
-    let at = |xi: f64|
-    {
-      let velocity = mach + (throat - mach) * xi;
-      let speed_of_sound_squared =
-        1.0 + (gamma - 1.0) / 2.0 * (mach * mach - velocity * velocity);
-      area_ratio_at_mach(velocity / speed_of_sound_squared.sqrt(), gamma)
-    };
-    integrate(at, 0.0, 1.0, 20).unwrap() / at(0.0)
+    ConvergentNozzle::new(1.2, 0.2, 0.1, PI / 6.0, 0.1).unwrap()
+  }
+
+  #[test]
+  fn arc_and_cone_join_smoothly_and_span_the_radii()
+  {
+    let nozzle = nozzle();
+    let junction = nozzle.arc_length();
+    let (arc, cone) =
+      (nozzle.station(junction, true), nozzle.station(junction, false));
+    assert!((arc.radius - cone.radius).abs() < 1.0e-16);
+    assert!((arc.slope - cone.slope).abs() < 1.0e-15);
+    assert_eq!(nozzle.station(0.0, true).radius, 0.1);
+    let entrance = nozzle.station(nozzle.length(), false).radius;
+    assert!((entrance - 0.2).abs() < 1.0e-16);
+    // The chamber geometry has a sharp throat; rounding adds R tan(angle/2).
+    let geometry =
+      ChamberGeometry::new(PI * 0.01, 4.0, PI / 6.0, 0.4).unwrap();
+    let same = ConvergentNozzle::of_chamber(&geometry, 1.2, 0.1).unwrap();
+    assert!((same.length() / nozzle.length() - 1.0).abs() < 1.0e-14);
+    let added = same.length() - geometry.convergent_length();
+    assert!((added - 0.1 * (PI / 12.0).tan()).abs() < 1.0e-15);
+    let mach = subsonic_mach_at_area_ratio(4.0, 1.2);
+    assert!((nozzle.entrance_mach() - mach).abs() < 1.0e-14);
   }
 
   #[test]
   fn a_long_wave_sees_a_compact_nozzle()
   {
-    for (mach, gamma) in [(0.05_f64, 1.14), (0.25, 1.2), (0.6, 1.4)]
+    for (gamma, entrance) in [(1.14, 0.3), (1.2, 0.2), (1.4, 0.13)]
     {
-      let nozzle = ConvergentNozzle::new(mach, gamma, 0.2).unwrap();
-      let steady = nozzle.admittance(0.0, 1200.0).unwrap();
-      let compact = compact_nozzle_admittance(mach, gamma);
-      assert!((steady.real / compact - 1.0).abs() < 1.0e-12);
-      assert_eq!(steady.imaginary, 0.0);
+      let nozzle =
+        ConvergentNozzle::new(gamma, entrance, 0.1, PI / 6.0, 0.05).unwrap();
+      let steady = nozzle.end_condition(0.0, 1200.0).unwrap();
+      let compact = compact_nozzle_admittance(nozzle.entrance_mach(), gamma);
+      let error = steady.admittance.real / compact - 1.0;
+      assert!(error.abs() < 1.0e-7, "{gamma} {error}");
+      assert_eq!(steady.admittance.imaginary, 0.0);
+      assert_eq!(steady.reflection_phase, 0.0);
       // The real part rises with the square of a small frequency.
-      let excess = |omega: f64|
-        nozzle.admittance(omega, 1200.0).unwrap().real - compact;
-      let ratio = excess(80.0) / excess(40.0);
-      assert!((ratio - 4.0).abs() < 0.05, "{mach} {ratio}");
+      let excess = |omega: f64| nozzle.end_condition(omega, 1200.0).unwrap()
+        .admittance.real - steady.admittance.real;
+      let ratio = excess(200.0) / excess(100.0);
+      assert!((ratio - 4.0).abs() < 0.05, "{gamma} {ratio}");
     }
   }
 
   #[test]
-  fn at_low_frequency_the_nozzle_is_nearly_a_spring_with_its_volume()
+  fn at_low_frequency_the_nozzle_stores_gas_like_a_spring()
   {
-    // The volume is 4 to 11 percent too large, because the gas near the throat
-    // follows with a delay (note, §3.2).
-    for mach in [0.35, 0.25, 0.1, 0.05, 0.02]
+    // Im Y = omega V/(a S), nearly; V from the wall by the trapezoidal rule.
+    let volume = |nozzle: &ConvergentNozzle<f64>|
     {
-      let nozzle = ConvergentNozzle::new(mach, 1.2, 1.0).unwrap();
-      let omega = 1.0e-3;
-      let imaginary = nozzle.admittance(omega, 1.0).unwrap().imaginary;
-      let ratio = imaginary / (omega * relative_volume(mach, 1.2));
-      assert!((0.88..0.97).contains(&ratio), "{mach} {ratio}");
+      let points = 20_000;
+      let step = nozzle.length() / points as f64;
+      (0..points).map(|i|
+      {
+        let distance = (i as f64 + 0.5) * step;
+        let on_arc = distance < nozzle.arc_length();
+        nozzle.station(distance, on_arc).radius.powi(2) * step
+      }).sum::<f64>() / nozzle.entrance_radius().powi(2)
+    };
+    for (entrance, tolerance) in [(0.2, 0.06), (0.3, 0.03), (0.5, 0.01)]
+    {
+      let nozzle =
+        ConvergentNozzle::new(1.2, entrance, 0.1, PI / 4.0, 0.1).unwrap();
+      let omega = 1.0e-2;
+      let end = nozzle.end_condition(omega, 1.0).unwrap();
+      let ratio = end.admittance.imaginary / (omega * volume(&nozzle));
+      assert!((ratio - 1.0).abs() < tolerance, "{entrance} {ratio}");
+      assert!((end.reflection_phase / end.admittance.imaginary - 1.0).abs()
+        < 1.0e-3);
     }
   }
 
   #[test]
   fn a_short_wave_leaves_without_an_echo()
   {
-    let nozzle = ConvergentNozzle::new(0.3, 1.2, 1.0).unwrap();
-    let echo = |omega: f64| (nozzle.admittance(omega, 1.0).unwrap()
-      - ComplexNumber::one()).modulus();
-    for omega in [20.0, 40.0, 80.0]
+    let nozzle = nozzle();
+    let echo = |omega: f64|
+      (nozzle.end_condition(omega, 1.0).unwrap().admittance - Complex::one())
+        .modulus();
+    assert!(echo(50.0) < 0.1 && echo(100.0) < 0.05 && echo(400.0) < 0.012);
+  }
+
+  #[test]
+  fn a_wave_that_returns_has_seen_the_volume_of_the_nozzle()
+  {
+    // V/(pi R^2) = 0.108050859 m, from the contour with SciPy 1.18.1. The
+    // reflected wave turns through a half turn on the way.
+    let nozzle = nozzle();
+    let mut previous = 0.0;
+    for i in 1..53
     {
-      // It falls as the wavelength.
-      let ratio = echo(omega) / echo(2.0 * omega);
-      assert!((ratio - 2.0).abs() < 0.05, "{omega} {ratio}");
+      let omega = 0.25 * i as f64;
+      let end = nozzle.end_condition(omega, 1.0).unwrap();
+      let ratio = end.reflection_phase / (omega * 0.108050859);
+      assert!((0.94..1.04).contains(&ratio), "{omega} {ratio}");
+      assert!(end.attenuation() > previous);
+      previous = end.attenuation();
     }
-    assert!(echo(160.0) < 0.012, "{}", echo(160.0));
+    assert!(previous < 1.0);
+    assert!(nozzle.end_condition(12.0, 1.0).unwrap().admittance.real > 1.0);
   }
 
   #[test]
   fn values_agree_with_an_independent_integration()
   {
-    // SciPy 1.18.1, solve_ivp DOP853 at rtol 1e-10 on the same equations in
-    // stagnation units, gamma = 1.2, length 0.5; frequencies are omega l / a0
-    // with a0 the stagnation speed of sound.
+    // SciPy 1.18.1, solve_ivp DOP853 at rtol 1e-10, on the two linear equations
+    // for velocity and pressure, with the Mach number from the local area by
+    // brentq. Gamma, entrance radius, angle in degrees, curvature radius over a
+    // throat of radius 1, omega R_t / a.
     let table = [
-      (0.15, 1.5, 0.23155, 0.36912),
-      (0.25, 0.25, 0.04178, 0.12088),
-      (0.25, 0.5, 0.08792, 0.22817),
-      (0.25, 1.0, 0.22771, 0.37572),
-      (0.25, 2.0, 0.49614, 0.45978),
-      (0.35, 1.0, 0.33090, 0.43179),
-      (0.35, 3.0, 0.78459, 0.38606),
-    ];
-    for (mach, frequency, real, imaginary) in table
+      (1.2, 2.0, 30.0, 1.0, 0.5, 0.12355890840, 0.57935847092),
+      (1.2, 2.0, 30.0, 1.0, 1.5, 1.11997908535, -0.01721388525),
+      (1.1355, 1.5811388, 30.0, 1.5, 0.3, 0.04941174258, 0.24486600691),
+      (1.1355, 1.5811388, 30.0, 1.5, 0.7, 0.21885331824, 0.55793031712),
+      (1.25, 5.4, 45.0, 2.0, 0.3, 0.03712006921, 0.66858502170),
+      (1.4, 1.2, 20.0, 0.5, 0.8, 0.22331071882, 0.44797553174)];
+    for (gamma, entrance, degrees, curvature, omega, real, imaginary) in table
     {
-      let nozzle = ConvergentNozzle::new(mach, 1.2, 0.5).unwrap();
-      let entrance = 1.0 / (1.0_f64 + 0.1 * mach * mach).sqrt();
-      let found = nozzle.admittance(frequency / 0.5, entrance).unwrap();
-      assert!((found.real - real).abs() < 1.0e-5, "{mach} {frequency}");
-      assert!((found.imaginary - imaginary).abs() < 1.0e-5);
+      let angle: f64 = degrees * PI / 180.0;
+      let nozzle =
+        ConvergentNozzle::new(gamma, entrance, 1.0, angle, curvature).unwrap();
+      let found = nozzle.end_condition(omega, 1.0).unwrap();
+      let error =
+        (found.admittance - Complex::new(real, imaginary)).modulus();
+      assert!(error < 3.0e-9, "{gamma} {omega} {error}");
+      // The logarithm of the reflection, wherever it does not pass a half turn.
+      let ratio = (Complex::one() + found.admittance)
+        / (Complex::one() - found.admittance);
+      let phase = ratio.argument() / 2.0;
+      let turns = (found.reflection_phase - phase) / PI;
+      assert!((turns - turns.round()).abs() < 1.0e-12);
+      assert!((found.attenuation() - ratio.modulus().ln() / 2.0).abs()
+        < 1.0e-14);
+      let narrow = ConvergentNozzle::new(
+        gamma as f32, entrance as f32, 1.0, angle as f32, curvature as f32)
+        .unwrap().end_condition(omega as f32, 1.0).unwrap().admittance;
+      assert!((narrow.real as f64 - real).abs() < 1.0e-4, "{narrow:?}");
+      assert!((narrow.imaginary as f64 - imaginary).abs() < 1.0e-4);
     }
   }
 
   #[test]
   fn only_the_frequency_times_length_over_the_speed_of_sound_matters()
   {
-    let one = ConvergentNozzle::new(0.2, 1.15, 0.1).unwrap();
-    let other = ConvergentNozzle::new(0.2, 1.15, 0.2).unwrap();
-    let a = one.admittance(9000.0, 1250.0).unwrap();
-    let b = other.admittance(9000.0, 2500.0).unwrap();
-    assert!((a - b).modulus() < 1.0e-14);
+    let twice =
+      ConvergentNozzle::new(1.2, 0.4, 0.2, PI / 6.0, 0.2).unwrap();
+    let a = nozzle().end_condition(9000.0, 1250.0).unwrap();
+    let b = twice.end_condition(9000.0, 2500.0).unwrap();
+    assert!((a.admittance - b.admittance).modulus() < 1.0e-13);
   }
 
   #[test]
-  fn the_reactive_end_matches_the_plane_wave_and_its_two_limits()
+  fn the_mode_is_a_standing_wave_that_meets_the_nozzle()
   {
-    let nozzle = ConvergentNozzle::new(0.2, 1.2, 0.2).unwrap();
-    for half_waves in [1_usize, 2, 5]
+    let nozzle = nozzle();
+    let (length, a) = (1.1, 1200.0);
+    for half_waves in [1_usize, 2, 4]
     {
-      let end = nozzle.longitudinal_end(1.0, 1200.0, half_waves).unwrap();
+      let end = nozzle.longitudinal_end(length, a, half_waves).unwrap();
+      let wavenumber = end.angular_frequency / a;
+      // The wave cosh((attenuation + i phase) x/L), whose admittance at the end
+      // is u'/(a P) = -tanh of the same, taken into the nozzle.
+      let at_end =
+        Complex::new(end.attenuation, 0.0 - wavenumber * length);
+      let tangent = (at_end.exponential() - (-at_end).exponential())
+        / (at_end.exponential() + (-at_end).exponential());
       let admittance =
-        nozzle.admittance(end.angular_frequency, 1200.0).unwrap();
-      // The wave cos kx has u'/(a P) = -i tan kL at the end of the cylinder.
-      let wavenumber: f64 = end.angular_frequency / 1200.0;
-      assert!((wavenumber.tan() + admittance.imaginary).abs() < 1.0e-11);
-      assert_eq!(end.resistive_admittance, admittance.real);
+        nozzle.end_condition(end.angular_frequency, a).unwrap().admittance;
+      assert!((tangent - admittance).modulus() < 1.0e-9, "{half_waves}");
       let turns = end.acoustic_length * wavenumber / PI;
       assert!((turns - half_waves as f64).abs() < 1.0e-12);
-      assert!(end.acoustic_length > 1.0 && end.acoustic_length < 1.2);
+      assert!(end.acoustic_length > length);
     }
-    // A chamber much longer than the nozzle has nearly the length of equal
-    // volume.
-    let slow = ConvergentNozzle::new(0.02, 1.2, 0.2).unwrap();
-    let end = slow.longitudinal_end(20.0, 1200.0, 1).unwrap();
-    let added = end.acoustic_length - 20.0;
-    let volume = 0.2 * relative_volume(0.02, 1.2);
-    assert!((0.88..0.97).contains(&(added / volume)), "{added} {volume}");
   }
 
   #[test]
-  fn a_longer_nozzle_damps_more()
+  fn sutton_chapter_9_problem_1_with_its_nozzle()
   {
-    let mut previous = 0.0;
-    for length in [0.02, 0.05, 0.1, 0.2]
-    {
-      let nozzle = ConvergentNozzle::new(0.25, 1.2, length).unwrap();
-      let end = nozzle.longitudinal_end(0.5, 1200.0, 1).unwrap();
-      assert!(end.resistive_admittance > previous);
-      previous = end.resistive_admittance;
-    }
-    assert!(previous > 4.0 * compact_nozzle_admittance(0.25, 1.2));
+    // 0.27 m by 0.5 m, throat of 0.05 m in diameter rounded with 0.05 m, 45
+    // degrees. SciPy 1.18.1: omega/a = 5.7529 1/m, acoustic length 0.5461 m.
+    let nozzle =
+      ConvergentNozzle::new(1.2, 0.135, 0.025, PI / 4.0, 0.05).unwrap();
+    let end = nozzle.longitudinal_end(0.5, 1181.8755, 1).unwrap();
+    assert!((end.angular_frequency / 1181.8755 / 5.7529 - 1.0).abs() < 2e-5);
+    assert!((end.acoustic_length - 0.5461).abs() < 5.0e-5);
   }
 
   #[test]
@@ -360,21 +596,31 @@ mod tests
   {
     use CombustionStabilityError::*;
     let new = ConvergentNozzle::<f64>::new;
-    for mach in [0.0, 1.0, -0.2, f64::NAN]
+    assert_eq!(
+      new(1.0, 0.2, 0.1, 0.5, 0.1), Err(HeatCapacityRatioNotAboveOne));
+    for bad in [0.0, -0.1, f64::NAN]
     {
-      assert_eq!(new(mach, 1.2, 0.1), Err(MachNumberOutOfRange));
+      assert_eq!(new(1.2, bad, 0.1, 0.5, 0.1), Err(NonPositiveLength));
+      assert_eq!(new(1.2, 0.2, bad, 0.5, 0.1), Err(NonPositiveLength));
+      assert_eq!(new(1.2, 0.2, 0.1, 0.5, bad), Err(NonPositiveLength));
+      assert_eq!(new(1.2, 0.2, 0.1, bad, 0.1), Err(ConeAngleOutOfRange));
     }
-    assert_eq!(new(0.2, 1.0, 0.1), Err(HeatCapacityRatioNotAboveOne));
-    assert_eq!(new(0.2, 1.2, 0.0), Err(NonPositiveLength));
-    let nozzle = new(0.2, 1.2, 0.1).unwrap();
+    // Degrees instead of radians, and a chamber as narrow as the throat.
+    assert_eq!(new(1.2, 0.2, 0.1, 30.0, 0.1), Err(ConeAngleOutOfRange));
+    assert_eq!(new(1.2, 0.1, 0.1, 0.5, 0.1), Err(ContourDoesNotFit));
+    assert_eq!(new(1.2, 0.2, 0.1, 1.5, 0.2), Err(ContourDoesNotFit));
+    let nozzle = nozzle();
     for omega in [-1.0, f64::NAN, 1.0e9]
     {
-      let result = nozzle.admittance(omega, 1200.0);
+      let result = nozzle.end_condition(omega, 1200.0);
       assert_eq!(result, Err(AngularFrequencyOutOfRange));
     }
-    assert_eq!(nozzle.admittance(1.0, 0.0), Err(NonPositiveSpeedOfSound));
+    assert_eq!(
+      nozzle.end_condition(1.0, 0.0), Err(NonPositiveSpeedOfSound));
     assert_eq!(
       nozzle.longitudinal_end(1.0, 1200.0, 0), Err(NotALongitudinalMode));
+    assert_eq!(
+      nozzle.longitudinal_end(1.1, 1200.0, 6), Err(NoStandingWave));
     assert_eq!(
       nozzle.longitudinal_end(0.0, 1200.0, 1), Err(NonPositiveLength));
   }

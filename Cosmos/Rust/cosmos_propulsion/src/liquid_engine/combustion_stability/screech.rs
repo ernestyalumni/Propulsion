@@ -2,11 +2,11 @@
 //! §4 and §5), with or without absorbers (§6.2).
 //!
 //! Burning answers the pressure with W'/W = n [p'(t) - p'(t - tau)]/p, NASA
-//! SP-194 Eqs. 4.2.1-1 to 4.2.1-4. Losses to first order in the Mach number: the
-//! acceleration of new gas, the sound that leaves with the flow, and the nozzle.
-//! A mode that is stable here is not proven stable: burning that answers the
-//! velocity along the drops drives transverse modes too, and is not in the model.
-//! C++ twin: `CombustionStability/Screech.h`.
+//! SP-194 Eqs. 4.2.1-1 to 4.2.1-4. Losses to first order in the Mach number:
+//! the acceleration of new gas, the sound that leaves with the flow, and the
+//! nozzle. A mode that is stable here is not proven stable: burning that
+//! answers the velocity along the drops drives transverse modes too, and is not
+//! in the model. C++ twin: `CombustionStability/Screech.h`.
 
 use cosmos_numerical::field::RealField;
 
@@ -77,9 +77,9 @@ pub struct ModalStability<T: RealField>
 impl<T: RealField> ModalStability<T>
 {
   /// The specific admittance of the nozzle, rho a u'/p' at its entrance, damps
-  /// with its real part and shifts the frequency with its imaginary part.
-  /// For a transverse or mixed mode use zero unless a better value is known; for
-  /// a longitudinal one prefer [`longitudinal`](Self::longitudinal).
+  /// with its real part and shifts the frequency with its imaginary part. For a
+  /// transverse or mixed mode use zero unless a better value is known; for a
+  /// longitudinal one prefer [`longitudinal`](Self::longitudinal).
   pub fn new(
     mode: &CavityMode<T>,
     flow: &ChamberFlow<T>,
@@ -127,11 +127,10 @@ impl<T: RealField> ModalStability<T>
     Ok(Self { mode: *mode, angular_frequency, driving_rate, damping_rate })
   }
 
-  /// A longitudinal mode with `half_waves` >= 1 of a chamber of this radius and
-  /// cylinder length, m, closed by this nozzle: its acoustic length and damping
-  /// come from the nozzle's own admittance (note, §3.3).
+  /// A longitudinal mode with `half_waves` >= 1 of a chamber whose cylinder has
+  /// this length, m, and ends in this nozzle: its acoustic length and damping
+  /// come from the nozzle's own admittance (note, §3.4).
   pub fn longitudinal(
-    radius: T,
     cylinder_length: T,
     speed_of_sound: T,
     burning_length: T,
@@ -140,9 +139,13 @@ impl<T: RealField> ModalStability<T>
   {
     let end =
       nozzle.longitudinal_end(cylinder_length, speed_of_sound, half_waves)?;
-    let mode =
-      CylindricalCavity::new(radius, end.acoustic_length, speed_of_sound)?
-        .mode(AcousticMode::new(half_waves, 0, 0))?;
+    if burning_length > cylinder_length
+    {
+      return Err(CombustionStabilityError::BurningZoneLongerThanChamber);
+    }
+    let mode = CylindricalCavity::new(
+      nozzle.entrance_radius(), end.acoustic_length, speed_of_sound)?
+      .mode(AcousticMode::new(half_waves, 0, 0))?;
     let flow = ChamberFlow
     {
       mach: nozzle.entrance_mach(),
@@ -150,7 +153,7 @@ impl<T: RealField> ModalStability<T>
       burning_length,
     };
     Self::new(
-      &mode, &flow, ComplexNumber::from_real(end.resistive_admittance))
+      &mode, &flow, ComplexNumber::from_real(end.attenuation))
   }
 
   /// The mode, with the acoustic length of the cavity in use.
@@ -201,8 +204,8 @@ impl<T: RealField> ModalStability<T>
     })
   }
 
-  /// G n (1 - e^{-i omega_0 tau}) - D: growth rate, 1/s, and shift of the angular
-  /// frequency, rad/s, to first order.
+  /// G n (1 - e^{-i omega_0 tau}) - D: growth rate, 1/s, and shift of the
+  /// angular frequency, rad/s, to first order.
   pub fn first_order_change(
     &self,
     response: &CombustionResponse<T>)
@@ -356,8 +359,8 @@ mod tests
   fn damping_agrees_with_the_linearized_equations_of_the_flow()
   {
     // Eigenvalues of the discretized equations of the note, §4.1, without a
-    // combustion response, over the Mach number, at M = 0.01, gamma = 1.2,
-    // a = 1, radius 1: NumPy 2.5.5 and SciPy 1.18.1, 60 Chebyshev points a zone.
+    // combustion response, over the Mach number, at M = 0.01, gamma = 1.2, a =
+    // 1, radius 1: NumPy 2.5.5 and SciPy 1.18.1, 60 Chebyshev points a zone.
     let table = [
       // q, m, length, burning length, growth rate / M
       (1, 0, 1.0, 0.3, -1.39810),
@@ -598,6 +601,41 @@ mod tests
   }
 
   #[test]
+  fn roots_with_an_absorber_agree_with_a_discretized_delay_equation()
+  {
+    // As for chug: 60 Chebyshev points of the history, NumPy 2.5.5, for a mode
+    // with omega_0 = 1, D = 0.09, G = 0.098. Attached cavities follow as
+    // bandwidth, resonance and coupling.
+    let mode = ModalStability
+      { angular_frequency: 1.0, damping_rate: 0.09, driving_rate: 0.098,
+        ..tangential() };
+    // Unit area ratio, density and speed of sound give any coupling wanted.
+    let attach = |bandwidth: f64, resonance: f64, coupling: f64|
+    {
+      let cavity = CylindricalCavity::new((1.0 / PI).sqrt(), 1.0, 1.0).unwrap()
+        .mode(AcousticMode::FIRST_RADIAL).unwrap();
+      let gas = AbsorberGas { density: 1.0, speed_of_sound: 1.0 };
+      let length = 2.0;
+      let area = coupling * coupling * length;
+      let resonator = HelmholtzResonator::tuned(
+        area, length, resonance, gas, bandwidth * length).unwrap();
+      ModalAbsorber::around_the_face(&resonator, 1, &cavity, 1.0).unwrap()
+    };
+    let table = [
+      (1.375, PI, 0.2, 1.0, 0.12, 0.120819942782, 0.994440392623),
+      (2.5, 0.7 * PI, 0.05, 0.9, 0.05, 0.272799817185, 1.070304157965),
+      (1.0, 5.0, 0.3, 1.1, 0.2, 0.011177390062, 0.888923680286)];
+    for (index, lag, bandwidth, resonance, coupling, real, imaginary) in table
+    {
+      let absorber = attach(bandwidth, resonance, coupling);
+      let root =
+        mode.dominant_root(&response(index, lag), Some(&absorber)).unwrap();
+      let error = (root - Complex::new(real, imaginary)).modulus();
+      assert!(error < 1.0e-11, "{index} {error}");
+    }
+  }
+
+  #[test]
   fn the_polynomial_with_an_absorber_is_the_product_it_stands_for()
   {
     let mode = tangential();
@@ -615,18 +653,32 @@ mod tests
   }
 
   #[test]
-  fn the_nozzle_damps_a_longitudinal_mode_and_lowers_its_frequency()
+  fn longitudinal_modes_agree_with_the_equations_of_chamber_and_nozzle()
   {
-    let nozzle = ConvergentNozzle::new(0.2, 1.2, 0.2).unwrap();
-    let mode =
-      ModalStability::longitudinal(0.3, 1.0, 1.0, 0.2, &nozzle, 1).unwrap();
-    // The discretized equations with the same nozzle, no combustion response:
-    // -0.325 + 2.827 i (NumPy 2.5.5, SciPy 1.18.1); first order: -0.317 + 2.920i.
-    let root = mode.dominant_root(&response(0.0, 0.0), None).unwrap();
-    assert!((mode.damping_rate() / 0.317 - 1.0).abs() < 2.0e-3);
-    assert!((mode.angular_frequency() / 2.920 - 1.0).abs() < 1.0e-3);
-    assert!((-root.real / 0.325 - 1.0).abs() < 0.03);
-    assert!((root.imaginary / 2.827 - 1.0).abs() < 0.035);
+    // Growth rate and angular frequency over a, 1/m, without a combustion
+    // response: eigenvalues of the discretized equations of the chamber, joined
+    // to those of the nozzle at the same complex frequency. NumPy 2.5.5 and
+    // SciPy 1.18.1, 20 Chebyshev points a zone.
+    let cases = [
+      // gamma, R_t, angle, R_c, cylinder, burning, q, growth, frequency,
+      // tolerances
+      (0.135, 0.025, 45.0, 0.05, 0.5, 0.1, 1, -0.0585, 5.7510, 0.01, 0.001),
+      (0.2, 0.1, 30.0, 0.1, 1.5, 0.1, 1, -0.1270, 1.9188, 0.02, 0.025),
+      (0.2, 0.1, 30.0, 0.1, 1.5, 0.1, 3, -0.1910, 5.7463, 0.04, 0.025),
+      (0.2, 0.1, 30.0, 0.1, 0.4, 0.1, 1, -0.6303, 6.0577, 0.05, 0.025)];
+    for (radius, throat, degrees, curvature, cylinder, burning, half_waves,
+      growth, frequency, growth_tolerance, frequency_tolerance) in cases
+    {
+      let angle: f64 = degrees * PI / 180.0;
+      let nozzle =
+        ConvergentNozzle::new(1.2, radius, throat, angle, curvature).unwrap();
+      let mode = ModalStability::longitudinal(
+        cylinder, 1.0, burning, &nozzle, half_waves).unwrap();
+      let damping = -mode.damping_rate() / growth;
+      assert!((damping - 1.0).abs() < growth_tolerance, "{damping}");
+      let ratio = mode.angular_frequency() / frequency;
+      assert!((ratio - 1.0).abs() < frequency_tolerance, "{ratio}");
+    }
   }
 
   #[test]

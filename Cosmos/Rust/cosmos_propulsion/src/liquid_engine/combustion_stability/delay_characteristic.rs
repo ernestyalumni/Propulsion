@@ -2,10 +2,10 @@
 //! F(s) = P_0(s) + sum_j P_j(s) e^{-s tau_j} with deg P_j < deg P_0 (note, §8).
 //!
 //! The number of roots to the right of a vertical line comes from the argument
-//! principle, with a step along the line that cannot lose a turn. Bisection with
-//! that count brackets the root of largest real part, Newton's method refines
-//! it, and a last count proves that nothing lies to its right.
-//! C++ twin: `CombustionStability/DelayCharacteristic.h`.
+//! principle, with a step along the line that cannot lose a turn. Bisection
+//! with that count brackets the root of largest real part, Newton's method
+//! refines it, and a last count proves that nothing lies to its right. C++
+//! twin: `CombustionStability/DelayCharacteristic.h`.
 
 use cosmos_numerical::field::RealField;
 
@@ -101,8 +101,8 @@ fn trimmed<T: RealField>(mut coefficients: Vec<T>) -> Vec<T>
 impl<T: RealField> DelayCharacteristic<T>
 {
   /// The undelayed polynomial in ascending powers of s, and the delayed terms.
-  /// Zeros at the top are dropped. What remains of the undelayed polynomial must
-  /// have at least degree one and exceed every delayed one.
+  /// Zeros at the top are dropped. What remains of the undelayed polynomial
+  /// must have at least degree one and exceed every delayed one.
   pub fn new(
     undelayed: Vec<T>,
     delayed: Vec<DelayTerm<T>>) -> Result<Self, CombustionStabilityError>
@@ -141,7 +141,8 @@ impl<T: RealField> DelayCharacteristic<T>
     self.terms.iter().fold(
       ComplexNumber::zero(),
       |sum, term| sum
-        + polynomial(&term.coefficients, s) * s.scaled(-term.delay).exponential())
+        + polynomial(&term.coefficients, s)
+          * s.scaled(-term.delay).exponential())
   }
 
   /// dF/ds.
@@ -551,6 +552,13 @@ mod tests
         assert_eq!(function.roots_right_of(0.0), Ok(count), "{crossings}");
       }
     }
+    // Hundreds of unstable roots are counted as well; hundreds of thousands
+    // are refused.
+    let turns = ((1000.0 - critical) * omega / (2.0 * PI)).floor() as usize;
+    let many = hutchinson(gain, 1000.0).roots_right_of(0.0);
+    assert_eq!(many, Ok(2 * (1 + turns)));
+    let refused = hutchinson(1.0e6, 1.0).roots_right_of(0.0);
+    assert_eq!(refused, Err(CombustionStabilityError::CountDidNotFinish));
     let neutral = hutchinson(gain, critical).dominant_root().unwrap();
     assert!(neutral.real.abs() < 1.0e-14);
     assert!((neutral.imaginary - omega).abs() < 1.0e-14);
@@ -588,6 +596,28 @@ mod tests
     let root = function.dominant_root().unwrap();
     assert!((root.real - low).abs() < 1.0e-14);
     assert_eq!(root.imaginary, 0.0);
+  }
+
+  #[test]
+  fn dominant_roots_agree_with_lamberts_function()
+  {
+    // s = -1 + W(-k tau e^tau)/tau, the rightmost of the branches -3 to 3:
+    // scipy.special.lambertw, SciPy 1.18.1.
+    let table = [
+      (0.3, 1.0, -1.4597235415989203, 1.20683376264672),
+      (1.5, 0.2, -5.567452418393568, 0.0),
+      (2.5, 3.0, 0.1815157308676092, 0.84099794398208),
+      (20.0, 0.4, 2.7654265034086007, 5.440515622232974),
+      (-0.5, 2.0, -0.22142720050119424, 0.0),
+      (-3.0, 1.0, 0.6176424667760743, 0.0),
+      (4.0, 50.0, 0.027154107731685473, 0.06163321301267212),
+    ];
+    for (gain, delay, real, imaginary) in table
+    {
+      let root = hutchinson(gain, delay).dominant_root().unwrap();
+      let error = (root - Complex::new(real, imaginary)).modulus();
+      assert!(error < 1.0e-12, "{gain} {delay} {root:?}");
+    }
   }
 
   #[test]
@@ -667,7 +697,8 @@ mod tests
     let h = 1.0e-4;
     for omega in [0.0, 0.8, 3.0, 11.0]
     {
-      let at = |shift: f64| function.derivative(Complex::new(0.0, omega + shift));
+      let at = |shift: f64|
+        function.derivative(Complex::new(0.0, omega + shift));
       let second = (at(h) - at(-h)).modulus() / (2.0 * h);
       assert!(second <= function.curvature_bound(omega) * (1.0 + 1.0e-6));
     }

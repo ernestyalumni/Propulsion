@@ -1,0 +1,48 @@
+{
+  "module": "cosmos_propulsion::liquid_engine::combustion_stability",
+  "derivation": "documents/derivations/CombustionStability.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/009-9-liquid-propellant-combustion-and-its-stability.md",
+      "equations": [
+        "9-1"
+      ],
+      "printed_pages": "348-356",
+      "supports": "acoustic_modes: frequency as speed of sound over wavelength, mode names (L, T, R); Table 9-3 (p. 355) as a test of the ratios of the transverse modes; Table 9-2 for the kinds of instability"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/009-9-liquid-propellant-combustion-and-its-stability.md",
+      "equations": [
+        "9-2"
+      ],
+      "printed_pages": "358-360",
+      "supports": "absorber: resonance of a Helmholtz cavity"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/009-9-liquid-propellant-combustion-and-its-stability.md",
+      "printed_pages": "362",
+      "supports": "tests only: problem 1 (chamber modes) and problem 5 (cavity)"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19720026079",
+      "title": "Liquid Propellant Rocket Combustion Instability, NASA SP-194, 1972",
+      "accessed": "2026-12-26",
+      "supports": "screech: sensitive time lag and interaction index, Eqs. 4.2.1-1 to 4.2.1-4, loss terms of Eqs. 4.2.2-23 and 4.2.2-29 as a check; absorber: end correction of section 8.3.2; chug: equation with one lag and its example, section 5.5.1; nozzle_admittance: linear velocity in the nozzle, section 3.6"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19650026240",
+      "title": "Analysis of Chugging in Liquid-Bipropellant Rocket Engines Using Propellants with Different Vaporization Rates, NASA TN D-3080, 1965",
+      "accessed": "2026-12-26",
+      "supports": "chug: one combustion lag per propellant, Eq. 31; a cure by a smaller fuel pressure drop"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/19750020175",
+      "title": "Liquid Rocket Engine Combustion Stabilization Devices, NASA SP-8113, 1974",
+      "accessed": "2026-12-26",
+      "supports": "absorber: impedance of Helmholtz and quarter-wave cavities, appendix A"
+    }
+  ]
+}

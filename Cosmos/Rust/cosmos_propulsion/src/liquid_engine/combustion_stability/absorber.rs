@@ -1,10 +1,10 @@
 //! Acoustic absorbers: Helmholtz cavities and quarter-wave slots, and what they
 //! do to a mode (note, §6).
 //!
-//! Resonance of a Helmholtz cavity: Sutton 9e Eq. 9-2 (pp. 359-360). Impedances:
-//! NASA SP-8113, appendix A. The gas in an absorber is colder than that in the
-//! chamber, and its resistance grows with the amplitude; both are inputs.
-//! C++ twin: `CombustionStability/Absorber.h`.
+//! Resonance of a Helmholtz cavity: Sutton 9e Eq. 9-2 (pp. 359-360).
+//! Impedances: NASA SP-8113, appendix A. The gas in an absorber is colder than
+//! that in the chamber, and its resistance grows with the amplitude; both are
+//! inputs. C++ twin: `CombustionStability/Absorber.h`.
 
 use cosmos_numerical::field::RealField;
 
@@ -33,10 +33,10 @@ impl<T: RealField> AbsorberGas<T>
   }
 }
 
-/// l + 0.85 d (1 - 0.7 sqrt(open area ratio)): the length of the gas that swings
-/// in round holes of this length and diameter, m, both ends included. Open area
-/// over wall area lies in [0, 1); zero is one hole alone. Empirical: NASA SP-194
-/// §8.3.2.
+/// l + 0.85 d (1 - 0.7 sqrt(open area ratio)): the length of the gas that
+/// swings in round holes of this length and diameter, m, both ends included.
+/// Open area over wall area lies in [0, 1); zero is one hole alone. Empirical:
+/// NASA SP-194 §8.3.2.
 pub fn effective_opening_length<T: RealField>(
   length: T,
   diameter: T,
@@ -102,8 +102,8 @@ pub struct HelmholtzResonator<T: RealField>
 impl<T: RealField> HelmholtzResonator<T>
 {
   /// Area of the opening, m^2; its effective length, m, see
-  /// [`effective_opening_length`]; volume of the cavity, m^3; and the resistance
-  /// of the opening, Pa s/m.
+  /// [`effective_opening_length`]; volume of the cavity, m^3; and the
+  /// resistance of the opening, Pa s/m.
   pub fn new(
     opening_area: T,
     effective_length: T,
@@ -161,9 +161,9 @@ impl<T: RealField> HelmholtzResonator<T>
         .square_root()
   }
 
-  /// r / (rho_a l_e), rad/s: the distance between the two angular frequencies at
-  /// which the reactance equals the resistance, and twice the decay rate of the
-  /// cavity left to itself.
+  /// r / (rho_a l_e), rad/s: the distance between the two angular frequencies
+  /// at which the reactance equals the resistance, and twice the decay rate of
+  /// the cavity left to itself.
   pub fn bandwidth(&self) -> T
   {
     self.resistance / (self.gas.density * self.effective_length)
@@ -280,7 +280,8 @@ impl<T: RealField> QuarterWaveResonator<T>
 }
 
 /// Equal absorbers as one mode of the chamber feels them: a second oscillator
-/// that adds kappa^2 s^2/(s^2 + delta s + omega_r^2) to the equation of the mode.
+/// that adds kappa^2 s^2/(s^2 + delta s + omega_r^2) to the equation of the
+/// mode.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModalAbsorber<T: RealField>
 {
@@ -291,9 +292,9 @@ pub struct ModalAbsorber<T: RealField>
 
 impl<T: RealField> ModalAbsorber<T>
 {
-  /// `count` >= 1 resonators at the corner of side wall and injector face, evenly
-  /// around the circumference, and the density of the chamber gas, kg/m^3. The
-  /// mode must not be the uniform one.
+  /// `count` >= 1 resonators at the corner of side wall and injector face,
+  /// evenly around the circumference, and the density of the chamber gas,
+  /// kg/m^3. The mode must not be the uniform one.
   pub fn around_the_face(
     resonator: &HelmholtzResonator<T>,
     count: usize,
@@ -350,10 +351,10 @@ impl<T: RealField> ModalAbsorber<T>
   }
 
   /// 2 (kappa + D), rad/s: the bandwidth with which the slower of the two
-  /// coupled oscillations decays fastest, for a mode at omega_0 = omega_r that by
-  /// itself decays at the rate D, 1/s, or grows, D < 0. Times rho_a l_e it is the
-  /// resistance to aim for. `None` if the mode grows faster than kappa/2: then no
-  /// absorber of this size holds it (note, §6.2).
+  /// coupled oscillations decays fastest, for a mode at omega_0 = omega_r that
+  /// by itself decays at the rate D, 1/s, or grows, D < 0. Times rho_a l_e it
+  /// is the resistance to aim for. `None` if the mode grows faster than
+  /// kappa/2: then no absorber of this size holds it (note, §6.2).
   pub fn best_bandwidth(&self, decay_rate: T) -> Option<T>
   {
     if decay_rate + self.greatest_added_damping() > T::zero()
@@ -366,8 +367,8 @@ impl<T: RealField> ModalAbsorber<T>
     }
   }
 
-  /// kappa/2, 1/s: what the best absorber of this size adds to the decay rate of
-  /// a mode, and none exceeds.
+  /// kappa/2, 1/s: what the best absorber of this size adds to the decay rate
+  /// of a mode, and none exceeds.
   pub fn greatest_added_damping(&self) -> T
   {
     self.coupling / T::from_f64(2.0)
@@ -634,8 +635,8 @@ mod tests
       effective_opening_length(-0.01, 0.004, 0.1), Err(NegativeLength));
     assert_eq!(
       jet_resistance(0.0, 1.0, 1.0), Err(NonPositiveLossCoefficient));
-    let attach = |count: usize, mode|
-      ModalAbsorber::around_the_face(&cavity(), count, &chamber_mode(mode), 8.0);
+    let attach = |count: usize, mode| ModalAbsorber::around_the_face(
+      &cavity(), count, &chamber_mode(mode), 8.0);
     let tangential = AcousticMode::FIRST_TANGENTIAL;
     assert_eq!(attach(0, tangential), Err(NonPositiveArea));
     assert_eq!(attach(1_000_000, tangential), Err(AbsorberLargerThanChamber));

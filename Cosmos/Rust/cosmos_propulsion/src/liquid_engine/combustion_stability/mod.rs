@@ -8,10 +8,11 @@
 //!   time lag, and the least interaction index that makes it unstable;
 //! - [`absorber`]: Helmholtz and quarter-wave cavities, their tuning, bandwidth
 //!   and effect on a mode;
-//! - [`chug`]: the slow instability that couples injectors and feed lines to the
-//!   chamber pressure through the combustion lag;
+//! - [`chug`]: the slow instability that couples injectors and feed lines to
+//!   the chamber pressure through the combustion lag;
 //! - [`delay_characteristic`]: how many roots of a characteristic equation with
-//!   delays are unstable, by the argument principle, and the fastest-growing one;
+//!   delays are unstable, by the argument principle, and the fastest-growing
+//!   one;
 //! - [`delay_integration`]: the same delay equations integrated in time, and
 //!   growth rate and frequency read from a record.
 //!
@@ -20,9 +21,9 @@
 //! `Cosmos/Source/Propulsion/LiquidRocketEngine/CombustionStability/`.
 //!
 //! SI units, absolute pressures, radians. Disturbances vary as e^{st}: the real
-//! part of s is a growth rate in 1/s, the imaginary part an angular frequency in
-//! rad/s. The models are linear. They say whether a small disturbance grows, not
-//! how large it becomes.
+//! part of s is a growth rate in 1/s, the imaginary part an angular frequency
+//! in rad/s. The models are linear. They say whether a small disturbance grows,
+//! not how large it becomes.
 
 pub mod absorber;
 pub mod acoustic_modes;
@@ -61,11 +62,20 @@ pub enum CombustionStabilityError
   MachNumberOutOfRange,
   /// The specific admittance of the nozzle is not finite.
   NonFiniteAdmittance,
-  /// rad/s, or a value with which the nozzle is hundreds of wavelengths long.
+  /// The half-angle of the cone is outside (0, pi/2), rad.
+  ConeAngleOutOfRange,
+  /// The throat arc ends at a radius larger than that of the chamber.
+  ContourDoesNotFit,
+  /// Not positive (the admittance alone allows zero), or so high that a wave
+  /// against the flow turns more than
+  /// [`MAXIMUM_PHASE`](nozzle_admittance::MAXIMUM_PHASE) in the nozzle, rad/s.
   AngularFrequencyOutOfRange,
   /// A mode or Bessel order above
   /// [`MAXIMUM_ORDER`](bessel::MAXIMUM_ORDER).
   ModeOrderTooHigh,
+  /// The nozzle swallows the wave: it returns less than
+  /// [`MAXIMUM_ATTENUATION`](nozzle_admittance::MAXIMUM_ATTENUATION) allows.
+  NoStandingWave,
   /// The question needs a mode with at least one longitudinal half-wave.
   NotALongitudinalMode,
   /// The mode (0, 0, 0): a uniform rise and fall, which is not a sound wave.
