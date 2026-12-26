@@ -128,8 +128,10 @@ second (3), throttles as commanded; fins stay on. It ends at the first control p
 - the centre of mass is not above the site, or
 - the second engines burn and the vehicle no longer descends.
 
-The third is the catch: three engines at least thrust hold more than the weight of the nearly empty
-booster, so without it the vehicle would rise again. What the arms do is not modelled.
+The third is the catch. The law aims to arrive at height zero with the arrival speed; a small error in the
+thrust stops the vehicle some centimetres above, still braking (13.4 m/s² of thrust in the nominal flight
+against 9.8 of weight), and it would rise again. At rest there is what the arms wait for. What they do is
+not modelled.
 
 ### 4.2 Drag areas
 
@@ -364,7 +366,8 @@ Use 64-bit numbers. Cost in release on one core of the M5: 0.5 s for the flip, 0
 9. The order of section 10.
 10. Twenty copies of each segment, with the failures by number.
 11. The fast start and the wind of section 8.
-12. The draw repeats, is bounded, and the start is that of the centre of mass.
+12. The draw repeats, is bounded, and the start is that of the centre of mass, turned by the drawn angle.
+    The heat flux is that of the closed form with the density of the standard atmosphere.
 13. Every constructor check refuses.
 14. The landing gains keep 40° and a factor of four along the recorded burn.
 

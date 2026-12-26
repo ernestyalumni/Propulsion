@@ -67,8 +67,9 @@ data and can pause after any number of control periods with the same bits. Const
   zero unless asked for: then the law gives the bits of before, which the golden table of the C++ checks.
 - **The attitude loop of the landing is faster (0.8 rad/s) than that of the flip (0.6).** At 0.8 the flip
   would keep only 36 degrees of phase.
-- **The landing ends when the vehicle on three engines no longer descends.** Three engines at least thrust can
-  hold more than its weight, so it would rise again.
+- **The landing ends when the vehicle on three engines no longer descends.** The law
+  aims to arrive with 0.5 m/s; a small error stops it some centimetres higher, still braking, and it would
+  rise again.
 - **The bound on the miss of the arms and all dispersions are estimates.** Nothing is public.
 
 ## What was tried and failed

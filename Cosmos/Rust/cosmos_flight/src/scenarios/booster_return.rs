@@ -2167,6 +2167,28 @@ mod tests
     close(flip.summary.bending_moment.value, 2.8e6, 0.05);
   }
 
+  /// The greatest heat flux against the correlation evaluated with the density
+  /// of the standard atmosphere, not with the one that the monitor takes back
+  /// out of the dynamic pressure.
+  #[test]
+  fn the_heat_flux_is_that_of_the_standard_atmosphere()
+  {
+    let atmosphere = us_standard_atmosphere_1976::<f64>();
+    let coefficient =
+      heat_flux_coefficient(AIR_HEAT_TRANSFER_COEFFICIENT);
+    let radius = starship().0.booster.radius;
+    for (samples, monitor) in [
+      (&nominal_flip().samples, &nominal_flip().result.monitor),
+      (&nominal_landing().samples, &nominal_landing().result.monitor)]
+    {
+      let greatest = samples.iter().map(|sample| stagnation_point_heat_flux(
+        coefficient, radius,
+        atmosphere.state_at_altitude(sample.navigation.altitude).density,
+        norm(&sample.navigation.air_relative_velocity))).fold(0.0, f64::max);
+      close(monitor.heat_flux, greatest, 1.0e-9);
+    }
+  }
+
   /// The propellant that the summary counts is what left the tanks, and it is
   /// the integral of the recorded flow.
   #[test]
@@ -2701,6 +2723,10 @@ mod tests
       &moved.state.motion.position, &nominal.state.motion.position));
     let drawn = draw(5 + LANDING_TRAJECTORY_OFFSET);
     assert!((shift - norm(&drawn.position)).abs() < 0.5, "{shift}");
+    // The rotation (1, theta / 2), normalized, turns by 2 atan(theta / 2).
+    let turned = angle_between(
+      &nominal.state.motion.quaternion, &moved.state.motion.quaternion);
+    close(turned, 2.0 * (0.5 * norm(&drawn.attitude)).atan(), 1.0e-9);
     assert!(moved.state.propellant[0] != nominal.state.propellant[0]);
   }
 
