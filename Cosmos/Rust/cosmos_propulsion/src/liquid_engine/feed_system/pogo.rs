@@ -25,14 +25,15 @@ const CONTINUATION_STEPS: usize = 64;
 /// Newton steps allowed at each. Chosen: from a near root few are needed.
 const MAXIMUM_NEWTON_ITERATIONS: usize = 50;
 
-/// The stability boundary is looked for between the frequency of the mode
-/// divided and multiplied by this. Chosen: beyond it the mode does not
-/// respond.
-const FREQUENCY_SPAN: f64 = 10.0;
+/// Where the search for the stability boundary begins and ends, over the
+/// frequency of the mode. Chosen: far above it, because a high mode of the line
+/// can lose its stability to the motion of the structure too.
+const LOWEST_FREQUENCY: f64 = 0.1;
+const HIGHEST_FREQUENCY: f64 = 1000.0;
 
 /// Points of the search on a logarithmic scale. Chosen: 0.12 percent apart,
 /// narrower than a resonance of the line with a damping ratio of 0.001.
-const FREQUENCY_STEPS: usize = 4000;
+const FREQUENCY_STEPS: usize = 8000;
 
 /// Calls that Brent's method may make. Chosen.
 const MAXIMUM_ROOT_ITERATIONS: usize = 200;
@@ -464,14 +465,15 @@ impl<T: RealField> PogoLoop<T>
         fixed.magnitude(frequency) * variable.magnitude(frequency);
       (-value.0 / size, -value.1 / size)
     };
-    let span = T::from_f64(FREQUENCY_SPAN).natural_logarithm();
-    let step = T::from_f64(2.0) * span / T::from_f64(FREQUENCY_STEPS as f64);
+    let lowest = T::from_f64(LOWEST_FREQUENCY).natural_logarithm();
+    let highest = T::from_f64(HIGHEST_FREQUENCY).natural_logarithm();
+    let step = (highest - lowest) / T::from_f64(FREQUENCY_STEPS as f64);
     let mut found = Vec::new();
-    let mut before = -span;
+    let mut before = lowest;
     let mut value_before = product(before.exponential()).1;
     for index in 1..=FREQUENCY_STEPS
     {
-      let here = T::from_f64(index as f64) * step - span;
+      let here = lowest + T::from_f64(index as f64) * step;
       let value = product(here.exponential()).1;
       if (value > T::zero()) != (value_before > T::zero())
       {
@@ -794,6 +796,47 @@ mod tests
     let mut fine = case();
     fine.line.segments = 12;
     assert_eq!(fine.build().unstable_root_count(), Some(20));
+  }
+
+  /// The structure can also drive a high mode of the line. The neutral damping
+  /// from NumPy, as above; the frequency is 30 times that of the structure.
+  #[test]
+  fn a_high_mode_of_the_line_can_set_the_neutral_damping()
+  {
+    let mut case = case();
+    case.mode = StructuralMode {
+      angular_frequency: 20.921264638413685,
+      damping_ratio: 0.01,
+      modal_mass: 132147.63088320932,
+      tank_outlet_displacement: -1.408949116847665,
+      pump_displacement: -1.131323693384972,
+      thrust_displacement: 1.4014447061921032,
+      tank_pressure_gain: -38073.86483300883,
+    };
+    case.line = OscillatingLine {
+      line: LiquidLine::new(
+        23.262502370908205, 0.1627571584230788, 1188.8911658476743,
+        957.7607300385145).unwrap(),
+      resistance: 131.32497268489698,
+      segments: 5,
+    };
+    case.inlet = CavitationDynamics {
+      compliance: 1.115527332618192e-6,
+      mass_flow_gain_factor: 0.00010089552340765447,
+    };
+    case.engine = EngineResponse {
+      pump_gain: 1.8728092085647745,
+      resistance: 3283.3410803543175,
+      discharge_inertance: 22.786061187943787,
+      chamber_pressure_per_flow: 10605.387954224427,
+      chamber_time_constant: 0.0014522383798333256,
+      thrust_per_chamber_pressure: 0.3453003137735611,
+    };
+    let neutral = case.build().neutral_damping().unwrap();
+    assert!(relative(neutral.damping_ratio, 0.0439255) < 1.0e-5,
+      "{neutral:?}");
+    assert!(relative(
+      neutral.angular_frequency, 29.5752 * 20.9212646) < 1.0e-5);
   }
 
   #[test]

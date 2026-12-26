@@ -565,8 +565,8 @@ method solves for real and imaginary part at each of 64 steps, from the last roo
 When a frequency of the line crosses that of the structure on the way, the two share their motion and either root may be found.
 
 **Stability boundary.** ζ enters Δ linearly: Δ = Δ₀ + ζΔ₁, Δ₁ = 2ωMs P. On the boundary s = iΩ, so −Δ₀(iΩ)/Δ₁(iΩ) must be real, and then it *is* the damping at which the loop is neutral. The code
-looks for sign changes of Im(−Δ₀Δ₁*) from ω/10 to 10ω on 4000 equal steps of ln Ω and closes in on each with Brent's method. (The product has no poles, the quotient would have.) The largest value is **ζ_N, the structural damping that the vehicle must have.** For ζ → ∞ the structure stands still and only the
-roots of P are left, so with a stable feed system every ζ > ζ_N is stable. This is checked: the roots of Δ are counted at ζ_N + 10⁻³|ζ_N|, and if any is on the right, a resonance was too narrow or too far away for the search, and the result is an error. ζ_N < 0 means that the engines damp the mode.
+looks for sign changes of Im(−Δ₀Δ₁*) from ω/10 to 1000ω on 8000 equal steps of ln Ω and closes in on each with Brent's method. (The product has no poles, the quotient would have.) The largest value is **ζ_N, the structural damping that the vehicle must have.** For ζ → ∞ the structure stands still and only the
+roots of P are left, so with a stable feed system every ζ > ζ_N is stable. This is checked: the roots of Δ are counted at ζ_N + 10⁻³|ζ_N|, and if any is on the right, a resonance was too narrow or too far away for the search, and the result is an error. ζ_N < 0 means that the engines damp the mode. The upper end is high because the structure can take the stability from a high mode of the line: one of 40 random loops had its boundary at 30ω.
 
 The thrust gain Θ is also linear in Δ. The same search gives the smallest positive factor on Θ that makes the loop neutral.
 
@@ -694,7 +694,7 @@ Each number is from a test or a calculation named here.
 | The same with α_w = 5 and 20 W/(m² K) and a wall that hardly warms | 1.029 and 1.113, saturation rule 3.06 |
 | α_w = 20, α_g = 5, α_l = 2000 W/(m² K), against a second calculation (CoolProp 8.1.0, SciPy) in density and volume | 1.3537 both, all seven quantities within 2·10⁻⁶ |
 | Churchill against Colebrook, Re 4000 to 10⁸, ε/D 0 to 0.05 | −0.64 to +3.05 percent |
-| Pogo roots, ζ_N, critical thrust against NumPy's eigenvalues of the state equations | 10⁻⁹ or better |
+| Pogo roots, ζ_N, critical thrust against NumPy's eigenvalues of the state equations | 10⁻⁹ or better, also for ζ_N and the root count of 40 random loops with 1 to 5 pieces |
 
 The heat transfer coefficients, the loss coefficients, C_b, M_b, the pump's gain, the resistances and the structural mode are **inputs without defaults**. No source at hand gives them for a vehicle like Starship; the values in the tests are invented to exercise the equations and are no estimates of any vehicle.
 
