@@ -1015,7 +1015,8 @@ own temperature drops out. A core that does not converge passes its status on.
 The fuel must hold the atoms of the gas F, again within 10⁻⁶, and r and r_c must
 be positive; else `InvalidInput`. If r ≥ r_c everything reacts, r_c being
 replaced by r. The state is that of a frozen gas (§5.4) in either case, so its cp
-and γ_s are the frozen ones and have no jump at r_c. The one parameter r_c stands for how far the dilution goes before the reactions stop.
+and γ_s are the frozen ones and have no jump at r_c. The one parameter r_c stands
+for how far the dilution goes before the reactions stop.
 
 ### 8.3 Finite-rate chemistry
 
