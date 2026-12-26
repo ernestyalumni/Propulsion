@@ -20,7 +20,7 @@ use cosmos_atmosphere::planet::surface_frame_velocity;
 use cosmos_flight::scenarios::mars_ascent::{
   dispersed_configuration, fly_mars_ascent, mars_ascent_on_the_pad,
   mars_ascent_result, mars_ascent_ship, nominal_configuration,
-  plan_mars_ascent, EventMark, MarsAscentFlight,
+  payload_for_velocity_change, plan_mars_ascent, EventMark, MarsAscentFlight,
   MarsAscentResult, MarsAscentUncertainty, DISPERSION_CHANNEL,
 };
 use cosmos_flight::scenarios::mission::SampleStatistics;
@@ -81,10 +81,12 @@ fn event(name: &str, mark: &Option<EventMark<f64>>)
 fn print_flight(
   flight: &MarsAscentFlight<f64, STAGE_COORDINATES>,
   result: &MarsAscentResult<f64>,
+  payload: f64,
   equatorial_radius: f64)
 {
   println!("status: {:?}", result.status);
-  println!("\nEvents               time, s    alt, km   ground m/s  inertial   mass, t");
+  println!(
+    "\nEvents               time, s    alt, km   ground m/s  inertial   mass, t");
   let events = &flight.events;
   event("release", &events.release);
   event("pitch-over", &events.pitch_over);
@@ -122,7 +124,8 @@ fn print_flight(
     record.incidence_load.time);
   println!("  bending moment station, m   {:>10.2}",
     summary.bending_moment_station);
-  println!("  nose heat load, kJ/m^2      {:>10.2}", 1.0e-3 * summary.heat_load);
+  println!("  nose heat load, kJ/m^2      {:>10.2}",
+    1.0e-3 * summary.heat_load);
   println!("  slosh held, s               {:>10.2}", summary.slosh_held_time);
   println!("  air extrapolated, s         {:>10.2}",
     summary.extrapolated_atmosphere_time);
@@ -166,6 +169,16 @@ fn print_flight(
   println!("  margin, m/s                 {:>10.1}", result.velocity_margin);
   println!("  reached orbit: {}, can inject: {}",
     result.reached_orbit, result.can_inject);
+
+  // Everything the main tanks give, for the ascent and the injection, at the
+  // velocities this flight needed. A heavier ship climbs more slowly and loses
+  // a little more to gravity, so this is somewhat too much.
+  let inert = result.mass - result.usable_propellant - payload;
+  let most = payload_for_velocity_change(
+    result.exhaust_velocity, budget.thrust + result.injection_velocity,
+    result.propellant_used + result.usable_propellant, inert);
+  println!("  payload at no margin, t     {:>10.1}  (closed form)",
+    1.0e-3 * most);
 }
 
 fn write_history(
@@ -227,7 +240,8 @@ fn main() -> Result<(), String>
   println!(
     "{} control periods in {:.2} s.",
     flight.vehicle.control_periods, flown.elapsed().as_secs_f64());
-  print_flight(&flight, &result, planet.equatorial_radius);
+  print_flight(
+    &flight, &result, arguments.payload, planet.equatorial_radius);
   if let Some(path) = &arguments.history
   {
     write_history(path, &history, planet).map_err(|error| error.to_string())?;

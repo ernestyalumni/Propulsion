@@ -1124,7 +1124,8 @@ fn pad_equilibrium<T: RealField, const N: usize>(
     configuration, release.time, mission.program.downrange_azimuth);
   let mut state = VehicleState::new(release.time, motion, release.propellant);
   state.chamber_pressure = release.chamber_pressure;
-  let mass = mass_properties(vehicle, dispersions.dry_mass, &release.propellant);
+  let mass =
+    mass_properties(vehicle, dispersions.dry_mass, &release.propellant);
   let rotation = rotation_matrix(&motion.quaternion);
   let center = center_of_mass(&mass, &motion, &rotation);
 
@@ -1437,7 +1438,8 @@ where
   let dispersions = &configuration.dispersions;
   let handover = configuration.site.ground.altitude
     + configuration.shape.handover_altitude;
-  let engines_can_run = |state: &VehicleState<T, N>| running(vehicle, state).1 > 0;
+  let engines_can_run =
+    |state: &VehicleState<T, N>| running(vehicle, state).1 > 0;
   let mut left = maximum_periods;
   loop
   {
@@ -1509,9 +1511,9 @@ where
       PhaseStatus::TimeLimit => return end(flight, MarsAscentStatus::TimeLimit),
       other => return end(flight, MarsAscentStatus::Simulation(other)),
     }
-    // Why the phase ended, from the state alone: the same numbers decide as
-    // decided inside the phase, but for the navigation errors, which are far
-    // below the heights in question.
+    // Why the phase ended, from the state alone. The altitude that navigation
+    // gives has no error in the simulation, so the same numbers decide here as
+    // decided inside the phase.
     let here = mark_of_truth(vehicle, mission, &flight.vehicle);
     if phase == MarsAscentPhase::TailOff
     {
@@ -1645,8 +1647,8 @@ pub fn mars_ascent_result<T: RealField, const N: usize>(
     let rate =
       engine_output(engine, engine.design_chamber_pressure, zero).mass_flow;
     flow = flow + rate;
-    oxidizer_flow =
-      oxidizer_flow + rate * engine.mixture_ratio / (one + engine.mixture_ratio);
+    oxidizer_flow = oxidizer_flow
+      + rate * engine.mixture_ratio / (one + engine.mixture_ratio);
   }
   let (usable_propellant, exhaust_velocity) =
     match vehicle.engine_capability(&burns)
@@ -1834,7 +1836,8 @@ pub fn dispersed_configuration<T: RealField, const N: usize>(
   {
     let block = (engine / 2) as u32;
     let draws = stream.uniforms::<T>(6, block);
-    let (chance, share) = (draws[2 * (engine % 2)], draws[2 * (engine % 2) + 1]);
+    let first = 2 * (engine % 2);
+    let (chance, share) = (draws[first], draws[first + 1]);
     if chance < uncertainty.engine_failure_probability
       && count < ENGINE_FAILURE_CAPACITY
     {
@@ -1906,10 +1909,11 @@ pub fn mars_ascent_ship<T: RealField>(payload_mass: T)
   Ok((starship, shaped))
 }
 
-/// The nominal flight of the ship from Arcadia Planitia due east into a
-/// circular orbit 200 km above the equatorial radius, with full main tanks
-/// and the header tanks kept for the landing on the Earth. Every number is in
-/// the note, section 15.
+/// The nominal flight of the ship from Arcadia Planitia due east into the
+/// periapsis of an orbit of 100 by 250 km above the equatorial radius, with
+/// full main tanks and the header tanks kept for the landing on the Earth, in
+/// the mean wind of the InSight design set and without turbulence. Every
+/// number is in the note, section 15.
 pub fn nominal_configuration<T: RealField>(
   starship: &Starship<T>,
   vehicle: &FlightVehicle<T, STAGE_COORDINATES>)
@@ -1935,7 +1939,11 @@ pub fn nominal_configuration<T: RealField>(
   Ok(MarsAscentConfiguration
   {
     environment,
-    site: LaunchSite { ground, origin_height: starship.ship.gimbal_plane_height },
+    site: LaunchSite
+    {
+      ground,
+      origin_height: starship.ship.gimbal_plane_height,
+    },
     orbit: ParkingOrbit
     {
       insertion_altitude: f(100.0e3),
@@ -1978,3 +1986,6 @@ pub fn nominal_configuration<T: RealField>(
     },
   })
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,86 @@
+{
+  "module": "cosmos_flight::scenarios::mars_ascent",
+  "derivation": "documents/derivations/MarsAscentFlight.md",
+  "sources": [
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/004-4-flight-performance.md",
+      "equations": [
+        "4-6",
+        "4-15",
+        "4-16"
+      ],
+      "supports": "ideal velocity change and the payload solved from it, note (10.4), (10.5); balance along and across the path"
+    },
+    {
+      "slug": "Sutton-RocketPropulsionElements-9e",
+      "artifact": "chapters/011-11-engine-systems-controls-and-integration.md",
+      "printed_pages": "423",
+      "supports": "sec. 11.5: deviations of more than a few percent usually fail a mission; bound for the spread of thrust, note section 11"
+    },
+    {
+      "slug": "Humble-SpacePropulsionAnalysisDesign",
+      "artifact": "parsed/reconciled-pages/0085.md",
+      "equations": [
+        "2.53",
+        "2.54",
+        "2.55"
+      ],
+      "printed_pages": "65",
+      "supports": "velocity budget: gravity, drag and steering losses, note (8.2)"
+    },
+    {
+      "slug": "Wie-SpaceVehicleDynamicsControl-2e",
+      "artifact": "chapters/004-4-orbital-maneuvers-and-control.md",
+      "equations": [
+        "4.59",
+        "4.62",
+        "4.64",
+        "4.69"
+      ],
+      "supports": "excess speed of the Hohmann transfer and the injection from a parking orbit, note (10.1) to (10.3)"
+    },
+    {
+      "url": "https://ssd.jpl.nasa.gov/astro_par.html",
+      "title": "Astrodynamic Parameters, JPL Solar System Dynamics",
+      "accessed": "2026-12-25",
+      "supports": "GM of the Sun and the astronomical unit"
+    },
+    {
+      "url": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+      "title": "Approximate Positions of the Planets, JPL Solar System Dynamics",
+      "accessed": "2026-12-25",
+      "supports": "semi-major axes of the orbits of the Earth-Moon barycentre and of Mars"
+    },
+    {
+      "url": "https://www.hou.usra.edu/meetings/lpsc2021/pdf/2420.pdf",
+      "title": "SpaceX Starship Landing Sites on Mars, 52nd LPSC, abstract 2420",
+      "accessed": "2026-12-25",
+      "supports": "launch site AP-1"
+    },
+    {
+      "url": "https://ntrs.nasa.gov/citations/20160006401",
+      "title": "Mars Ascent Vehicle Design for Human Exploration, NASA Marshall",
+      "accessed": "2026-12-25",
+      "supports": "parking orbit of 100 by 250 km"
+    },
+    {
+      "url": "https://github.com/egnaro9/flight-replay",
+      "title": "Flight Replay: telemetry read from the webcasts of Flights 11 to 16",
+      "accessed": "2026-12-25",
+      "supports": "greatest dynamic pressure flown, engines lost in ascent, mass at cut-off"
+    },
+    {
+      "url": "https://elib.dlr.de/214509/1/s12567-025-00625-8.pdf",
+      "title": "Comparison of SpaceX's Starship with winged heavy-lift launcher options for Europe, CEAS Space Journal",
+      "accessed": "2026-12-25",
+      "supports": "acceleration of the ship in ascent, 35 m/s^2"
+    },
+    {
+      "url": "https://web.archive.org/web/20200402122214if_/https://www.spacex.com/sites/spacex/files/starship_users_guide_v1.pdf",
+      "title": "Starship Users Guide, revision 1.0",
+      "accessed": "2026-12-25",
+      "supports": "load factors allowed for a payload"
+    }
+  ]
+}
