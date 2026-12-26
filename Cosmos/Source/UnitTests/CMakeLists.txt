@@ -58,6 +58,7 @@ TARGET_LINK_LIBRARIES(Check
 # it builds and runs without the rest of the suite.
 ADD_EXECUTABLE(CheckVehicle
   Algebra/FixedSize/FixedSize_tests.cpp
+  Utilities/Batch_tests.cpp
   Numerical/NumericalFoundations_tests.cpp
   Atmosphere/PlanetaryAtmosphere_tests.cpp
   Atmosphere/Mars_tests.cpp

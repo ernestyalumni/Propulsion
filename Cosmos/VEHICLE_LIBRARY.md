@@ -254,6 +254,10 @@ one of them.
   recorder)` flies until the end condition holds. The guidance law and the end
   condition are functors, in C++ usable in a kernel. A scenario is a sequence of
   such calls; there is no table of modes to interpret.
+- **A flight can pause.** After any number of control periods a phase returns, and
+  goes on later from plain data with the same bits: state, memories, phase number.
+  The GPU flies a long mission in many short launches, because a display on the
+  same card ends a kernel that runs for seconds, and a host can save a flight.
 - **Records.** On the host a time history; on the device a `FlightSummary` of
   peaks (dynamic pressure, load factor, heat flux, bending), integrals, the state
   at the end, and the time spent outside the range of any model.
@@ -297,6 +301,12 @@ function. Validation that throws lives in an unmarked factory. The modules this
 covers: fixed-size algebra, Cholesky, RK4, planet, atmosphere, wind, flight
 condition, aerodynamics, flight engine, slosh, flexible body, gimbal, attitude
 control, chemical equilibrium, guidance, and the flight step.
+
+A batch is a work object: plain data with a host/device `operator()(int index)` that
+computes one item and writes only what belongs to it. `Utilities/Batch.h` runs it in
+a loop or on host threads, and `Cosmos/SourceCUDA/Utilities/BatchOnDevice.h` holds
+the one kernel that runs it on the GPU. So the host tests cover what the GPU runs,
+and a speedup compares two runs of the same work.
 
 nvcc is stricter than a host compiler, and clang does not notice all of it. In a
 marked function (CUDA C++ Programming Guide 13.0.2, chapter 18):
