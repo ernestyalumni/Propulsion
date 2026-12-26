@@ -42,8 +42,8 @@ struct StationMasses
 
   /// Splits `added` (kg) at `station` (m) between the two load stations around
   /// it. Mass, first moment and moment of inertia stay what they are: equation
-  /// (9.1) of the note. `own_inertia` (kg m^2) is that of the mass about its own
-  /// centre. There are `count` load stations, at least two.
+  /// (9.1) of the note. `own_inertia` (kg m^2) is that of the mass about its
+  /// own centre. There are `count` load stations, at least two.
   COSMOS_HOST_DEVICE void add(
     const Field added,
     const Field own_inertia,

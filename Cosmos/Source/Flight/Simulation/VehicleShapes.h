@@ -29,51 +29,73 @@ using Dynamics::FlexibleBody::BeamSection;
 inline constexpr int SLOPE_PANELS {32};
 inline constexpr int SLOPE_NODES {8};
 
-/// Nodes in (-1, 1) and weights of the Gauss-Legendre rule with SLOPE_NODES
-/// nodes, by Newton's method on the Legendre polynomial. Host only.
-template <std::floating_point Field>
-struct SlopeQuadrature
+/// Nodes in (-1, 1) in ascending order and weights of the Gauss-Legendre rule
+/// with an even number of nodes, by Newton's method on the Legendre polynomial.
+/// It integrates polynomials up to degree 2 COUNT - 1. Host only.
+template <std::floating_point Field, int COUNT>
+requires (COUNT >= 2 && COUNT % 2 == 0)
+struct GaussLegendreRule
 {
-  Field nodes[SLOPE_NODES];
-  Field weights[SLOPE_NODES];
+  Field nodes[COUNT];
+  Field weights[COUNT];
 
-  static SlopeQuadrature make()
+  static GaussLegendreRule make()
   {
+    // Newton doubles the digits: from two at the start to all in four steps.
     constexpr int newton_steps {8};
     const Field one {static_cast<Field>(1)};
-    SlopeQuadrature rule {};
-    for (int k {1}; k <= SLOPE_NODES / 2; ++k)
+    GaussLegendreRule rule {};
+    for (int k {1}; k <= COUNT / 2; ++k)
     {
       Field x {std::cos(std::numbers::pi_v<Field> *
-        (static_cast<Field>(k) - static_cast<Field>(0.25)) /
-          (static_cast<Field>(SLOPE_NODES) + static_cast<Field>(0.5)))};
+        ((static_cast<Field>(k) - static_cast<Field>(0.25)) /
+          (static_cast<Field>(COUNT) + static_cast<Field>(0.5))))};
       Field slope {one};
       for (int step {0}; step <= newton_steps; ++step)
       {
         // P_n and (1 - x^2) P_n' from the three-term recurrence.
         Field previous {one};
         Field value {x};
-        for (int n {2}; n <= SLOPE_NODES; ++n)
+        for (int n {2}; n <= COUNT; ++n)
         {
           const Field next {(static_cast<Field>(2 * n - 1) * x * value -
             static_cast<Field>(n - 1) * previous) / static_cast<Field>(n)};
           previous = value;
           value = next;
         }
-        slope = static_cast<Field>(SLOPE_NODES) * (previous - x * value);
+        slope = static_cast<Field>(COUNT) * (previous - x * value);
         if (step < newton_steps)
         {
           x -= value * (one - x) * (one + x) / slope;
         }
       }
-      const Field weight {static_cast<Field>(2) * (one - x) * (one + x) /
-        (slope * slope)};
-      rule.nodes[SLOPE_NODES - k] = x;
+      // 2 / ((1 - x^2) P_n'^2) with the slope above.
+      const Field weight {
+        static_cast<Field>(2) * (one - x) * (one + x) / (slope * slope)};
+      rule.nodes[COUNT - k] = x;
       rule.nodes[k - 1] = -x;
-      rule.weights[SLOPE_NODES - k] = weight;
+      rule.weights[COUNT - k] = weight;
       rule.weights[k - 1] = weight;
     }
     return rule;
+  }
+
+  /// The integral of `function` from `lower` to `upper`.
+  template <typename Function>
+  Field integrate(
+    const Function& function,
+    const Field lower,
+    const Field upper) const
+  {
+    const Field half {static_cast<Field>(0.5)};
+    const Field middle {half * (lower + upper)};
+    const Field half_length {half * (upper - lower)};
+    Field sum {static_cast<Field>(0)};
+    for (int k {0}; k < COUNT; ++k)
+    {
+      sum += weights[k] * function(middle + half_length * nodes[k]);
+    }
+    return half_length * sum;
   }
 };
 
@@ -108,7 +130,7 @@ class VehicleShapes
       const Field station,
       Field (&result)[N][N]) const
     {
-      const SlopeQuadrature<Field> rule {SlopeQuadrature<Field>::make()};
+      const auto rule = GaussLegendreRule<Field, SLOPE_NODES>::make();
       const Field half {static_cast<Field>(0.5)};
       const Field panel {station / static_cast<Field>(SLOPE_PANELS)};
       for (int i {0}; i < N; ++i)

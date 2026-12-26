@@ -303,8 +303,8 @@ struct FlightVehicle
 
   /// The engines that `burns` marks, added up for a guidance law: thrust in
   /// vacuum, exit area and flow at the design chamber pressure, and the range
-  /// of throttle that all of them have. False, and `result` left alone, if there
-  /// are none or no throttle suits them all.
+  /// of throttle that all of them have. False, and `result` left alone, if
+  /// there are none or no throttle suits them all.
   [[nodiscard]] COSMOS_HOST_DEVICE bool engine_capability(
     const bool (&burns)[ENGINE_CAPACITY],
     Guidance::EngineCapability<Field>& result) const
@@ -663,10 +663,11 @@ void check_mass_matrix(const FlightVehicle<Field, N>& vehicle)
       integrals =
         integrals.add(tank.knots[full ? tank.knot_count - 1 : 0].integrals);
     }
-    Field straight[N] {};
+    const Field straight[N] {};
     Factorization factorization;
     require(
-      Factorization::factorize(integrals, integrals.at(straight), factorization),
+      Factorization::factorize(
+        integrals, integrals.at(straight), factorization),
       "a coordinate moves no mass, or a shape repeats a rigid motion");
   }
 }

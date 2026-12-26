@@ -86,6 +86,8 @@ class TimeHistory
         samples_.push_back(sample);
       }
       ++seen_;
+#else
+      static_cast<void>(sample);
 #endif
     }
 

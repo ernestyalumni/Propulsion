@@ -1,7 +1,7 @@
 //------------------------------------------------------------------------------
 /// \file Effectors.h
-/// \brief Engines, gimbals and surfaces during one step, under commands that are
-///   held, and the propellant they use.
+/// \brief Engines, gimbals and surfaces during one step, under commands that
+///   are held, and the propellant they use.
 ///
 /// Derivation: documents/derivations/SixDegreeOfFreedomFlight.md, section 5.
 /// Rust twin: cosmos_flight::simulation::effectors.

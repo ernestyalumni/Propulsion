@@ -201,8 +201,8 @@ template <std::floating_point Field, int N>
       return StepStatus::SingularMassMatrix;
     }
     bending_moments(
-      vehicle, dispersions.dry_mass, state.propellant, instant.mass,
-      state.motion, acceleration, loads.gravity, items, moments);
+      vehicle, dispersions.dry_mass, state.propellant, state.motion,
+      acceleration, loads.gravity, items, moments);
   }
   sample.bending_moment = zero;
   sample.bending_moment_station = zero;

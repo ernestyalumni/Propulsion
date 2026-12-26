@@ -1,7 +1,7 @@
 //------------------------------------------------------------------------------
 /// \file Tank.h
-/// \brief A propellant tank of a flight vehicle, as a table over the mass of the
-///   propellant in it.
+/// \brief A propellant tank of a flight vehicle, as a table over the mass of
+///   the propellant in it.
 ///
 /// Derivation: documents/derivations/SixDegreeOfFreedomFlight.md, section 4.
 /// Rust twin: cosmos_flight::simulation::tank.
@@ -94,7 +94,7 @@ struct TankKnot
   Field mass;
   /// Of the liquid alone.
   ShapeIntegrals<Field, N> integrals;
-  /// G of the liquid, with the coupling m_s v_i'(x_s) between slosh and bending:
+  /// G of the liquid, with the coupling m_s v_i'(x_s) of slosh and bending:
   /// equation (4.5) of the note, kg m/([eta_i][eta_j]).
   Field geometric_stiffness[N][N];
   /// kg.
@@ -112,9 +112,11 @@ struct TankKnot
   Field viscous_damping;
   /// 2 m_s zeta_b sqrt(Lambda): damping by baffles per a^(1/2).
   Field baffle_damping;
-  /// All of the liquid, slosh mass included, at the load stations.
-  StationMasses<Field> load_stations;
-  /// The particles behind the sums. Only separation, on the host, reads them.
+  /// All of the liquid, slosh mass included, shared among the load stations,
+  /// kg.
+  Field load_station_mass[LOAD_STATION_CAPACITY];
+  /// The particles behind the sums: two for the part that is fixed to the tank,
+  /// then the slosh mass. The bending moment and separation need them.
   MassParticle<Field, N> particles[TANK_PARTICLE_COUNT];
   /// Axial acceleration below which surface tension matters, m/s^2.
   Field minimum_axial_acceleration;
@@ -279,34 +281,25 @@ TankKnot<Field, N> make_tank_knot(
     }
   }
 
-  result.load_stations = StationMasses<Field>::zero();
+  StationMasses<Field> lumped {StationMasses<Field>::zero()};
   if (!load_stations.empty())
   {
-    const int count {static_cast<int>(load_stations.size())};
     const Field slice {
       slosh.surface.station / static_cast<Field>(LIQUID_SLICES)};
-    Field second_moment {zero};
     for (int i {0}; i < LIQUID_SLICES; ++i)
     {
       const Field lower {slice * static_cast<Field>(i)};
       const Field volume {parts.geometry.volume_below(lower + slice) -
         parts.geometry.volume_below(lower)};
-      const Field mass {parts.density * volume};
-      const Field station {
-        parts.base_station + lower + static_cast<Field>(0.5) * slice};
-      second_moment += mass * station * station;
-      result.load_stations.add(
-        mass, zero, station, load_stations.data(), count);
+      lumped.add(
+        parts.density * volume, zero,
+        parts.base_station + lower + static_cast<Field>(0.5) * slice,
+        load_stations.data(), static_cast<int>(load_stations.size()));
     }
-    // Liquid turns with less than its rigid inertia. The particles know. An
-    // empty tank has none.
-    const Field excess {knot.mass > zero ?
-      (result.integrals.inertia[1][1] - second_moment) / knot.mass : zero};
-    for (int j {0}; j < count; ++j)
-    {
-      result.load_stations.rotary_inertia[j] +=
-        excess * result.load_stations.mass[j];
-    }
+  }
+  for (int j {0}; j < LOAD_STATION_CAPACITY; ++j)
+  {
+    result.load_station_mass[j] = lumped.mass[j];
   }
 
   const Field per_root {two * slosh_mass * std::sqrt(reciprocal_length)};
@@ -359,7 +352,7 @@ struct FlightTank
     const int count {static_cast<int>(parts.knots.size())};
     if (count < 2 || count > TANK_KNOT_CAPACITY)
     {
-      throw std::invalid_argument("a tank has two knots at least, twelve at most");
+      throw std::invalid_argument("a tank has from two to twelve knots");
     }
     const Field zero {static_cast<Field>(0)};
     const Field first {parts.knots[0].mass};
