@@ -190,22 +190,24 @@ class PengRobinson
     {
       const Field one {static_cast<Field>(1)};
       const Field two {static_cast<Field>(2)};
-      const Field b {covolume_};
-      const Field v {one / molar_density};
-      const Field w {v + translation_};
+      // c, b and w = v + c times the density, so that the ideal gas is a state
+      // like any other.
+      const Field c {translation_ * molar_density};
+      const Field b {covolume_ * molar_density};
+      const Field w {one + c};
       const Field thermal {gas_constant() * temperature};
       const Attraction a {attraction(temperature)};
       const Field d {w * w + two * b * w - b * b};
       const Field q_lambda {
-        a.value / thermal * logarithm_over_covolume(w)};
+        a.value / (thermal * covolume_) * reduced_logarithm(b / w)};
       const Field k {one - a.first_slope};
-      const Field pull {a.value * v / (thermal * d)};
-      const Field push {v / (w - b)};
-      const Field first {push - one - pull};
+      const Field pull {a.value * molar_density / (thermal * d)};
+      const Field push {one / (w - b)};
+      const Field first {(b - c) * push - pull};
       return ResidualProducts<Field> {
-        -std::log((w - b) / v) - q_lambda,
+        -std::log(w - b) - q_lambda,
         first,
-        push * push - one - two * pull * v * (w + b) / d - two * first,
+        push * push - one - two * pull * (w + b) / d - two * first,
         -k * q_lambda,
         -a.second_slope * q_lambda,
         -k * pull};
@@ -371,15 +373,16 @@ class PengRobinson
         m * (one + m) * root / (two * bracket * bracket)};
     }
 
-    /// Lambda / (2 sqrt(2) b), which times a / (R T) is Q Lambda.
-    Field logarithm_over_covolume(const Field w) const
+    /// Lambda / (2 sqrt(2)), which times a / (b R T) is Q Lambda.
+    /// \param filling b over the untranslated volume.
+    static Field reduced_logarithm(const Field filling)
     {
       const Field one {static_cast<Field>(1)};
       const Field two {static_cast<Field>(2)};
       const Field root {std::numbers::sqrt2_v<Field>};
-      const Field b {covolume_};
-      return std::log((w + (one + root) * b) / (w + (one - root) * b)) /
-        (two * root * b);
+      return std::log(
+        (one + (one + root) * filling) / (one + (one - root) * filling)) /
+        (two * root);
     }
 
     /// The roots z = p w / (R T) above B of the untranslated cubic, ascending.
@@ -523,11 +526,11 @@ class PengRobinson
       }
       const Field b {covolume_ / volume_unit};
       const Field a {attraction(temperature).value};
-      const auto log_phi = [this, a, b, thermal, volume_unit, one](
+      const auto log_phi = [this, a, b, thermal, one](
         const Field z)
       {
         return z - one - std::log(z - b) -
-          a / thermal * logarithm_over_covolume(z * volume_unit);
+          a / (thermal * covolume_) * reduced_logarithm(b / z);
       };
       return log_phi(roots.front()) - log_phi(roots.back());
     }

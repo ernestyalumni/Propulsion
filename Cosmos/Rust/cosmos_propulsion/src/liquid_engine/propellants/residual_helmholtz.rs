@@ -375,6 +375,15 @@ impl<T: RealField> ResidualHelmholtz<T> for MultiparameterResidual<T>
     let tau = self.critical_temperature / temperature;
     let log_delta = delta.natural_logarithm();
     let log_tau = tau.natural_logarithm();
+    // ln(delta^d), also at zero density, where delta^0 is one
+    let log_density_power = |exponent: T| if exponent > T::zero()
+    {
+      exponent * log_delta
+    }
+    else
+    {
+      T::zero()
+    };
     let mut sum = ResidualProducts::zero();
     for term in &self.power_terms
     {
@@ -391,7 +400,7 @@ impl<T: RealField> ResidualHelmholtz<T> for MultiparameterResidual<T>
         }
       }
       let value = term.coefficient
-        * (term.density_exponent * log_delta
+        * (log_density_power(term.density_exponent)
           + term.temperature_exponent * log_tau - decay).exponential();
       add_term(
         &mut sum,
@@ -408,7 +417,7 @@ impl<T: RealField> ResidualHelmholtz<T> for MultiparameterResidual<T>
       let density_pull = two * term.density_narrowness * delta;
       let temperature_pull = two * term.temperature_narrowness * tau;
       let value = term.coefficient
-        * (term.density_exponent * log_delta
+        * (log_density_power(term.density_exponent)
           + term.temperature_exponent * log_tau
           - term.density_narrowness * density_offset * density_offset
           - term.temperature_narrowness * temperature_offset

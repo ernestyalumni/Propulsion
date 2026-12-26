@@ -304,6 +304,12 @@ class MultiparameterResidual
       const Field tau {critical_temperature_ / temperature};
       const Field log_delta {std::log(delta)};
       const Field log_tau {std::log(tau)};
+      // ln(delta^d), also at zero density, where delta^0 is one
+      const auto log_density_power = [log_delta](const Field exponent)
+      {
+        const Field zero {static_cast<Field>(0)};
+        return exponent > zero ? exponent * log_delta : zero;
+      };
       ResidualProducts<Field> sum {ResidualProducts<Field>::zero()};
       for (const PowerTerm<Field>& term : power_terms_)
       {
@@ -316,7 +322,9 @@ class MultiparameterResidual
             Details::integer_power(delta, term.exponential_order)};
         const Field f {
           term.coefficient *
-            std::exp(term.density_exponent * log_delta + t * log_tau - raised)};
+            std::exp(
+              log_density_power(term.density_exponent) + t * log_tau -
+              raised)};
         const Field e {term.density_exponent - order * raised};
         sum.value += f;
         sum.density += e * f;
@@ -336,7 +344,8 @@ class MultiparameterResidual
         const Field f {
           term.coefficient *
             std::exp(
-              d * log_delta + t * log_tau - eta * from_density * from_density -
+              log_density_power(d) + t * log_tau -
+              eta * from_density * from_density -
               beta * from_temperature * from_temperature)};
         const Field e {d - two * eta * delta * from_density};
         const Field g {t - two * beta * tau * from_temperature};

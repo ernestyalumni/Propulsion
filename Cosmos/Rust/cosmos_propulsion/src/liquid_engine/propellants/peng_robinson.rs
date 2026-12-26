@@ -364,25 +364,29 @@ impl<T: RealField> ResidualHelmholtz<T> for PengRobinson<T>
     let root_two = two.square_root();
     let covolume = self.covolume;
     let thermal = self.gas_constant() * temperature;
-    let volume = one / molar_density;
-    let shifted = volume + self.translation;
-    let quadratic = self.quadratic(shifted);
+    // Everything is multiplied by the density, so that the ideal gas is a
+    // state like any other: the untranslated volume, b, and V^2 + 2 b V - b^2.
+    let shifted = one + self.translation * molar_density;
+    let filled = covolume * molar_density;
+    let quadratic = shifted * shifted + two * filled * shifted
+      - filled * filled;
     let attraction = self.attraction(temperature);
     // k = 1 - T A'/A
     let decline = one - temperature * attraction.first / attraction.value;
-    let free = volume / (shifted - covolume);
-    let cohesion = attraction.value * volume / (thermal * quadratic);
-    let logarithm = ((shifted + (one + root_two) * covolume)
-      / (shifted + (one - root_two) * covolume)).natural_logarithm();
+    let free = one / (shifted - filled);
+    let cohesion = attraction.value * molar_density / (thermal * quadratic);
+    let logarithm = ((shifted + (one + root_two) * filled)
+      / (shifted + (one - root_two) * filled)).natural_logarithm();
     // Q times the logarithm
     let binding = attraction.value
       / (two * root_two * covolume * thermal) * logarithm;
-    let density = free - one - cohesion;
+    let density =
+      (filled - self.translation * molar_density) * free - cohesion;
     ResidualProducts {
       value: free.natural_logarithm() - binding,
       density,
       density_density: free * free - one
-        - two * cohesion * volume * (shifted + covolume) / quadratic
+        - two * cohesion * (shifted + filled) / quadratic
         - two * density,
       temperature: -decline * binding,
       temperature_temperature: -binding * temperature * temperature

@@ -35,6 +35,8 @@ pub mod transport;
 #[cfg(test)]
 mod comparison_tests;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod identity_tests;
 
 pub use fluid_state::{
