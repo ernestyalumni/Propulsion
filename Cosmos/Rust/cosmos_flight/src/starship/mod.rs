@@ -13,6 +13,8 @@ pub mod tanks;
 pub mod vehicle;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod tests;
 
 use cosmos_aerodynamics::AerodynamicsError;
