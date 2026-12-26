@@ -893,6 +893,24 @@ TEST(DrydenTests, TheStepSolvesItsDifferentialEquations)
   }
 }
 
+TEST(DrydenTests, AFlightStartsWithWhatALongPathEndsWith)
+{
+  // After 45 scale lengths nothing is left of the start but exp(-45) = 3e-20.
+  // What is there then is the stationary law, whatever was there before. The
+  // same normal numbers have to give it to a new flight.
+  const Vector3<double> lengths {{700.0, 700.0, 700.0}};
+  const DrydenState<double> before {{{9.0, -9.0, 9.0}}, {{-9.0, 9.0, 9.0}}};
+  for (int i {0}; i < 6; ++i)
+  {
+    TurbulenceNormals<double> normals {};
+    normals[i] = 1.0;
+    const auto late {before.advanced(45.0 * 700.0, lengths, normals)};
+    const auto start {DrydenState<double>::stationary(normals)};
+    expect_near(start.first, late.first, 1.0e-15);
+    expect_near(start.second, late.second, 1.0e-15);
+  }
+}
+
 TEST(DrydenTests, ShortStepsKeepTheirDigits)
 {
   // Q for a << 1 by the Taylor series of its integrals, where the closed form
@@ -1154,6 +1172,44 @@ TEST(EarthTurbulenceTests, NearTheGroundItIsThatOfTheLandingSpecification)
       EXPECT_NEAR(turbulence.parameters_at(height).standard_deviations[axis] /
         (deviations[axis] * std::pow(height / 10.0, deviation_powers[axis])),
         1.0, 0.02);
+    }
+  }
+}
+
+TEST(EarthTurbulenceTests, TheGroundLayerStartsAndEndsWhereItsSourcesSay)
+{
+  // NASA/TM-2008-215633 Eqs. (2.115) to (2.118) up to 18.3 m, and at 304.8 m
+  // its p. 2-111 and Table 2-70 for severe turbulence. TM-4168, p. 26, puts
+  // moderate turbulence between 1.25 m/s at the ground and 1.65 at 1 km.
+  const double friction_velocity {0.7};
+  const double deviations[] {2.5, 1.91, 1.41};
+  const double lengths[] {31.5, 18.4, 10.0};
+  const double moderate_top {1.25 + 0.40 * 0.3048};
+  const struct
+  {
+    TurbulenceSeverity severity;
+    double top;
+  } classes[] {
+    {TurbulenceSeverity::Light, moderate_top / 10.0},
+    {TurbulenceSeverity::Moderate, moderate_top},
+    {TurbulenceSeverity::Severe, 3.95}};
+  for (const auto& [severity, top] : classes)
+  {
+    const auto turbulence {
+      EarthTurbulence<double>::create(severity, friction_velocity)};
+    const auto at_top {turbulence.parameters_at(304.8)};
+    for (int axis {0}; axis < 3; ++axis)
+    {
+      for (const double height : {0.0, 10.0, 18.3})
+      {
+        const auto at {turbulence.parameters_at(height)};
+        EXPECT_NEAR(at.standard_deviations[axis],
+          deviations[axis] * friction_velocity, 1.0e-15);
+        EXPECT_EQ(at.scale_lengths[axis], lengths[axis]);
+      }
+      // The table rounds to three digits.
+      EXPECT_NEAR(at_top.standard_deviations[axis] / top, 1.0, 0.003);
+      EXPECT_NEAR(at_top.scale_lengths[axis], 190.0, 1.0e-10);
     }
   }
 }
