@@ -15,7 +15,7 @@ use cosmos_numerical::root_finding::newton_system::{
   solve_system_with_jacobian, NewtonScales, NewtonSettings};
 
 use super::line_dynamics::LiquidLine;
-use super::polynomial::{multiply, Complex, Polynomial};
+use super::polynomial::{multiply, Polynomial};
 use super::{finite, not_negative, positive, FeedSystemError};
 
 /// Steps in which the coupling grows while the structural root is followed.
@@ -457,30 +457,29 @@ impl<T: RealField> PogoLoop<T>
     &self, fixed: &Polynomial<T>, variable: &Polynomial<T>)
     -> Result<Vec<(T, T)>, FeedSystemError<T>>
   {
-    // minus fixed times the conjugate of variable, over their magnitudes
-    let product = |frequency: T| -> Complex<T>
+    // the imaginary part of fixed times the conjugate of variable, over their
+    // magnitudes
+    let product = |frequency: T| -> T
     {
       let at = (T::zero(), frequency);
       let (real, imaginary) = variable.evaluate(at);
-      let value = multiply(fixed.evaluate(at), (real, -imaginary));
-      let size =
-        fixed.magnitude(frequency) * variable.magnitude(frequency);
-      (-value.0 / size, -value.1 / size)
+      let value = multiply(fixed.evaluate(at), (real, -imaginary)).1;
+      value / (fixed.magnitude(frequency) * variable.magnitude(frequency))
     };
     let lowest = T::from_f64(LOWEST_FREQUENCY).natural_logarithm();
     let highest = T::from_f64(HIGHEST_FREQUENCY).natural_logarithm();
     let step = (highest - lowest) / T::from_f64(FREQUENCY_STEPS as f64);
     let mut found = Vec::new();
     let mut before = lowest;
-    let mut value_before = product(before.exponential()).1;
+    let mut value_before = product(before.exponential());
     for index in 1..=FREQUENCY_STEPS
     {
       let here = lowest + T::from_f64(index as f64) * step;
-      let value = product(here.exponential()).1;
+      let value = product(here.exponential());
       if (value > T::zero()) != (value_before > T::zero())
       {
         let logarithm = brent_root(
-          |at| product(at.exponential()).1, before, here,
+          |at| product(at.exponential()), before, here,
           T::machine_epsilon(), MAXIMUM_ROOT_ITERATIONS)
           .map_err(|_| FeedSystemError::DidNotConverge)?;
         let frequency = logarithm.exponential();
@@ -496,10 +495,10 @@ impl<T: RealField> PogoLoop<T>
   }
 
   /// The damping ratio of the structure above which the loop is stable,
-  /// whatever the damping of this mode is. Below it the loop is unstable, except
-  /// that a very large thrust gain can leave a stable range further down; ask
-  /// `unstable_root_count` then. An error if the feed system is unstable by
-  /// itself: no damping of the structure helps then.
+  /// whatever the damping of this mode is. Below it the loop is unstable,
+  /// except that a very large thrust gain can leave a stable range further
+  /// down; ask `unstable_root_count` then. An error if the feed system is
+  /// unstable by itself: no damping of the structure helps then.
   ///
   /// The result is checked by counting the roots just above it;
   /// `DidNotConverge` if a boundary was missed because a resonance of the line
@@ -765,7 +764,9 @@ mod tests
     let root = plain.build().structural_root().unwrap();
     assert!((root.growth_rate - 5.660772485443).abs() < 1.0e-9);
     assert!((root.angular_frequency - 59.931596083985).abs() < 1.0e-9);
-    assert!(root.damping_ratio() < 0.0);
+    assert!(relative(
+      root.damping_ratio(),
+      -5.660772485443 / 5.660772485443_f64.hypot(59.931596083985)) < 1.0e-11);
     assert_eq!(plain.build().unstable_root_count(), Some(2));
     let neutral = plain.build().neutral_damping().unwrap();
     assert!(relative(neutral.damping_ratio, 0.1304563078966269) < 1.0e-10);
@@ -789,6 +790,10 @@ mod tests
     assert!(relative(
       margin, 20.0 * (0.01_f64 / 0.002972857052627778).log10()) < 1.0e-9);
     assert!(margin > 6.0);
+    // an engine that pushes backward damps the mode
+    smooth.mode.thrust_displacement = -0.9;
+    assert!(smooth.build().neutral_damping().unwrap().damping_ratio < 0.0);
+    assert_eq!(smooth.build().damping_gain_margin(), Ok(f64::INFINITY));
 
     // a mass flow gain factor that makes the pump surge
     let mut surging = case();

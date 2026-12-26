@@ -993,6 +993,79 @@ mod tests
     }
   }
 
+  /// Where its series takes over the film factor has no step.
+  #[test]
+  fn film_factor_is_smooth()
+  {
+    for x in [FILM_SERIES_LIMIT, -FILM_SERIES_LIMIT]
+    {
+      let slope = (film_factor(x) - film_factor(0.999 * x)) / (0.001 * x);
+      // 1/2 + x/6 at the middle, to the round-off of the closed form
+      assert!((slope - 0.5 - 0.9995 * x / 6.0).abs() < 1.0e-8, "{slope}");
+    }
+  }
+
+  /// Heat goes through the surface of a liquid without vapor as through a
+  /// plate.
+  #[test]
+  fn liquid_without_vapor_only_takes_heat()
+  {
+    let helium = CovolumeGas::<f64>::helium();
+    let tank = PressurizedTank::new(
+      shape(), StoredLiquid::new(290.0, 810.0, 0.0).unwrap(),
+      UllageHeatTransfer::new(10.0, 4.0, 700.0, 2.0e4).unwrap(),
+      &helium, &NoVapor);
+    let state = tank.initial_state(3.0e4, 350.0, 4.0e5, 0.0).unwrap();
+    let condition = tank.condition(&state).unwrap();
+    let exchange = tank.exchange(&state, &condition).unwrap();
+    // the level is in the barrel, of 2 m radius
+    let heat = 4.0 * core::f64::consts::PI * 4.0 * 60.0;
+    assert!(relative(exchange.heat_to_surface, heat) < 1.0e-13);
+    assert_eq!(exchange.heat_to_surface, exchange.heat_to_liquid);
+    assert_eq!(exchange.condensation, 0.0);
+  }
+
+  /// Only one side of the surface conducts. A gas that does not conduct still
+  /// gives up the heat of the vapor that arrives. A liquid that does not
+  /// conduct evaporates, and the vapor that leaves shields it: the root of
+  /// (3.10b) with q_l = 0 is `-ln(1 + superheat / latent heat)`.
+  #[test]
+  fn condensation_with_one_side_insulated()
+  {
+    let helium = CovolumeGas::<f64>::helium();
+    let oxygen = oxygen::<f64>().unwrap();
+    let pressure = 5.0e5;
+    let exchange = |gas: f64, liquid: f64|
+    {
+      let tank: HeliumOverOxygen = PressurizedTank::new(
+        shape(), StoredLiquid::of(&oxygen, 90.0, pressure).unwrap(),
+        UllageHeatTransfer::new(0.0, gas, liquid, 1.0e4).unwrap(),
+        &helium, &oxygen);
+      let state =
+        tank.initial_state(6.0e4, 250.0, pressure, pressure).unwrap();
+      tank.exchange(&state, &tank.condition(&state).unwrap()).unwrap()
+    };
+    let line = PropellantVapor::saturation(&oxygen, pressure).unwrap();
+    let superheat = oxygen.state_at_pressure(250.0, pressure).unwrap()
+      .specific_enthalpy - line.vapor.specific_enthalpy;
+    let area = core::f64::consts::PI * 4.0;
+
+    let calm = exchange(0.0, 500.0);
+    let heat = 500.0 * area * (line.temperature - 90.0);
+    assert!(relative(calm.heat_to_liquid, heat) < 1.0e-10);
+    assert!(relative(
+      calm.condensation, heat / (line.latent_heat() + superheat)) < 1.0e-10);
+
+    let warm = exchange(10.0, 0.0);
+    assert_eq!(warm.heat_to_liquid, 0.0);
+    let mean = superheat / (250.0 - line.temperature);
+    let flow =
+      -10.0 * area / mean * (superheat / line.latent_heat()).ln_1p();
+    assert!(relative(warm.condensation, flow) < 1.0e-10);
+    assert!(relative(
+      warm.heat_to_surface, -flow * line.latent_heat()) < 1.0e-10);
+  }
+
   #[test]
   fn impossible_tanks_and_states_are_refused()
   {

@@ -251,6 +251,29 @@ TEST(FeedSystemTests, CommonBulkheadSplitsTheEnvelope)
     below.capacity() + above.capacity(),
     envelope.capacity(),
     1.0e-15);
+  // The liquid above the bulkhead wets it from the rim down, that below from
+  // the rim up.
+  for (const double h : {0.0, 0.01, 0.4, 1.2, 1.5, 3.0})
+  {
+    const double wall {2.0 * pi * 4.5 * h};
+    const double inside {
+      below.wetted_wall_area(below.barrel_top() + std::min(h, 1.5)) -
+      below.wetted_wall_area(below.barrel_top())};
+    EXPECT_NEAR(
+      above.wetted_wall_area(h), wall + inside, 1.0e-13 * above.wall_area());
+    // The same tank upside down: what is wetted is dry.
+    const TankShape<double> reversed {4.5, 2.5, 12.0, -1.5};
+    EXPECT_NEAR(
+      above.wall_area() - reversed.wetted_wall_area(reversed.height() - h),
+      h > 0.0 ? wall + inside : 0.0,
+      1.0e-13 * above.wall_area());
+  }
+  EXPECT_RELATIVE(
+    below.wetted_wall_area(below.height()) +
+      above.wetted_wall_area(above.height()),
+    envelope.wall_area() + 2.0 * (below.wall_area() -
+      below.wetted_wall_area(below.barrel_top())),
+    1.0e-14);
   const TankShape<double> sized {TankShape<double>::with_capacity(
     above.capacity(), 4.5, -1.5, 2.5)};
   EXPECT_RELATIVE(sized.barrel_length(), 12.0, 1.0e-14);
@@ -650,6 +673,16 @@ TEST(FeedSystemTests, FilmFactorSolvesTheEnergyEquationOfTheFilm)
   EXPECT_EQ(film_factor(-1.0e4), 0.0);
   EXPECT_EQ(film_factor(1.0e4), 1.0e4);
   EXPECT_RELATIVE(film_factor(0.01f), film_factor(0.00999999f), 1.0e-6f);
+  // B(phi) - B(-phi) = phi, on both sides of the end of the series, and
+  // B(phi) + B(-phi) = phi coth(phi / 2).
+  for (const double phi : {1.0e-6, 0.00999, 0.01001, 0.3})
+  {
+    EXPECT_NEAR(film_factor(phi) - film_factor(-phi), phi, 4.0e-16);
+    EXPECT_NEAR(
+      film_factor(phi) + film_factor(-phi),
+      phi / std::tanh(phi / 2.0),
+      1.0e-15);
+  }
 }
 
 /// Conduction without mass flow is the limit of a large latent heat, and with
@@ -1092,6 +1125,24 @@ TEST(FeedSystemTests, FrictionFollowsTheLawOfTheWall)
     2.0e-6);
   EXPECT_RELATIVE(
     static_cast<double>(darcy_friction_factor(20.0f, 0.0f)), 3.2, 1.0e-6);
+  // No regime has less friction than the parabola.
+  for (double reynolds {1.0}; reynolds < 1.0e5; reynolds *= 1.1)
+  {
+    EXPECT_GE(
+      darcy_friction_factor(reynolds, 0.0) * reynolds, 64.0 * (1.0 - 1.0e-15));
+  }
+  // A rough pipe in the pressure loss: von Karman and Prandtl's
+  // 1 / sqrt(f) = -2 log10(k / (3.7 D)).
+  const LineLiquid<double> thin {1000.0, 1.0e-6, 0.0};
+  for (const double height : {1.0e-4, 1.0e-3})
+  {
+    const FeedLine<double> rough {0.25, 40.0, height, 0.0, 0.0};
+    const double speed {5.0};
+    const double f {rough.pressure_loss(thin, 1000.0 * rough.area() * speed) /
+      (40.0 / 0.25 * 0.5 * 1000.0 * speed * speed)};
+    EXPECT_NEAR(
+      1.0 / std::sqrt(f), -2.0 * std::log10(height / (3.7 * 0.25)), 0.02);
+  }
   // The two branches meet at Re = 1.
   EXPECT_RELATIVE(
     darcy_friction_factor(1.0, 0.01),
@@ -1870,6 +1921,32 @@ TEST(FeedSystemTests, UncoupledModeNeedsNoDamping)
   EXPECT_RELATIVE(
     root.angular_frequency, 60.0 * std::sqrt(1.0 - 1.0e-4), 1.0e-14);
   EXPECT_FALSE(c.loop().critical_thrust_factor());
+}
+
+/// The least modal mass is where the highest coefficient of the characteristic
+/// polynomial, which is linear in the mass, changes its sign.
+TEST(FeedSystemTests, ModalMassMustCarryTheLiquid)
+{
+  for (const std::size_t segments : {0U, 1U, 4U})
+  {
+    Case c {invented_case()};
+    c.line.segments = segments;
+    const auto leading = [&c](const double mass)
+    {
+      c.mode.modal_mass = mass;
+      const auto p = c.loop().characteristic_polynomial();
+      // Per unit of the mass term: s^2 alone has the coefficient M w^2.
+      return p.coefficients()[*p.degree()];
+    };
+    const double at_one {leading(4.0e5)};
+    const double at_two {leading(8.0e5)};
+    const double least {
+      4.0e5 - at_one * 4.0e5 / (at_two - at_one)};
+    c.mode.modal_mass = 1.0001 * least;
+    EXPECT_NO_THROW(c.loop()) << segments;
+    c.mode.modal_mass = 0.9999 * least;
+    EXPECT_THROW(c.loop(), Error::InvalidArgument) << segments;
+  }
 }
 
 TEST(FeedSystemTests, ImpossibleLoopsAreRefused)

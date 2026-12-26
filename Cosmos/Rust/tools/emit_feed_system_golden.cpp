@@ -429,7 +429,8 @@ void emit_line()
       wall.wave_speed(905.0, 1141.0, 0.6));
   }
   const LiquidLine<double> waves {25.0, 0.28, 1141.0, 700.0};
-  line_row("sudden_closure", {800.0}, waves.sudden_closure_pressure_rise(800.0));
+  line_row(
+    "sudden_closure", {800.0}, waves.sudden_closure_pressure_rise(800.0));
   for (const double time : {0.0, 0.05, 0.0714, 0.0715, 0.3})
   {
     line_row("linear_closure", {800.0, time},

@@ -508,6 +508,39 @@ mod tests
     }
   }
 
+  /// With the valve open the error of the pressure falls by e in each time
+  /// constant, whatever the gas does; the valve is shut above the set
+  /// pressure.
+  #[test]
+  fn the_regulator_closes_the_error_exponentially()
+  {
+    let gas = CovolumeGas::<f64>::helium();
+    let oxygen = oxygen::<f64>().unwrap();
+    let tank = || PressurizedTank::new(
+      shape(), StoredLiquid::of(&oxygen, 90.0, 5.0e5).unwrap(),
+      UllageHeatTransfer::new(20.0, 5.0, 2000.0, 1.0e4).unwrap(),
+      &gas, &oxygen);
+    let expulsion = |time_constant: f64|
+      Expulsion::new(tank(), PressurantSupply::Autogenous {
+        specific_enthalpy:
+          oxygen.state_at_pressure(300.0, 5.0e5).unwrap().specific_enthalpy,
+        regulator: Regulator::new(5.0e5, time_constant, 0.0).unwrap(),
+      }).unwrap();
+    let start = |pressure: f64| expulsion(1.0).start(
+      tank().initial_state(6.0e4, 150.0, pressure, pressure).unwrap(),
+      None).unwrap();
+    for time_constant in [0.5, 2.0]
+    {
+      let run = expulsion(time_constant);
+      let end = run.drain(&start(4.5e5), 600.0, 1.0, 100).unwrap().end;
+      let pressure = tank().condition(&end.tank).unwrap().pressure;
+      let expected = 5.0e5 - 0.5e5 * (-1.0 / time_constant).exp();
+      assert!((pressure - expected).abs() < 1.0e-2, "{pressure}");
+    }
+    let shut = expulsion(0.5).rates(&start(5.5e5), 10.0, 0.0).unwrap();
+    assert_eq!(shut.pressurant_supplied, 0.0);
+  }
+
   /// Blowdown at a constant drain in one call and in many.
   #[test]
   fn steps_can_be_taken_one_by_one()
