@@ -591,7 +591,11 @@ differences with ±1e-3 rad. Its local angle is α − φ′q:
 
 on the right side. Left out: aerodynamic damping, N_α(x_p − x̄)²/(JV) = 0.012 1/s at the
 greatest dynamic pressure, against the 2ζω_n = 0.9 1/s of the controller; and the moment of
-the drag on the bent body, whose drag (2.2 MN there) is 3 % of the thrust.
+the drag on the bent body, whose drag (2.2 MN there) is 3 % of the thrust. Measured by
+linearizing the simulation there (C++ test): the columns of (10.1) for angle of attack, gimbal
+and slosh agree to 1e-3; the drag lowers the first bending frequency by 0.5 %, and the air adds
+40 % to the 0.5 % of structural damping of that mode. Without air all columns agree to 1e-3
+once the vehicle is linearized about the compression by its thrust.
 
 **Controller.** TV's quaternion feedback on one axis, a low-pass and the gimbal, with
 θ_m = θ − Σφ′_i(x_s) q_i at the sensor, μ_c the pitch acceleration of the rigid vehicle per rad:
@@ -657,12 +661,15 @@ centre of mass and inertia against the beam's line masses; particles against fin
 against quadrature, sphere, disk; payload against a cylinder. Thrust and flow: 250 and 275 tf,
 350 s, 350 bar with 269 tf, 40 % throttle, one throat for both engines, T/W, burn times against
 the webcasts, velocities. Slosh: the ring against Bessel functions (SciPy 1.18.1), the thin
-ring, the cylinder of PS; damping against Miles; frequencies. Structure: shapes alike in both
+ring, the cylinder of PS, an initial value problem across the ring (C++); damping against Miles;
+frequencies. Structure: shapes alike in both
 planes, rigid extension, S(x) against sums, frequencies against the exact beam over the burn,
 element length, highest frequency against two closed forms. Air: flaps fold to leeward, strips
 short enough, symmetric load, trim angles, centre of pressure, normal force of the rigid and
 of the linear model. Loop, thrust without drag: agreement with TV's planar vehicle; an
-unstable rigid vehicle and margins in closed form; pole count against Hurwitz; margins of every design over its burn; the
+unstable rigid vehicle and margins in closed form; pole count against Hurwitz; the pitch plane
+against the simulation linearized by differences, with and without air (C++); poles cross at the
+margins (C++); margins of every design over its burn; the
 pair of waves against either one frozen. Flight: the stack climbs 30 s and settles, speed against
 the rocket equation; gains that the linear model calls unstable shake the stack; flaps hold the
 ship at 60° at 6 km/s and slow it by the drag of the rigid ship; the booster brakes on three
@@ -715,7 +722,7 @@ stable.
 | 2.5 m, 2 points, 4, 7, 8 | slices, Gauss points, particles on a ring, across the shield, frusta of the nose |
 | 0.57, 0.6 | dome centroid, mean square radius, section 5.1 |
 | 20 m; 2 m; 0.5 m; 1 mm | longest element; neighbours merged; radius of the nose for stiffness, for mass |
-| 14, 28 | Ritz terms, nodes: root to 2e-12 at r_t/R = 1/3 |
+| 14, 28 | Ritz terms, nodes: root to 2e-12 at r_t/R = 1/3. A thinner tube bends the wave like r_t²/r near it: 6e-6 at 0.09, at worst 1.5e-4 near 0.02 |
 | 4.8 m, 8 | strips of the cylinder, of the nose |
 | 0.5°, 40 bisections | grid and refinement of trim |
 | 0.6, 0.4 | reference loadings |
