@@ -348,7 +348,10 @@ class PengRobinson
 
     static constexpr int bracket_steps {400};
     static constexpr int root_iterations {400};
-    static constexpr int polishing_steps {2};
+    /// Newton steps on each root of the cubic. The root of a cold liquid is
+    /// 1e-5, and single precision starts with an error of a tenth of it; every
+    /// step squares the error.
+    static constexpr int polishing_steps {5};
 
     /// a(T) and its logarithmic slopes.
     struct Attraction

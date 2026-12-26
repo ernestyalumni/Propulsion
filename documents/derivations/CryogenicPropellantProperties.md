@@ -396,10 +396,11 @@ Only roots z > B are states. Substitute z = y + (1 − B)/3 to get y³ + Py + W 
   the root of larger magnitude first and the other as −P/3 divided by it.
 - otherwise three: y_k = 2√(−P/3) cos((θ + 2πk)/3), cos θ = (3W/(2P))√(−3/P), k = 0, 1, 2.
 
-Each root is improved by two Newton steps on the cubic. The compressibility factor
-of the translated fluid is Z = z − cp/(RT). With three roots above B, the smallest is
-the liquid, the largest the vapor, and the middle one is unstable, since there
-∂p/∂v > 0.
+Each root is improved by five Newton steps on the cubic: the root of a cold liquid is
+10⁻⁵, and single precision starts with an error of a tenth of it. The compressibility
+factor of the translated fluid is Z = z − cp/(RT). With three roots above B, the smallest
+is the liquid, the largest the vapor, and the middle one is unstable, since there ∂p/∂v >
+0.
 
 ### 4.5 The saturation line by equal fugacity
 
@@ -605,12 +606,12 @@ is not exactly the published one:
 
 So the module tells the phases apart up to
 
-  T_s = (1 − g) T_c,  g = max(10⁻⁴, 100 ε^{2/3}),
+  T_s = (1 − g) T_c,  g = max(10⁻⁴, 200 ε^{2/3}),
 
 with ε the machine epsilon. In double precision g = 10⁻⁴, which is 0.003 K for hydrogen
 and 0.019 K for methane; the saturation line was found at 280 temperatures between 10⁻⁴T_c
 and 0.014T_c below T_c for each fluid with either equation. The second expression matters in single precision only
-(g = 2.4·10⁻³): the pressure loop between the phases is as deep as θ^{3/2}, and closer to
+(g = 4.8·10⁻³): the pressure loop between the phases is as deep as θ^{3/2}, and closer to
 T_c rounding hides it. §7 says what happens between T_s and T_c.
 
 ## 7. Density from T and p, and the choice of the phase

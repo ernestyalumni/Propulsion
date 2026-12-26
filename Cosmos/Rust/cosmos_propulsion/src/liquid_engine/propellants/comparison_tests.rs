@@ -510,6 +510,21 @@ fn single_precision_keeps_five_digits()
         found.isobaric_heat_capacity as f64,
         expected.isobaric_heat_capacity).abs() < 1.0e-4);
     }
+    // Every cold liquid: its root of the cubic is so small that rounding in
+    // single precision is a large part of it.
+    let lowest = double.limits().lowest_temperature;
+    for step in 0..400
+    {
+      let temperature =
+        lowest + (0.95 * critical - lowest) * (0.02 + step as f64 / 408.2);
+      let pressure = 1.0e6 + 1.0e4 * (step % 7) as f64;
+      if let Ok(expected) = double.state(temperature, pressure)
+      {
+        let found = single.state(temperature as f32, pressure as f32).unwrap();
+        assert!(relative(found.density as f64, expected.density).abs()
+          < 2.0e-5, "{temperature} K {} {}", found.density, expected.density);
+      }
+    }
     // the boiling point carries fewer digits
     let found = single.saturation_at_pressure(3.0e5).unwrap();
     let expected = double.saturation_at_pressure(3.0e5).unwrap();

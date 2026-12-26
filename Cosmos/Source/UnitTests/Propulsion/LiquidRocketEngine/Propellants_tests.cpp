@@ -1102,6 +1102,18 @@ TEST(PropellantPrecisionTests, SinglePrecisionKeepsFiveDigits)
   check(cubic_oxygen<float>(), cubic_oxygen());
   check(cubic_methane<float>(), cubic_methane());
   check(cubic_parahydrogen<float>(), cubic_parahydrogen());
+  // The root of the cubic is 1e-5 in a cold liquid, and rounding a large part
+  // of it.
+  const CubicFluid<float> single {cubic_oxygen<float>()};
+  const CubicFluid<double> twice {cubic_oxygen()};
+  for (int i {0}; i < 500; ++i)
+  {
+    const double temperature {55.0 + 0.02 * i};
+    EXPECT_RELATIVE(
+      single.state(static_cast<float>(temperature), 2.0e6f).density,
+      twice.state(temperature, 2.0e6).density,
+      1.0e-5);
+  }
   const FluidState<float> kerosene {
     rocket_propellant_1<float>().state(300.0f, 2.0e7f)};
   EXPECT_RELATIVE(

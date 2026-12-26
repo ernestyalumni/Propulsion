@@ -115,7 +115,8 @@ pub trait ResidualHelmholtz<T: RealField>
 
   fn critical_pressure(&self) -> T;
 
-  /// The six numbers at a temperature and a positive molar density.
+  /// The six numbers at a temperature and a molar density, zero for the ideal
+  /// gas.
   fn products(&self, temperature: T, molar_density: T) -> ResidualProducts<T>;
 
   /// Molar densities of the liquid and of the vapor that are in equilibrium at
@@ -151,8 +152,8 @@ pub const SATURATION_GAP: f64 = 1.0e-4;
 /// The gap is at least this many times the 2/3 power of the rounding error.
 /// The pressure loop between the phases is as deep as the 3/2 power of the
 /// distance, so rounding hides it closer in; this decides for `f32` only.
-/// Chosen: rounding is taken as a thousand units.
-const ROUNDING_GAP: f64 = 100.0;
+/// Chosen: rounding is taken as 200^(3/2), about three thousand units.
+const ROUNDING_GAP: f64 = 200.0;
 
 /// The highest temperature at which liquid and vapor are told apart, over the
 /// critical one (note 6).

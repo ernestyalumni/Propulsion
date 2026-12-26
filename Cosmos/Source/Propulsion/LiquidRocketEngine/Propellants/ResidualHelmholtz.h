@@ -119,7 +119,7 @@ concept ResidualHelmholtz = std::floating_point<Field> &&
   { model.gas_constant() } -> std::same_as<Field>;
   { model.critical_temperature() } -> std::same_as<Field>;
   { model.critical_pressure() } -> std::same_as<Field>;
-  /// At a temperature and a positive molar density.
+  /// At a temperature and a molar density, zero for the ideal gas.
   { model.products(x, x) } -> std::same_as<ResidualProducts<Field>>;
   { model.pressure(x, x) } -> std::same_as<Field>;
   /// Liquid and vapor in equilibrium, at a temperature up to
@@ -140,7 +140,7 @@ inline constexpr double saturation_gap {1.0e-4};
 
 /// The gap in multiples of eps^(2/3): the pressure loop between the phases is
 /// as deep as the gap to the power 3/2, and rounding must not hide it.
-inline constexpr double saturation_gap_rounding {100.0};
+inline constexpr double saturation_gap_rounding {200.0};
 
 /// T_s / T_c, the highest temperature of the saturation line used here.
 template <std::floating_point Field = double>

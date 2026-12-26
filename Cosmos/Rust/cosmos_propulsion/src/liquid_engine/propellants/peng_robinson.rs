@@ -25,6 +25,11 @@ pub const ACENTRIC_COEFFICIENTS: [f64; 3] = [0.37464, 1.54226, -0.26992];
 /// this many times at most. Chosen: 1e-300 of the upper end.
 const MAXIMUM_PRESSURE_STEPS: usize = 700;
 
+/// Newton steps on each root of the cubic. The root of a cold liquid is 1e-5,
+/// and single precision starts with an error of a tenth of it; every step
+/// squares the error.
+const POLISHING_STEPS: usize = 5;
+
 /// The cubic equation of a pure fluid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PengRobinson<T>
@@ -245,7 +250,7 @@ impl<T: RealField> PengRobinson<T>
       .map(|root|
       {
         let mut root = root + shift;
-        for _ in 0..2
+        for _ in 0..POLISHING_STEPS
         {
           let value = constant + root * (linear + root * (square + root));
           let derivative = linear + root * (two * square + three * root);
